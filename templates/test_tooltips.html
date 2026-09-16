@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Тест{% endblock %}
+{% block content %}
+<h2>Тест tooltips</h2>
+
+<p>tooltips объект: {{ tooltips }}</p>
+
+{% if tooltips %}
+    <p>tooltips существует</p>
+    {% if tooltips.generator_info %}
+        <p>generator_info: {{ tooltips.generator_info }}</p>
+    {% else %}
+        <p>generator_info отсутствует</p>
+    {% endif %}
+{% else %}
+    <p>tooltips = None</p>
+{% endif %}
+
+{% if tooltips and tooltips.generator_info %}
+<div id="tooltip-data-generator" style="display:none;">{{ tooltips.generator_info }}</div>
+<p>tooltip-data создан</p>
+{% else %}
+<p>tooltip-data НЕ создан</p>
+{% endif %}
+
+<h3>Тест иконки:</h3>
+<span class="info-badge" onclick="openInfoModal('generator')">i</span>
+{% endblock %}

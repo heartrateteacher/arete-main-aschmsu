@@ -1,0 +1,604 @@
+{% extends "base.html" %}
+{% block title %}{{ teacher.display_name }} — АРЕТЕ{% endblock %}
+
+{% block content %}
+<div class="card-header-bar">
+    <a href="/my/teachers" class="back-link">← К списку учителей</a>
+</div>
+
+<div class="card-profile">
+    <h2>{{ teacher.display_name }}
+        {% if teacher.subject %}
+        <span class="subject-badge">{{ teacher.subject }}</span>
+        {% endif %}
+    </h2>
+
+    <div class="card-info">
+        {% if teacher.phone %}
+        <p><strong>📱 Телефон:</strong> {{ teacher.phone }}</p>
+        {% endif %}
+        <p><strong>✉ Email:</strong> {{ teacher.email }}</p>
+        {% if teacher.hourly_rate %}
+        <p><strong>💰 Ставка:</strong> {{ teacher.hourly_rate }} ₽/час</p>
+        {% elif teacher.default_hourly_rate %}
+        <p><strong>💰 Ставка:</strong> {{ teacher.default_hourly_rate }} ₽/час</p>
+        {% endif %}
+    </div>
+
+    {% if teacher.teacher_info %}
+    <div class="card-info-section">
+        <h3>Информация от учителя</h3>
+        <p>{{ teacher.teacher_info }}</p>
+    </div>
+    {% endif %}
+</div>
+
+<div class="card-tabs">
+    <button class="tab-btn active" onclick="showTeacherTab(event, 'notes')">📝 Заметки</button>
+    <button class="tab-btn" onclick="showTeacherTab(event, 'assigned')">📬 Присланное</button>
+</div>
+
+<!-- ВКЛАДКА: ЗАМЕТКИ -->
+<div id="tab-notes" class="tab-content active">
+    <div class="section-header">
+        <h3>Мои заметки об учителе</h3>
+        <button type="button" class="btn btn-success" onclick="toggleTeacherNoteForm()">+ Добавить</button>
+    </div>
+
+    <p class="context-info">Личные заметки о преподавателе, методике, прогрессе.</p>
+
+    <div id="teacher-note-form" class="note-form" style="display: none;">
+        <form method="post" action="/my/teachers/{{ teacher.id }}/notes/add">
+            <div class="editor-wrapper">
+                <div class="editor-tabs">
+                    <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'teachernote', 'code')">Редактирование</button>
+                    <button type="button" class="tab-btn" onclick="openEditorTab(event, 'teachernote', 'preview')">Просмотр</button>
+                </div>
+                <div class="editor-content-area">
+                    <div id="pane-teachernote-code" class="tab-pane active">
+                        <textarea name="content" id="input-teachernote" placeholder="Ваша заметка..." oninput="renderEditorPreview('teachernote')"></textarea>
+                    </div>
+                    <div id="pane-teachernote-preview" class="tab-pane"></div>
+                </div>
+            </div>
+            <div class="note-actions">
+                <button type="button" class="btn btn-secondary" onclick="toggleTeacherNoteForm()">Отмена</button>
+                <button type="submit" class="btn btn-success">Сохранить</button>
+            </div>
+        </form>
+    </div>
+
+    {% if notes %}
+    <div class="notes-table">
+        {% for note in notes %}
+        <div class="note-row" data-note-id="{{ note.id }}" onclick="openTeacherNoteModal(this)">
+            <div class="note-row-date">{{ note.created_at[:16] }}</div>
+            <div class="note-row-preview" data-raw="{{ note.content|escape }}"></div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <p class="empty-message">Заметок пока нет.</p>
+    {% endif %}
+</div>
+
+<!-- ВКЛАДКА: ПРИСЛАННОЕ -->
+<div id="tab-assigned" class="tab-content">
+    <div class="sub-tabs">
+        <button class="sub-tab-btn active" onclick="showAssignedSubTab(event, 'materials')">📄 Материалы</button>
+        {% if current_user.role == 'admin' %}
+        <button class="sub-tab-btn" onclick="showAssignedSubTab(event, 'variants')">📋 Подборки</button>
+        <button class="sub-tab-btn" onclick="showAssignedSubTab(event, 'quizzes')">✏️ Тесты</button>
+        {% endif %}
+    </div>
+
+    <!-- Подвкладка: Материалы -->
+    <div id="subtab-materials" class="subtab-content active">
+        {% if material_assignments %}
+        <div class="assigned-list">
+            {% for a in material_assignments %}
+            <a href="/my/teachers/{{ teacher.id }}/assignments/{{ a.id }}" class="assigned-card-link">
+                <div class="assigned-card">
+                    <div class="assigned-card-header">
+                        <span class="assigned-card-title">{{ a.title }}</span>
+                        <span class="assigned-card-date">{{ a.assigned_date[:10] }}</span>
+                    </div>
+                    <div class="assigned-card-meta">
+                        {% if a.status == 'assigned' %}
+                        <span class="status-badge status-new">Новое</span>
+                        {% elif a.status == 'viewed' %}
+                        <span class="status-badge status-viewed">Просмотрено</span>
+                        {% elif a.status == 'completed' %}
+                        <span class="status-badge status-done">Выполнено</span>
+                        {% endif %}
+                        {% if a.edited_at %}
+                        <span class="status-badge status-edited">✏️ Изм. {{ a.edited_at }}</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </a>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p class="empty-message">Учитель пока не отправлял вам материалы.</p>
+        {% endif %}
+    </div>
+
+    {% if current_user.role == 'admin' %}
+    <!-- Подвкладка: Подборки -->
+    <div id="subtab-variants" class="subtab-content">
+        {% if variant_assignments %}
+        <div class="assigned-list">
+            {% for a in variant_assignments %}
+            <a href="/my/student/assigned/variant/{{ a.id }}" class="assigned-card-link">
+                <div class="assigned-card">
+                    <div class="assigned-card-header">
+                        <span class="assigned-card-title">{{ a.title or a.variant_title or 'Подборка' }}</span>
+                        <span class="assigned-card-date">{{ a.assigned_date[:10] }}</span>
+                    </div>
+                    <div class="assigned-card-meta">
+                        {% if a.status == 'assigned' %}
+                        <span class="status-badge status-new">Новое</span>
+                        {% elif a.status == 'viewed' %}
+                        <span class="status-badge status-viewed">Просмотрено</span>
+                        {% endif %}
+                        {% if a.edited_at %}
+                        <span class="status-badge status-edited">✏️ Изм. {{ a.edited_at }}</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </a>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p class="empty-message">Учитель пока не отправлял вам подборки.</p>
+        {% endif %}
+    </div>
+
+    <!-- Подвкладка: Тесты -->
+    <div id="subtab-quizzes" class="subtab-content">
+        {% if quiz_assignments %}
+        <div class="assigned-list">
+            {% for a in quiz_assignments %}
+            <a href="/my/student/assigned/quiz/{{ a.id }}" class="assigned-card-link">
+                <div class="assigned-card">
+                    <div class="assigned-card-header">
+                        <span class="assigned-card-title">{{ a.title or a.quiz_title or 'Тест' }}</span>
+                        <span class="assigned-card-date">{{ a.assigned_date[:10] }}</span>
+                    </div>
+                    <div class="assigned-card-meta">
+                        {% if a.status == 'assigned' %}
+                        <span class="status-badge status-new">Новое</span>
+                        {% elif a.status == 'viewed' %}
+                        <span class="status-badge status-viewed">Просмотрено</span>
+                        {% endif %}
+                        {% if a.edited_at %}
+                        <span class="status-badge status-edited">✏️ Изм. {{ a.edited_at }}</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </a>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p class="empty-message">Учитель пока не отправлял вам тесты.</p>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+
+<!-- МОДАЛЬНОЕ ОКНО ДЛЯ ЗАМЕТКИ -->
+<div id="teacherNoteModal" class="modal-overlay" onclick="closeTeacherNoteModal(event)">
+    <div class="modal-card modal-large" onclick="event.stopPropagation()">
+        <div class="modal-header">
+            <span>Заметка</span>
+            <span class="modal-close" onclick="closeTeacherNoteModal()">&times;</span>
+        </div>
+        <div class="modal-body" id="teacherNoteModalBody"></div>
+        <div class="modal-footer">
+            <button onclick="editTeacherNote()" class="btn btn-secondary">Редактировать</button>
+            <button onclick="deleteTeacherNote()" class="btn btn-danger">Удалить</button>
+        </div>
+    </div>
+</div>
+
+<!-- МОДАЛЬНОЕ ОКНО ДЛЯ РЕДАКТИРОВАНИЯ -->
+<div id="editTeacherNoteModal" class="modal-overlay" onclick="closeEditTeacherNoteModal(event)">
+    <div class="modal-card modal-large" onclick="event.stopPropagation()">
+        <div class="modal-header">
+            <span>Редактирование</span>
+            <span class="modal-close" onclick="closeEditTeacherNoteModal()">&times;</span>
+        </div>
+        <div class="modal-body">
+            <form id="editTeacherNoteForm" method="post">
+                <div class="editor-wrapper">
+                    <div class="editor-tabs">
+                        <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'editteachernote', 'code')">Редактирование</button>
+                        <button type="button" class="tab-btn" onclick="openEditorTab(event, 'editteachernote', 'preview')">Просмотр</button>
+                    </div>
+                    <div class="editor-content-area">
+                        <div id="pane-editteachernote-code" class="tab-pane active">
+                            <textarea name="content" id="input-editteachernote" oninput="renderEditorPreview('editteachernote')"></textarea>
+                        </div>
+                        <div id="pane-editteachernote-preview" class="tab-pane"></div>
+                    </div>
+                </div>
+            </form>
+        </div>
+        <div class="modal-footer">
+            <button onclick="closeEditTeacherNoteModal()" class="btn btn-secondary">Отмена</button>
+            <button onclick="saveEditedTeacherNote()" class="btn btn-success">Сохранить</button>
+        </div>
+    </div>
+</div>
+
+<style>
+.card-header-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+}
+
+.back-link {
+    color: #666;
+    text-decoration: none;
+    font-size: 0.95em;
+}
+.back-link:hover { color: #4CAF50; }
+
+.card-profile {
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    padding: 20px;
+    margin-bottom: 20px;
+}
+
+.card-profile h2 {
+    margin: 0 0 10px 0;
+}
+
+.subject-badge {
+    background: #e7f3ff;
+    color: #0066cc;
+    padding: 3px 10px;
+    border-radius: 15px;
+    font-size: 0.9em;
+    margin-left: 10px;
+}
+
+.card-info p {
+    margin: 5px 0;
+    color: #555;
+}
+
+.card-info-section {
+    margin-top: 15px;
+    padding-top: 15px;
+    border-top: 1px solid #eee;
+}
+
+.card-info-section h3 {
+    margin: 0 0 8px 0;
+    font-size: 1em;
+}
+
+.card-tabs {
+    display: flex;
+    border-bottom: 2px solid #ddd;
+    margin-bottom: 20px;
+}
+
+.card-tabs .tab-btn {
+    padding: 10px 20px;
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 1em;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -2px;
+    color: #666;
+    transition: all 0.2s;
+}
+
+.card-tabs .tab-btn:hover {
+    color: #333;
+}
+
+.card-tabs .tab-btn.active {
+    border-bottom-color: #4CAF50;
+    font-weight: 500;
+    color: #333;
+}
+
+.section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 15px;
+}
+
+.section-header h3 {
+    margin: 0;
+}
+
+.context-info {
+    color: #888;
+    font-size: 0.9em;
+    margin-bottom: 15px;
+}
+
+/* Подвкладки */
+.sub-tabs {
+    display: flex;
+    border-bottom: 2px solid #e0e0e0;
+    margin-bottom: 15px;
+}
+
+.sub-tab-btn {
+    padding: 8px 16px;
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 0.9em;
+    color: #666;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -2px;
+    transition: all 0.2s;
+}
+
+.sub-tab-btn:hover {
+    color: #333;
+    background: #f5f5f5;
+}
+
+.sub-tab-btn.active {
+    color: #4CAF50;
+    border-bottom-color: #4CAF50;
+    font-weight: 500;
+}
+
+.subtab-content {
+    display: none;
+}
+
+.subtab-content.active {
+    display: block;
+}
+
+/* Карточки присланного */
+.assigned-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.assigned-card-link {
+    text-decoration: none;
+    color: inherit;
+}
+
+.assigned-card {
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    padding: 15px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    transition: all 0.2s;
+}
+
+.assigned-card:hover {
+    border-color: #4CAF50;
+    box-shadow: 0 2px 8px rgba(76, 175, 80, 0.1);
+}
+
+.assigned-card-header {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.assigned-card-title {
+    font-weight: 500;
+    font-size: 1.05em;
+}
+
+.assigned-card-date {
+    color: #888;
+    font-size: 0.85em;
+}
+
+.assigned-card-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.status-badge {
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 0.8em;
+}
+
+.status-new {
+    background: #28a745;
+    color: white;
+}
+
+.status-viewed {
+    background: #17a2b8;
+    color: white;
+}
+
+.status-done {
+    background: #6c757d;
+    color: white;
+}
+
+.status-edited {
+    background: #ffc107;
+    color: #333;
+}
+
+/* Заметки */
+.note-form {
+    background: #f8f9fa;
+    padding: 15px;
+    border-radius: 8px;
+    margin-bottom: 20px;
+}
+
+.note-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 10px;
+}
+
+.notes-table {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.note-row {
+    display: grid;
+    grid-template-columns: 120px 1fr;
+    gap: 10px;
+    padding: 12px 15px;
+    background: white;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.note-row:hover {
+    border-color: #4CAF50;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+}
+
+.note-row-date {
+    color: #888;
+    font-size: 0.85em;
+}
+
+.note-row-preview {
+    font-size: 0.9em;
+    color: #333;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.empty-message {
+    color: #888;
+    text-align: center;
+    padding: 40px 0;
+}
+</style>
+
+<script>
+let currentTeacherNoteId = null;
+const teacherId = {{ teacher.id }};
+
+function showTeacherTab(event, tabName) {
+    document.querySelectorAll('.card-tabs .tab-btn').forEach(function(btn) {
+        btn.classList.remove('active');
+    });
+    document.querySelectorAll('.tab-content').forEach(function(content) {
+        content.classList.remove('active');
+    });
+    event.target.classList.add('active');
+    document.getElementById('tab-' + tabName).classList.add('active');
+}
+
+function showAssignedSubTab(event, subtabName) {
+    document.querySelectorAll('.sub-tab-btn').forEach(function(btn) {
+        btn.classList.remove('active');
+    });
+    document.querySelectorAll('.subtab-content').forEach(function(content) {
+        content.classList.remove('active');
+    });
+    event.target.classList.add('active');
+    document.getElementById('subtab-' + subtabName).classList.add('active');
+}
+
+function toggleTeacherNoteForm() {
+    var form = document.getElementById('teacher-note-form');
+    form.style.display = form.style.display === 'none' ? 'block' : 'none';
+}
+
+function openTeacherNoteModal(element) {
+    currentTeacherNoteId = element.dataset.noteId;
+    var rawContent = element.querySelector('.note-row-preview').dataset.raw;
+    var body = document.getElementById('teacherNoteModalBody');
+    if (typeof safeMarkdown === 'function') {
+        body.innerHTML = safeMarkdown(rawContent);
+    } else {
+        body.textContent = rawContent;
+    }
+    document.getElementById('teacherNoteModal').style.display = 'flex';
+}
+
+function closeTeacherNoteModal(event) {
+    if (event && event.target !== event.currentTarget) return;
+    document.getElementById('teacherNoteModal').style.display = 'none';
+}
+
+function editTeacherNote() {
+    fetch('/api/teacher-note/' + currentTeacherNoteId)
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            document.getElementById('input-editteachernote').value = data.content;
+            if (typeof renderEditorPreview === 'function') {
+                renderEditorPreview('editteachernote');
+            }
+            document.getElementById('editTeacherNoteModal').style.display = 'flex';
+        });
+}
+
+function closeEditTeacherNoteModal(event) {
+    if (event && event.target !== event.currentTarget) return;
+    document.getElementById('editTeacherNoteModal').style.display = 'none';
+}
+
+function saveEditedTeacherNote() {
+    var content = document.getElementById('input-editteachernote').value;
+    var form = document.createElement('form');
+    form.method = 'POST';
+    form.action = '/my/teachers/' + teacherId + '/notes/' + currentTeacherNoteId + '/edit';
+    var input = document.createElement('input');
+    input.type = 'hidden';
+    input.name = 'content';
+    input.value = content;
+    form.appendChild(input);
+    document.body.appendChild(form);
+    form.submit();
+}
+
+function deleteTeacherNote() {
+    if (confirm('Удалить заметку?')) {
+        var form = document.createElement('form');
+        form.method = 'POST';
+        form.action = '/my/teachers/' + teacherId + '/notes/' + currentTeacherNoteId + '/delete';
+        document.body.appendChild(form);
+        form.submit();
+    }
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('.note-row-preview').forEach(function(el) {
+        var raw = el.dataset.raw;
+        if (raw && typeof safeMarkdown === 'function') {
+            el.innerHTML = safeMarkdown(raw);
+        } else {
+            el.textContent = raw;
+        }
+    });
+});
+</script>
+{% endblock %}

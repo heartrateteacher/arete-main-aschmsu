@@ -1,0 +1,333 @@
+{% extends "base.html" %}
+{% block title %}Предпросмотр варианта{% endblock %}
+
+{% block content %}
+<div class="preview-header">
+    <div class="preview-title">
+        <h2>Предпросмотр варианта</h2>
+        <div class="preview-controls">
+            <a href="/constructor" class="btn btn-secondary">← Назад</a>
+            <button onclick="window.print()" class="btn btn-info">🖨 Печать</button>
+            <button onclick="openSaveModal()" class="btn btn-success">💾 Сохранить</button>
+        </div>
+    </div>
+</div>
+
+{% if warnings %}
+<div class="warnings-box">
+    <strong>⚠️ Внимание:</strong>
+    <ul>
+        {% for w in warnings %}
+        <li>Блок "{{ w.keywords }}": запрошено {{ w.requested }}, найдено {{ w.found }}</li>
+        {% endfor %}
+    </ul>
+</div>
+{% endif %}
+
+<div class="tasks-list">
+{% for task in tasks %}
+<div class="task-item" data-index="{{ loop.index0 }}" data-task-id="{{ task.id }}">
+    <div class="task-header">
+        <div class="task-header-left">
+            <span class="task-number">Задание {{ loop.index }}</span>
+            <span class="task-id-badge">ID: {{ task.id }}</span>
+        </div>
+        <div class="task-actions no-print">
+            <button class="btn-favorite" onclick="toggleFavorite({{ task.id }}, {{ loop.index0 }})" title="Добавить в избранное">
+                <span>☆</span> Избранное
+            </button>
+            <button class="btn-replace" onclick="replaceTask({{ loop.index0 }})" title="Заменить задачу">🔄 Заменить</button>
+            <button class="btn-delete" onclick="removeTask({{ loop.index0 }})" title="Удалить задачу">🗑 Удалить</button>
+        </div>
+    </div>
+
+    <div class="task-keywords">
+        <small>Ключевые слова: {{ task.keywords }}</small>
+    </div>
+
+    <div class="task-condition editor-content" id="task-cond-{{ loop.index0 }}"></div>
+
+    {% if task.hint %}
+    <div class="task-field" data-field="hint">
+        <span class="field-badge" onclick="toggleField(this)">📄 Подсказка</span>
+        <div class="field-content" style="display: none;" id="task-hint-{{ loop.index0 }}"></div>
+    </div>
+    {% endif %}
+
+    {% if task.solution %}
+    <div class="task-field" data-field="solution">
+        <span class="field-badge" onclick="toggleField(this)">📝 Решение</span>
+        <div class="field-content" style="display: none;" id="task-sol-{{ loop.index0 }}"></div>
+    </div>
+    {% endif %}
+
+    {% if task.answer %}
+    <div class="task-field" data-field="answer">
+        <span class="field-badge" onclick="toggleField(this)">✓ Ответ</span>
+        <div class="field-content" style="display: none;" id="task-ans-{{ loop.index0 }}"></div>
+    </div>
+    {% endif %}
+</div>
+{% endfor %}
+</div>
+
+<div id="emptyMessage" class="empty-message" style="display: none;">
+    <p>Все задачи удалены. <a href="/constructor">Начать заново</a></p>
+</div>
+
+<div class="action-bar no-print">
+    <a href="/constructor" class="btn btn-secondary">← Назад к конструктору</a>
+    <button onclick="openSaveModal()" class="btn btn-success">💾 Сохранить вариант</button>
+</div>
+
+<!-- Модальное окно сохранения -->
+<div id="saveModal" class="modal-overlay">
+    <div class="modal-card">
+        <div class="modal-header">
+            <span>Сохранить вариант</span>
+            <span class="modal-close" onclick="closeSaveModal()">&times;</span>
+        </div>
+        <div class="modal-body">
+            <label>Название варианта:</label>
+            <input type="text" id="variantTitle" class="form-control" placeholder="Введите название">
+        </div>
+        <div class="modal-footer">
+            <button onclick="closeSaveModal()" class="btn btn-secondary">Отмена</button>
+            <button onclick="saveVariant()" class="btn btn-success">Сохранить</button>
+        </div>
+    </div>
+</div>
+
+<script>
+var tasks = {{ tasks|tojson|safe }};
+var favoriteIds = {{ favorite_ids_json|safe }};
+
+// Данные для рендеринга (сырой текст)
+var tasksRawData = [
+    {% for task in tasks %}
+    {
+        condition: {{ task.condition|tojson|safe }},
+        hint: {{ task.hint|tojson|safe if task.hint else 'null' }},
+        solution: {{ task.solution|tojson|safe if task.solution else 'null' }},
+        answer: {{ task.answer|tojson|safe if task.answer else 'null' }}
+    }{% if not loop.last %},{% endif %}
+    {% endfor %}
+];
+
+document.addEventListener('DOMContentLoaded', function() {
+    // Рендерим контент через safeMarkdown
+    tasksRawData.forEach(function(item, i) {
+        var condEl = document.getElementById('task-cond-' + i);
+        if (condEl) condEl.innerHTML = safeMarkdown(item.condition);
+
+        if (item.hint) {
+            var hintEl = document.getElementById('task-hint-' + i);
+            if (hintEl) hintEl.innerHTML = safeMarkdown(item.hint);
+        }
+        if (item.solution) {
+            var solEl = document.getElementById('task-sol-' + i);
+            if (solEl) solEl.innerHTML = safeMarkdown(item.solution);
+        }
+        if (item.answer) {
+            var ansEl = document.getElementById('task-ans-' + i);
+            if (ansEl) ansEl.innerHTML = safeMarkdown(item.answer);
+        }
+    });
+
+    // Рендерим MathJax
+    if (window.MathJax && window.MathJax.typesetPromise) {
+        MathJax.typesetPromise();
+    }
+
+    updateFavoriteIcons();
+});
+
+function updateFavoriteIcons() {
+    tasks.forEach(function(task, index) {
+        var btn = document.querySelector('.task-item[data-index="' + index + '"] .btn-favorite');
+        if (btn) {
+            var icon = btn.querySelector('span');
+            if (favoriteIds.includes(task.id)) {
+                icon.textContent = '★';
+                btn.classList.add('active');
+            } else {
+                icon.textContent = '☆';
+                btn.classList.remove('active');
+            }
+        }
+    });
+}
+
+function toggleFavorite(taskId, index) {
+    var btn = document.querySelector('.task-item[data-index="' + index + '"] .btn-favorite');
+    if (!btn) return;
+
+    fetch('/favorites/toggle/' + taskId, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'}
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+        if (data.error) { alert('Ошибка: ' + data.error); return; }
+        var icon = btn.querySelector('span');
+        if (data.in_favorites) {
+            icon.textContent = '★';
+            btn.classList.add('active');
+            favoriteIds.push(taskId);
+        } else {
+            icon.textContent = '☆';
+            btn.classList.remove('active');
+            favoriteIds = favoriteIds.filter(function(id) { return id !== taskId; });
+        }
+    })
+    .catch(function(err) { alert('Ошибка соединения'); });
+}
+
+function toggleField(badge) {
+    var content = badge.nextElementSibling;
+    if (content.style.display === 'none' || !content.style.display) {
+        content.style.display = 'block';
+        badge.classList.add('active');
+        if (window.MathJax) MathJax.typesetPromise([content]);
+    } else {
+        content.style.display = 'none';
+        badge.classList.remove('active');
+    }
+}
+
+function toggleAll(fieldType, show) {
+    document.querySelectorAll('.task-field[data-field="' + fieldType + '"]').forEach(function(field) {
+        var badge = field.querySelector('.field-badge');
+        var content = field.querySelector('.field-content');
+        if (show) {
+            content.style.display = 'block';
+            badge.classList.add('active');
+        } else {
+            content.style.display = 'none';
+            badge.classList.remove('active');
+        }
+    });
+    if (show && window.MathJax) MathJax.typesetPromise();
+}
+
+function removeTask(index) {
+    if (!confirm('Удалить задачу из варианта?')) return;
+    var taskItem = document.querySelector('.task-item[data-index="' + index + '"]');
+    taskItem.style.display = 'none';
+    fetch('/constructor/remove-task', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({index: index})
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(data) { updateTaskNumbers(); checkEmpty(); })
+    .catch(function(err) { console.error('Error:', err); });
+}
+
+function replaceTask(index) {
+    var taskItem = document.querySelector('.task-item[data-index="' + index + '"]');
+    taskItem.querySelector('.task-condition').innerHTML = '<em>Поиск замены...</em>';
+    fetch('/constructor/replace-task', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({index: index})
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+        if (data.error) { alert(data.error); location.reload(); return; }
+        location.reload();
+    })
+    .catch(function(err) { console.error('Error:', err); location.reload(); });
+}
+
+function updateTaskNumbers() {
+    var visibleTasks = document.querySelectorAll('.task-item:not([style*="display: none"])');
+    visibleTasks.forEach(function(task, i) {
+        task.querySelector('.task-number').textContent = 'Задание ' + (i + 1);
+    });
+}
+
+function checkEmpty() {
+    var visibleTasks = document.querySelectorAll('.task-item:not([style*="display: none"])');
+    if (visibleTasks.length === 0) {
+        document.getElementById('emptyMessage').style.display = 'block';
+    }
+}
+
+function openSaveModal() {
+    var visibleTasks = document.querySelectorAll('.task-item:not([style*="display: none"])');
+    if (visibleTasks.length === 0) { alert('Нет задач для сохранения'); return; }
+    document.getElementById('saveModal').style.display = 'flex';
+}
+
+function closeSaveModal() {
+    document.getElementById('saveModal').style.display = 'none';
+}
+
+function saveVariant() {
+    var title = document.getElementById('variantTitle').value.trim() || 'Вариант без названия';
+    var form = document.createElement('form');
+    form.method = 'POST';
+    form.action = '/constructor/save';
+    var input = document.createElement('input');
+    input.type = 'hidden';
+    input.name = 'title';
+    input.value = title;
+    form.appendChild(input);
+    document.body.appendChild(form);
+    form.submit();
+}
+</script>
+
+<style>
+.preview-header { margin-bottom: 15px; }
+.preview-title { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+.preview-title h2 { margin: 0; font-size: 1.3em; }
+.preview-controls { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn-sm { padding: 6px 12px; font-size: 0.85em; }
+.warnings-box { background: #fff8e6; border: 1px solid #ffc107; border-radius: 6px; padding: 10px 15px; margin-bottom: 15px; font-size: 0.9em; }
+.warnings-box ul { margin: 5px 0 0 0; padding-left: 20px; }
+.tasks-list { display: flex; flex-direction: column; gap: 12px; }
+.task-item { border: 1px solid #ddd; border-radius: 6px; padding: 12px; background: white; }
+.task-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid #eee; }
+.task-header-left { display: flex; align-items: center; gap: 10px; }
+.task-number { font-weight: 600; color: #333; font-size: 0.95em; }
+.task-id-badge { background: #f0f0f0; color: #666; padding: 2px 8px; border-radius: 10px; font-size: 0.75em; }
+.task-actions { display: flex; gap: 6px; }
+.btn-favorite { background: none; border: 1px solid #ddd; color: #888; padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 0.8em; transition: all 0.2s; }
+.btn-favorite:hover { background: #fff8e6; border-color: #ffc107; color: #856404; }
+.btn-favorite.active { background: #ffc107; border-color: #ffc107; color: white; }
+.btn-replace { background: none; border: 1px solid #ddd; color: #888; padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 0.8em; }
+.btn-replace:hover { background: #e3f2fd; border-color: #2196f3; color: #1565c0; }
+.btn-delete { background: none; border: 1px solid #ddd; color: #888; padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 0.8em; }
+.btn-delete:hover { background: #ffebee; border-color: #f44336; color: #c62828; }
+.task-keywords { margin-bottom: 8px; color: #888; font-size: 0.8em; }
+.task-condition { margin-bottom: 10px; line-height: 1.5; }
+.task-field { margin-bottom: 8px; }
+.field-badge { display: inline-block; padding: 3px 12px; background: #f5f5f5; border-radius: 15px; cursor: pointer; font-size: 0.8em; color: #666; transition: all 0.2s; }
+.field-badge:hover { background: #e8e8e8; }
+.field-badge.active { background: #333; color: white; }
+.field-content { padding: 10px; background: #fafafa; border-radius: 4px; margin-top: 6px; border-left: 2px solid #333; font-size: 0.9em; line-height: 1.5; }
+.editor-content { white-space: normal; }
+.action-bar { display: flex; justify-content: center; gap: 15px; margin-top: 20px; }
+.empty-message { text-align: center; padding: 30px; color: #888; }
+.modal-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center; }
+.modal-card { background: white; width: 90%; max-width: 400px; border-radius: 8px; padding: 20px; }
+.modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; font-weight: 600; }
+.modal-close { font-size: 24px; cursor: pointer; color: #888; }
+.modal-body { margin-bottom: 15px; }
+.modal-footer { display: flex; justify-content: flex-end; gap: 10px; }
+@media (max-width: 600px) {
+    .preview-title { flex-direction: column; align-items: flex-start; }
+    .preview-controls { width: 100%; justify-content: flex-start; }
+    .task-header { flex-direction: column; align-items: flex-start; gap: 8px; }
+    .task-actions { width: 100%; flex-wrap: wrap; }
+    .action-bar { flex-direction: column; align-items: stretch; }
+}
+@media print {
+    .preview-controls, .task-actions, .action-bar, .no-print { display: none !important; }
+    .task-item { break-inside: avoid; border: none; padding: 10px 0; }
+    .field-content { display: block !important; background: white; border: none; padding: 5px 0; }
+}
+</style>
+{% endblock %}

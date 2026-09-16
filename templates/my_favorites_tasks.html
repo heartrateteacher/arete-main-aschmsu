@@ -1,0 +1,321 @@
+{% extends "base.html" %}
+{% block title %}Избранные задачи{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h2>⭐ Избранные задачи</h2>
+</div>
+
+<!-- Поиск -->
+<div class="search-section">
+    <form method="get" action="/my/favorites-tasks" class="search-form">
+        <input type="text" name="q" value="{{ query or '' }}" placeholder="Поиск по условию или ключевым словам..." class="form-control">
+        <button type="submit" class="btn btn-primary">Найти</button>
+        {% if query %}
+        <a href="/my/favorites-tasks" class="btn btn-secondary">Сбросить</a>
+        {% endif %}
+    </form>
+</div>
+
+{% if tasks %}
+<div class="tasks-grid">
+    {% for task in tasks %}
+    <div class="task-card" onclick="toggleTaskDetails({{ loop.index }})">
+        <div class="task-card-header">
+            <div class="task-card-id-row">
+                <span class="task-id">#{{ task.id }}</span>
+                <button class="btn-favorite-remove active" onclick="event.stopPropagation(); removeFavorite({{ task.id }}, {{ loop.index }})" title="Удалить из избранного">
+                    ★ В избранном
+                </button>
+            </div>
+            <span class="task-date">{{ task.fav_date[:10] if task.fav_date else '' }}</span>
+        </div>
+
+        <div class="task-card-condition">
+            {{ task.condition[:200] }}{% if task.condition|length > 200 %}...{% endif %}
+        </div>
+
+        {% if task.keywords %}
+        <div class="task-card-keywords">
+            {% for kw in task.keywords.split(',')[:5] %}
+            <span class="keyword-tag">{{ kw.strip() }}</span>
+            {% endfor %}
+            {% if task.keywords.split(',')|length > 5 %}
+            <span class="keyword-more">+{{ task.keywords.split(',')|length - 5 }}</span>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <div class="task-card-indicators">
+            {% if task.hint %}
+            <span class="indicator" title="Есть подсказка">💡</span>
+            {% endif %}
+            {% if task.solution %}
+            <span class="indicator" title="Есть решение">📝</span>
+            {% endif %}
+            {% if task.answer %}
+            <span class="indicator" title="Есть ответ">✓</span>
+            {% endif %}
+        </div>
+
+        <!-- Расширенный просмотр -->
+        <div class="task-details" id="details-{{ loop.index }}" style="display: none;">
+            <div class="task-details-section">
+                <strong>Условие:</strong>
+                <div class="task-details-content">{{ task.condition }}</div>
+            </div>
+            {% if task.hint %}
+            <div class="task-details-section">
+                <strong>Подсказка:</strong>
+                <div class="task-details-content">{{ task.hint }}</div>
+            </div>
+            {% endif %}
+            {% if task.solution %}
+            <div class="task-details-section">
+                <strong>Решение:</strong>
+                <div class="task-details-content">{{ task.solution }}</div>
+            </div>
+            {% endif %}
+            {% if task.answer %}
+            <div class="task-details-section">
+                <strong>Ответ:</strong>
+                <div class="task-details-content">{{ task.answer }}</div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+{% else %}
+<div class="empty-state">
+    {% if query %}
+    <p>По вашему запросу ничего не найдено.</p>
+    <a href="/my/favorites-tasks" class="btn btn-secondary">Сбросить поиск</a>
+    {% else %}
+    <p>У вас пока нет избранных задач.</p>
+    <p style="color: #666; margin-top: 10px;">Добавляйте задачи в избранное при просмотре вариантов.</p>
+    <a href="/constructor" class="btn btn-primary">Создать вариант</a>
+    {% endif %}
+</div>
+{% endif %}
+
+<a href="/" class="btn btn-secondary" style="margin-top: 20px;">← На главную</a>
+
+<script>
+function toggleTaskDetails(index) {
+    var details = document.getElementById('details-' + index);
+    if (details.style.display === 'none') {
+        details.style.display = 'block';
+        if (window.MathJax) {
+            MathJax.typesetPromise([details]);
+        }
+    } else {
+        details.style.display = 'none';
+    }
+}
+
+function removeFavorite(taskId, index) {
+    if (!confirm('Удалить задачу из избранного?')) return;
+
+    fetch('/favorites/toggle/' + taskId, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'}
+    })
+    .then(r => r.json())
+    .then(data => {
+        // Скрываем карточку
+        var cards = document.querySelectorAll('.task-card');
+        if (cards[index - 1]) {
+            cards[index - 1].style.display = 'none';
+        }
+
+        // Проверяем, остались ли задачи
+        var visible = document.querySelectorAll('.task-card:not([style*="display: none"])');
+        if (visible.length === 0) {
+            location.reload();
+        }
+    });
+}
+</script>
+
+<style>
+.page-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+}
+
+.search-section {
+    margin-bottom: 25px;
+}
+
+.search-form {
+    display: flex;
+    gap: 10px;
+    max-width: 600px;
+}
+
+.search-form .form-control {
+    flex: 1;
+}
+
+.tasks-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+    gap: 20px;
+    margin-bottom: 30px;
+}
+
+.task-card {
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    padding: 15px;
+    background: white;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.task-card:hover {
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    border-color: var(--primary-green);
+}
+
+.task-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 10px;
+}
+
+.task-card-id-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.task-id {
+    font-weight: bold;
+    color: var(--primary-green);
+    font-size: 1.1em;
+}
+
+.btn-favorite-remove {
+    background: #fff3cd;
+    border: 1px solid #ffc107;
+    color: #856404;
+    padding: 5px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.85em;
+}
+
+.btn-favorite-remove:hover {
+    background: #ffc107;
+    color: white;
+}
+
+.btn-favorite-remove.active {
+    background: #ffc107;
+    color: white;
+}
+
+.task-date {
+    font-size: 0.8em;
+    color: #999;
+}
+
+.task-card-condition {
+    font-size: 0.95em;
+    line-height: 1.5;
+    margin-bottom: 10px;
+    color: #333;
+}
+
+.task-card-keywords {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-bottom: 10px;
+}
+
+.keyword-tag {
+    background: #e7f3ff;
+    color: #0066cc;
+    padding: 3px 10px;
+    border-radius: 12px;
+    font-size: 0.8em;
+}
+
+.keyword-more {
+    background: #f0f0f0;
+    color: #666;
+    padding: 3px 10px;
+    border-radius: 12px;
+    font-size: 0.8em;
+}
+
+.task-card-indicators {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.indicator {
+    font-size: 1em;
+}
+
+.task-details {
+    margin-top: 15px;
+    padding-top: 15px;
+    border-top: 2px solid var(--primary-green);
+}
+
+.task-details-section {
+    margin-bottom: 12px;
+}
+
+.task-details-section strong {
+    display: block;
+    margin-bottom: 5px;
+    color: var(--primary-green);
+}
+
+.task-details-content {
+    padding: 10px;
+    background: #f8f9fa;
+    border-radius: 6px;
+    white-space: pre-wrap;
+    font-size: 0.9em;
+    line-height: 1.5;
+}
+
+.empty-state {
+    text-align: center;
+    padding: 60px 20px;
+    color: #666;
+}
+
+.empty-state p {
+    margin-bottom: 15px;
+    font-size: 1.1em;
+}
+
+@media (max-width: 600px) {
+    .tasks-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .search-form {
+        flex-direction: column;
+    }
+
+    .page-header {
+        flex-direction: column;
+        gap: 15px;
+        align-items: flex-start;
+    }
+}
+</style>
+{% endblock %}

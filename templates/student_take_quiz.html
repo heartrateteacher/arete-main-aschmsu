@@ -1,0 +1,311 @@
+{% extends "base.html" %}
+{% block title %}{{ assignment.title or assignment.quiz_title or 'Тест' }} — АРЕТЕ{% endblock %}
+
+{% block content %}
+<div class="quiz-header">
+    <div class="quiz-title-section">
+        <h2>{{ assignment.title or assignment.quiz_title or 'Тест' }}</h2>
+    </div>
+    <div class="quiz-meta">
+        <span>Прислано: {{ assignment.assigned_date[:10] }}</span>
+        <span>{{ variant.questions|length }} вопросов</span>
+        {% if assignment.edited_at %}
+        <span class="status-edited-badge">Отредактировано: {{ assignment.edited_at }}</span>
+        {% endif %}
+    </div>
+</div>
+
+{% if result %}
+<!-- РЕЖИМ РЕЗУЛЬТАТОВ -->
+<div class="result-banner {% if result.score == result.total %}result-perfect{% elif result.score >= result.total / 2 %}result-good{% else %}result-bad{% endif %}">
+    <div class="result-score">{{ result.score }}/{{ result.total }}</div>
+    <div class="result-label">
+        {% if result.score == result.total %}Отлично! Все ответы верны!
+        {% elif result.score >= result.total * 0.7 %}Хороший результат!
+        {% elif result.score >= result.total * 0.5 %}Неплохо, но есть над чем работать.
+        {% else %}Стоит повторить материал.{% endif %}
+    </div>
+</div>
+
+<div class="questions-list">
+{% for q in variant.questions %}
+{% set position = loop.index %}
+{% set qid = q.question_id %}
+{% set qid_str = qid|string %}
+{% set user_answer_val = answers.get(qid_str) %}
+{% set is_correct = question_results.get(qid_str, false) %}
+
+{# Проверяем видимость вопроса в режиме результатов #}
+{% set show_task = visibility is none or (visibility is not none and visibility.get(position, {}).get('show_task', 1) == 1) %}
+{% if show_task %}
+<div class="question-item {% if is_correct %}question-correct{% else %}question-wrong{% endif %}">
+    <div class="question-header">
+        <div class="question-header-left">
+            <span class="question-number">Вопрос {{ position }}</span>
+            <span class="question-type-badge {% if q.type == 'multiple_choice' %}type-mc{% else %}type-sc{% endif %}">
+                {% if q.type == 'multiple_choice' %}Выбор{% else %}Ввод{% endif %}
+            </span>
+            {% if is_correct %}
+            <span class="result-icon result-correct">&#10003;</span>
+            {% else %}
+            <span class="result-icon result-incorrect">&#10007;</span>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="question-text" id="qtext-{{ qid }}"></div>
+
+    {% if q.type == 'multiple_choice' %}
+    <div class="question-options-result">
+        {% for opt in q.options %}
+        {% set opt_idx = loop.index0 %}
+        {% set is_correct_opt = opt_idx in q.correct_indices %}
+        {% if q.allow_multiple %}
+            {% set is_selected = user_answer_val is not none and opt_idx in user_answer_val %}
+        {% else %}
+            {% set is_selected = user_answer_val is not none and user_answer_val == opt_idx %}
+        {% endif %}
+        <div class="option-result {% if is_correct_opt %}option-correct{% endif %} {% if is_selected and not is_correct_opt %}option-wrong{% endif %} {% if is_selected %}option-selected{% endif %}">
+            <span class="option-marker">
+                {% if is_correct_opt %}&#10003;{% elif is_selected and not is_correct_opt %}&#10007;{% else %}&nbsp;&nbsp;{% endif %}
+            </span>
+            <span id="qopt-{{ qid }}-{{ loop.index0 }}"></span>
+        </div>
+        {% endfor %}
+    </div>
+
+    {% if q.allow_multiple %}
+    <div class="answer-info">
+        <strong>Ваш ответ:</strong>
+        {% if user_answer_val is not none and user_answer_val|length > 0 %}
+            Варианты {% for idx in user_answer_val %}{{ idx + 1 }}{% if not loop.last %}, {% endif %}{% endfor %}
+        {% else %}
+            Не отвечено
+        {% endif %}
+    </div>
+    {% endif %}
+
+    {% elif q.type == 'string_check' %}
+    <div class="answer-info">
+        <strong>Ваш ответ:</strong>
+        {% if user_answer_val is not none and user_answer_val != '' %}
+            {{ user_answer_val }}
+        {% else %}
+            Не отвечено
+        {% endif %}
+        <br>
+        <strong>Правильный ответ:</strong> {{ q.correct_answer }}
+        {% if q.acceptable_answers %}
+        <span class="acceptable-hint">(также: {{ q.acceptable_answers|join(', ') }})</span>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    {% if q.explanation %}
+    {# Проверяем видимость пояснения #}
+    {% set show_explanation = visibility is none or (visibility is not none and visibility.get(position, {}).get('show_explanation', 1) == 1) %}
+    {% if show_explanation %}
+    <div class="task-field" data-field="explanation">
+        <span class="field-badge active" onclick="toggleField(this)">&#128161; Пояснение</span>
+        <div class="field-content" style="display: block;" id="qexp-{{ qid }}"></div>
+    </div>
+    {% endif %}
+    {% endif %}
+</div>
+{% endif %}
+{% endfor %}
+</div>
+
+<div class="bottom-actions no-print">
+    {% if group_id %}
+    <a href="/my/student/groups/{{ group_id }}" class="btn btn-secondary">&larr; Назад к группе</a>
+    {% else %}
+    <a href="/my/student/assigned" class="btn btn-secondary">&larr; Назад к присланному</a>
+    {% endif %}
+</div>
+
+{% else %}
+<!-- РЕЖИМ РЕШЕНИЯ -->
+<form method="post" action="{% if group_id %}/my/student/groups/{{ group_id }}/assigned/quiz/{{ assignment.id }}/submit{% else %}/my/student/assigned/quiz/{{ assignment.id }}/submit{% endif %}" id="quizForm">
+<div class="questions-list">
+{% for q in variant.questions %}
+{% set position = loop.index %}
+{% set qid = q.question_id %}
+
+{# Проверяем видимость вопроса #}
+{% set show_task = visibility is none or (visibility is not none and visibility.get(position, {}).get('show_task', 1) == 1) %}
+{% if show_task %}
+<div class="question-item" data-question-id="{{ qid }}">
+    <div class="question-header">
+        <div class="question-header-left">
+            <span class="question-number">Вопрос {{ position }}</span>
+            <span class="question-type-badge {% if q.type == 'multiple_choice' %}type-mc{% else %}type-sc{% endif %}">
+                {% if q.type == 'multiple_choice' %}
+                    {% if q.allow_multiple %}Множ. выбор{% else %}Один ответ{% endif %}
+                {% else %}
+                    Ввод ответа
+                {% endif %}
+            </span>
+        </div>
+    </div>
+
+    <div class="question-text" id="qtext-{{ qid }}"></div>
+
+    {% if q.type == 'multiple_choice' %}
+    <div class="question-options">
+        {% for opt in q.options %}
+        <div class="option-item">
+            {% if q.allow_multiple %}
+            <label class="option-label">
+                <input type="checkbox" name="question_{{ qid }}" value="{{ loop.index0 }}">
+                <span id="qopt-{{ qid }}-{{ loop.index0 }}"></span>
+            </label>
+            {% else %}
+            <label class="option-label">
+                <input type="radio" name="question_{{ qid }}" value="{{ loop.index0 }}">
+                <span id="qopt-{{ qid }}-{{ loop.index0 }}"></span>
+            </label>
+            {% endif %}
+        </div>
+        {% endfor %}
+    </div>
+    {% elif q.type == 'string_check' %}
+    <div class="question-input">
+        <input type="text" name="question_{{ qid }}" class="form-control answer-input" placeholder="Введите ответ"{% if q.case_sensitive %} autocapitalize="off"{% endif %}>
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+{% endfor %}
+</div>
+
+<div class="bottom-actions no-print">
+    {% if group_id %}
+    <a href="/my/student/groups/{{ group_id }}" class="btn btn-secondary">&larr; Назад к группе</a>
+    {% else %}
+    <a href="/my/student/assigned" class="btn btn-secondary">&larr; Назад к присланному</a>
+    {% endif %}
+    <button type="submit" class="btn btn-success" onclick="return confirm('Вы уверены, что хотите завершить тест? После отправки ответы нельзя изменить.')">Завершить и отправить</button>
+</div>
+</form>
+{% endif %}
+
+<script>
+var quizData = [
+    {% for q in variant.questions %}
+    {% set position = loop.index %}
+    {% set show_task = visibility is none or (visibility is not none and visibility.get(position, {}).get('show_task', 1) == 1) %}
+    {% if show_task %}
+    {
+        id: {{ q.question_id }},
+        question: {{ q.question|tojson|safe }},
+        explanation: {{ q.explanation|tojson|safe if q.explanation else 'null' }},
+        options: {{ q.options|tojson|safe if q.type == 'multiple_choice' else '[]' }},
+        position: {{ position }},
+        show_explanation: {% if visibility is none or (visibility is not none and visibility.get(position, {}).get('show_explanation', 1) == 1) %}true{% else %}false{% endif %}
+    }{% if not loop.last %},{% endif %}
+    {% endif %}
+    {% endfor %}
+];
+
+document.addEventListener('DOMContentLoaded', function() {
+    quizData.forEach(function(item) {
+        var qEl = document.getElementById('qtext-' + item.id);
+        if (qEl) qEl.innerHTML = safeMarkdown(item.question);
+
+        if (item.options) {
+            item.options.forEach(function(opt, i) {
+                var optEl = document.getElementById('qopt-' + item.id + '-' + i);
+                if (optEl) optEl.innerHTML = safeMarkdown(opt);
+            });
+        }
+
+        if (item.explanation && item.show_explanation) {
+            var expEl = document.getElementById('qexp-' + item.id);
+            if (expEl) expEl.innerHTML = safeMarkdown(item.explanation);
+        }
+    });
+
+    if (window.MathJax && window.MathJax.typesetPromise) {
+        MathJax.typesetPromise();
+    }
+});
+
+function toggleField(badge) {
+    var content = badge.nextElementSibling;
+    if (content.style.display === 'none' || !content.style.display) {
+        content.style.display = 'block';
+        badge.classList.add('active');
+        if (window.MathJax) MathJax.typesetPromise([content]);
+    } else {
+        content.style.display = 'none';
+        badge.classList.remove('active');
+    }
+}
+</script>
+
+<style>
+.quiz-header { margin-bottom: 15px; }
+.quiz-title-section { margin-bottom: 8px; }
+.quiz-title-section h2 { margin: 0; font-size: 1.3em; }
+.quiz-meta { display: flex; gap: 15px; font-size: 0.85em; color: #888; flex-wrap: wrap; }
+.status-edited-badge { background: #ffc107; color: #333; padding: 2px 8px; border-radius: 4px; font-size: 0.85em; }
+
+.questions-list { display: flex; flex-direction: column; gap: 12px; }
+.question-item { border: 1px solid #ddd; border-radius: 6px; padding: 12px; background: white; }
+.question-correct { border-color: #28a745; background: #f0fff0; }
+.question-wrong { border-color: #dc3545; background: #fff5f5; }
+
+.question-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid #eee; }
+.question-header-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.question-number { font-weight: 600; color: #333; }
+.question-type-badge { padding: 2px 10px; border-radius: 10px; font-size: 0.75em; font-weight: 500; }
+.type-mc { background: #e7f3ff; color: #0066cc; }
+.type-sc { background: #e7ffe7; color: #2d7d2d; }
+
+.result-icon { font-weight: bold; font-size: 1.2em; }
+.result-correct { color: #28a745; }
+.result-incorrect { color: #dc3545; }
+
+.question-text { line-height: 1.6; margin-bottom: 10px; }
+
+.question-options { margin-top: 8px; }
+.option-item { margin-bottom: 6px; }
+.option-label { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; border: 1px solid #ddd; border-radius: 4px; cursor: pointer; font-size: 0.95em; }
+.option-label:hover { background: #f8f9fa; }
+.option-label input[type="radio"], .option-label input[type="checkbox"] { margin-top: 3px; }
+
+.question-input { margin-top: 8px; }
+.answer-input { width: 100%; padding: 8px 12px; border: 1px solid #ddd; border-radius: 4px; font-size: 1em; }
+
+.question-options-result { margin-top: 8px; }
+.option-result { padding: 6px 12px; border: 1px solid #eee; border-radius: 4px; margin-bottom: 4px; font-size: 0.9em; display: flex; align-items: center; gap: 8px; }
+.option-correct { background: #d4edda; border-color: #c3e6cb; }
+.option-wrong { background: #f8d7da; border-color: #f5c6cb; }
+.option-selected { font-weight: 500; }
+.option-marker { display: inline-block; width: 20px; font-weight: bold; flex-shrink: 0; }
+
+.answer-info { margin-top: 8px; padding: 8px 12px; background: #f8f9fa; border-radius: 4px; font-size: 0.9em; }
+.acceptable-hint { color: #666; font-size: 0.85em; }
+
+.result-banner { text-align: center; padding: 20px; border-radius: 8px; margin-bottom: 20px; }
+.result-perfect { background: #d4edda; border: 2px solid #28a745; }
+.result-good { background: #d1ecf1; border: 2px solid #17a2b8; }
+.result-bad { background: #f8d7da; border: 2px solid #dc3545; }
+.result-score { font-size: 2.5em; font-weight: bold; }
+.result-label { font-size: 1.1em; margin-top: 5px; }
+
+.task-field { margin-bottom: 8px; }
+.field-badge { display: inline-block; padding: 3px 12px; background: #f5f5f5; border-radius: 15px; cursor: pointer; font-size: 0.8em; color: #666; }
+.field-badge:hover { background: #e8e8e8; }
+.field-badge.active { background: #333; color: white; }
+.field-content { padding: 10px; background: #fafafa; border-radius: 4px; margin-top: 6px; border-left: 2px solid #333; font-size: 0.9em; line-height: 1.5; }
+
+.bottom-actions { display: flex; justify-content: center; gap: 15px; margin-top: 20px; }
+
+@media print {
+    .bottom-actions { display: none !important; }
+    .question-item { break-inside: avoid; }
+}
+</style>
+{% endblock %}

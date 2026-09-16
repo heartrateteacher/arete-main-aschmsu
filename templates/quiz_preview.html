@@ -1,0 +1,653 @@
+{% extends "base.html" %}
+{% block title %}{% if checking %}Результаты теста{% else %}Предпросмотр теста{% endif %}{% endblock %}
+
+{% block content %}
+<div class="preview-header">
+    <div class="preview-title">
+        <h2>{% if checking %}📊 Результаты теста{% else %}🧪 Предпросмотр теста{% endif %}</h2>
+        <div class="preview-controls">
+            {% if not checking %}
+            <a href="/quiz-constructor" class="btn btn-secondary">← Назад</a>
+            <button onclick="window.print()" class="btn btn-info">🖨 Печать</button>
+            <button onclick="openSaveModal()" class="btn btn-success">💾 Сохранить тест</button>
+            {% else %}
+            <a href="/quiz-constructor" class="btn btn-secondary">← Новый тест</a>
+            <a href="/my/quizzes" class="btn btn-primary">📋 Мои тесты</a>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+{% if warnings and not checking %}
+<div class="warnings-box">
+    <strong>⚠️ Внимание:</strong>
+    <ul>
+        {% for w in warnings %}
+        <li>Блок "{{ w.keywords }}": запрошено {{ w.requested }}, найдено {{ w.found }}</li>
+        {% endfor %}
+    </ul>
+</div>
+{% endif %}
+
+{% if checking %}
+<div class="results-summary">
+    <div class="score-circle {% if score == total %}perfect{% elif score > total / 2 %}good{% else %}needs-work{% endif %}">
+        <span class="score-number">{{ score }}</span>
+        <span class="score-divider">/</span>
+        <span class="score-total">{{ total }}</span>
+    </div>
+    <p class="score-text">
+        {% if score == total %}🎉 Отлично! Все ответы верны!{% elif score > total / 2 %}👍 Хороший результат!{% else %}📚 Есть над чем поработать{% endif %}
+    </p>
+</div>
+{% endif %}
+
+<form id="quizForm" method="post" action="/quiz-constructor/check">
+<div class="questions-list">
+{% for q in questions %}
+{% set result = results[loop.index0] if checking else None %}
+<div class="question-item {% if checking %}{% if result.is_correct %}correct{% else %}incorrect{% endif %}{% endif %}" data-index="{{ loop.index0 }}" data-question-id="{{ q.id }}" data-type="{{ q.type }}">
+    <div class="question-header">
+        <div class="question-header-left">
+            <span class="question-number">Вопрос {{ loop.index }}</span>
+            <span class="question-type-badge {% if q.type == 'multiple_choice' %}type-mc{% else %}type-sc{% endif %}">
+                {% if q.type == 'multiple_choice' %}Выбор{% else %}Ввод{% endif %}
+            </span>
+            {% if checking %}
+            <span class="result-badge {% if result.is_correct %}badge-correct{% else %}badge-incorrect{% endif %}">
+                {% if result.is_correct %}✅ Верно{% else %}❌ Неверно{% endif %}
+            </span>
+            {% endif %}
+        </div>
+        {% if not checking %}
+        <div class="question-actions no-print">
+            <button type="button" class="btn-favorite-q" id="fav-btn-{{ q.id }}" onclick="toggleFavoriteQuestion({{ q.id }})" title="Добавить в избранное">☆</button>
+            <button type="button" class="btn-replace" onclick="replaceQuestion({{ loop.index0 }})" title="Заменить вопрос">🔄 Заменить</button>
+            <button type="button" class="btn-delete" onclick="removeQuestion({{ loop.index0 }})" title="Удалить вопрос">🗑 Удалить</button>
+        </div>
+        {% endif %}
+    </div>
+
+    {% if q.block_keywords %}
+    <div class="question-keywords">
+        <span class="keywords-toggle" onclick="this.nextElementSibling.style.display = this.nextElementSibling.style.display === 'none' ? 'block' : 'none'; this.classList.toggle('active');">🏷 Ключевые слова ▾</span>
+        <div class="keywords-content" style="display: none;">{{ q.block_keywords }}</div>
+    </div>
+    {% endif %}
+
+    <div class="question-text editor-content" id="qtext-{{ q.id }}"></div>
+
+    {% if q.type == 'multiple_choice' %}
+    <div class="question-options">
+        {% if q.allow_multiple %}
+        <small class="form-hint">Выберите один или несколько вариантов:</small>
+        {% endif %}
+        {% for opt in q.options %}
+        {% set opt_idx = loop.index0 %}
+        <label class="option-label
+            {% if checking %}
+                {% if opt_idx in q.correct_indices %}option-correct{% endif %}
+                {% if q.allow_multiple %}
+                    {% if opt_idx in result.user_answer and opt_idx in q.correct_indices %}option-user-correct{% elif opt_idx in result.user_answer and opt_idx not in q.correct_indices %}option-user-wrong{% endif %}
+                {% else %}
+                    {% if result.user_answer == opt_idx and opt_idx in q.correct_indices %}option-user-correct{% elif result.user_answer == opt_idx and opt_idx not in q.correct_indices %}option-user-wrong{% endif %}
+                {% endif %}
+            {% endif %}">
+            {% if checking %}
+            <input type="{% if q.allow_multiple %}checkbox{% else %}radio{% endif %}" disabled
+                   {% if q.allow_multiple %}{% if opt_idx in result.user_answer %}checked{% endif %}{% else %}{% if result.user_answer == opt_idx %}checked{% endif %}{% endif %}>
+            {% else %}
+            <input type="{% if q.allow_multiple %}checkbox{% else %}radio{% endif %}" name="answer_{{ q.id }}"{% if q.allow_multiple %}value="{{ opt_idx }}"{% else %}value="{{ opt_idx }}"{% endif %}>
+            {% endif %}
+            <span class="option-text editor-content" id="opt-{{ q.id }}-{{ opt_idx }}"></span>
+        </label>
+        {% endfor %}
+    </div>
+
+    {% elif q.type == 'string_check' %}
+    <div class="question-input">
+        {% if checking %}
+        <div class="user-answer-box {% if result.is_correct %}answer-correct{% else %}answer-incorrect{% endif %}">
+            <strong>Ваш ответ:</strong> {{ result.user_answer }}
+        </div>
+        {% if not result.is_correct %}
+        <div class="correct-answer-box">
+            <strong>Правильный ответ:</strong> {{ result.correct_display }}
+        </div>
+        {% endif %}
+        {% else %}
+        <input type="text" name="answer_{{ q.id }}" class="form-control" placeholder="Введите ответ">
+        {% if q.case_sensitive %}
+        <small class="form-hint">⚠️ Регистр важен</small>
+        {% endif %}
+        {% endif %}
+    </div>
+    {% endif %}
+
+    {% if checking and not result.is_correct and q.type == 'multiple_choice' %}
+    <div class="correct-answer-info">
+        <strong>Правильный ответ:</strong> {{ result.correct_display }}
+    </div>
+    {% endif %}
+
+    {% if checking and q.explanation %}
+    <div class="question-explanation">
+        <span class="explanation-toggle" onclick="toggleExplanation(this)">💡 Пояснение</span>
+        <div class="explanation-content" style="display: none;" id="exp-{{ q.id }}"></div>
+    </div>
+    {% endif %}
+</div>
+{% endfor %}
+</div>
+
+{% if not checking %}
+<div class="quiz-actions no-print">
+    <button type="submit" class="btn btn-success btn-main">✅ Завершить и проверить</button>
+</div>
+{% endif %}
+</form>
+
+{% if not checking %}
+<div id="emptyMessage" class="empty-message" style="display: none;">
+    <p>Все вопросы удалены. <a href="/quiz-constructor">Начать заново</a></p>
+</div>
+{% endif %}
+
+<!-- Модальное окно сохранения -->
+<div id="saveModal" class="modal-overlay">
+    <div class="modal-card">
+        <div class="modal-header">
+            <span>Сохранить тест</span>
+            <span class="modal-close" onclick="closeSaveModal()">&times;</span>
+        </div>
+        <div class="modal-body">
+            <label>Название теста:</label>
+            <input type="text" id="quizTitle" class="form-control" placeholder="Введите название">
+        </div>
+        <div class="modal-footer">
+            <button onclick="closeSaveModal()" class="btn btn-secondary">Отмена</button>
+            <button onclick="saveQuiz()" class="btn btn-success">Сохранить</button>
+        </div>
+    </div>
+</div>
+
+<script>
+// Данные вопросов для рендеринга
+var questionsData = [
+    {% for q in questions %}
+    {
+        id: {{ q.id }},
+        question: {{ q.question|tojson|safe }},
+        explanation: {{ q.explanation|tojson|safe if q.explanation else 'null' }},
+        options: {{ q.options|tojson|safe if q.type == 'multiple_choice' else '[]' }}
+    }{% if not loop.last %},{% endif %}
+    {% endfor %}
+];
+
+// Рендерим все вопросы и варианты
+document.addEventListener('DOMContentLoaded', function() {
+    questionsData.forEach(function(item) {
+        // Рендерим текст вопроса
+        var qEl = document.getElementById('qtext-' + item.id);
+        if (qEl) {
+            qEl.innerHTML = safeMarkdown(item.question);
+        }
+
+        // Рендерим варианты ответа
+        if (item.options && item.options.length > 0) {
+            item.options.forEach(function(opt, i) {
+                var optEl = document.getElementById('opt-' + item.id + '-' + i);
+                if (optEl) {
+                    optEl.innerHTML = safeMarkdown(opt);
+                }
+            });
+        }
+
+        // Рендерим пояснение
+        if (item.explanation) {
+            var expEl = document.getElementById('exp-' + item.id);
+            if (expEl) {
+                expEl.innerHTML = safeMarkdown(item.explanation);
+            }
+        }
+    });
+
+    // Рендерим MathJax
+    if (window.MathJax && window.MathJax.typesetPromise) {
+        MathJax.typesetPromise();
+    }
+
+    // Загрузка избранного
+    var questionIds = questionsData.map(function(q) { return q.id; });
+    if (questionIds.length > 0) {
+        fetch('/favorites/batch-question-status', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({question_ids: questionIds})
+        })
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            favoriteQuestionIds = data.favorites || [];
+            updateFavoriteButtons();
+        })
+        .catch(function(err) { console.error('Error loading favorites:', err); });
+    }
+});
+
+var favoriteQuestionIds = [];
+
+function updateFavoriteButtons() {
+    document.querySelectorAll('.btn-favorite-q').forEach(function(btn) {
+        var qId = parseInt(btn.id.replace('fav-btn-', ''));
+        if (favoriteQuestionIds.indexOf(qId) !== -1) {
+            btn.textContent = '★';
+            btn.classList.add('in-favorites');
+        } else {
+            btn.textContent = '☆';
+            btn.classList.remove('in-favorites');
+        }
+    });
+}
+
+function toggleFavoriteQuestion(questionId) {
+    fetch('/favorites/toggle-question/' + questionId, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'}
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+        if (data.status === 'added') {
+            favoriteQuestionIds.push(questionId);
+        } else if (data.status === 'removed') {
+            favoriteQuestionIds = favoriteQuestionIds.filter(function(id) { return id !== questionId; });
+        }
+        updateFavoriteButtons();
+    })
+    .catch(function(err) { console.error('Error toggling favorite:', err); });
+}
+
+function toggleExplanation(toggle) {
+    var content = toggle.nextElementSibling;
+    if (content.style.display === 'none' || !content.style.display) {
+        content.style.display = 'block';
+        toggle.classList.add('active');
+        if (window.MathJax && window.MathJax.typesetPromise) {
+            MathJax.typesetPromise([content]);
+        }
+    } else {
+        content.style.display = 'none';
+        toggle.classList.remove('active');
+    }
+}
+
+function removeQuestion(index) {
+    if (!confirm('Удалить вопрос из теста?')) return;
+    var item = document.querySelector('.question-item[data-index="' + index + '"]');
+    item.style.display = 'none';
+    fetch('/quiz-constructor/remove-question', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({index: index})
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(data) { updateQuestionNumbers(); checkEmpty(); })
+    .catch(function(err) { console.error('Error:', err); });
+}
+
+function replaceQuestion(index) {
+    var item = document.querySelector('.question-item[data-index="' + index + '"]');
+    item.querySelector('.question-text').innerHTML = '<em>Поиск замены...</em>';
+    fetch('/quiz-constructor/replace-question', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({index: index})
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+        if (data.error) { alert(data.error); location.reload(); return; }
+        location.reload();
+    })
+    .catch(function(err) { console.error('Error:', err); location.reload(); });
+}
+
+function updateQuestionNumbers() {
+    var visible = document.querySelectorAll('.question-item:not([style*="display: none"])');
+    visible.forEach(function(item, i) {
+        item.querySelector('.question-number').textContent = 'Вопрос ' + (i + 1);
+    });
+}
+
+function checkEmpty() {
+    var visible = document.querySelectorAll('.question-item:not([style*="display: none"])');
+    if (visible.length === 0) {
+        document.getElementById('emptyMessage').style.display = 'block';
+    }
+}
+
+function openSaveModal() {
+    var visible = document.querySelectorAll('.question-item:not([style*="display: none"])');
+    if (visible.length === 0) { alert('Нет вопросов для сохранения'); return; }
+    document.getElementById('saveModal').style.display = 'flex';
+}
+
+function closeSaveModal() {
+    document.getElementById('saveModal').style.display = 'none';
+}
+
+function saveQuiz() {
+    var title = document.getElementById('quizTitle').value.trim() || 'Тест без названия';
+    var form = document.createElement('form');
+    form.method = 'POST';
+    form.action = '/quiz-constructor/save';
+    var input = document.createElement('input');
+    input.type = 'hidden';
+    input.name = 'title';
+    input.value = title;
+    form.appendChild(input);
+    document.body.appendChild(form);
+    form.submit();
+}
+</script>
+
+<style>
+.results-summary {
+    text-align: center;
+    margin: 20px 0;
+    padding: 20px;
+    background: #f8f9fa;
+    border-radius: 12px;
+}
+
+.score-circle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 120px;
+    height: 120px;
+    border-radius: 50%;
+    font-weight: bold;
+    margin-bottom: 10px;
+}
+
+.score-circle.perfect { background: #d4edda; color: #155724; }
+.score-circle.good { background: #fff3cd; color: #856404; }
+.score-circle.needs-work { background: #f8d7da; color: #721c24; }
+
+.score-number { font-size: 2.5em; }
+.score-divider { font-size: 1.5em; margin: 0 2px; }
+.score-total { font-size: 1.5em; }
+.score-text { font-size: 1.1em; color: #555; }
+
+.questions-list {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+}
+
+.question-item {
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    padding: 15px;
+    background: white;
+}
+
+.question-item.correct { border-left: 4px solid #28a745; }
+.question-item.incorrect { border-left: 4px solid #dc3545; }
+
+.question-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #eee;
+}
+
+.question-header-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.question-number {
+    font-weight: 600;
+    color: #333;
+    font-size: 1.05em;
+}
+
+.question-type-badge {
+    padding: 2px 10px;
+    border-radius: 10px;
+    font-size: 0.75em;
+    font-weight: 500;
+}
+
+.type-mc { background: #e7f3ff; color: #0066cc; }
+.type-sc { background: #e7ffe7; color: #2d7d2d; }
+
+.result-badge {
+    padding: 3px 10px;
+    border-radius: 10px;
+    font-size: 0.8em;
+    font-weight: 500;
+}
+
+.badge-correct { background: #d4edda; color: #155724; }
+.badge-incorrect { background: #f8d7da; color: #721c24; }
+
+.question-keywords {
+    margin-bottom: 8px;
+}
+
+.keywords-toggle {
+    display: inline-block;
+    padding: 2px 10px;
+    background: #f0f0f0;
+    border-radius: 10px;
+    font-size: 0.8em;
+    color: #666;
+    cursor: pointer;
+}
+
+.keywords-toggle:hover { background: #e0e0e0; }
+.keywords-toggle.active { background: #333; color: white; }
+
+.keywords-content {
+    padding: 5px 10px;
+    background: #f8f9fa;
+    border-radius: 4px;
+    font-size: 0.85em;
+    color: #555;
+    margin-top: 4px;
+}
+
+.question-text {
+    margin-bottom: 12px;
+    line-height: 1.6;
+}
+
+.question-options {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.option-label {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 15px;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.option-label:hover { background: #f8f9fa; border-color: #0066cc; }
+
+.option-label input[type="radio"],
+.option-label input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    margin-top: 3px;
+}
+
+.option-text { flex: 1; line-height: 1.5; }
+
+/* Стили для проверки */
+.option-correct { background: #d4edda !important; border-color: #28a745 !important; }
+.option-user-correct { outline: 3px solid #28a745; outline-offset: -1px; }
+.option-user-wrong { background: #f8d7da !important; border-color: #dc3545 !important; outline: 3px solid #dc3545; outline-offset: -1px; }
+
+.user-answer-box {
+    padding: 10px 15px;
+    border-radius: 6px;
+    margin-bottom: 8px;
+}
+
+.answer-correct { background: #d4edda; border: 1px solid #c3e6cb; }
+.answer-incorrect { background: #f8d7da; border: 1px solid #f5c6cb; }
+
+.correct-answer-box {
+    padding: 10px 15px;
+    background: #d4edda;
+    border: 1px solid #c3e6cb;
+    border-radius: 6px;
+    margin-bottom: 8px;
+}
+
+.correct-answer-info {
+    padding: 10px 15px;
+    background: #d4edda;
+    border-radius: 6px;
+    margin-top: 8px;
+    font-size: 0.95em;
+}
+
+.question-input { margin-top: 10px; }
+.question-input .form-control { max-width: 500px; }
+
+.form-hint {
+    display: block;
+    color: #888;
+    font-size: 0.85em;
+    margin-top: 5px;
+}
+
+.question-explanation { margin-top: 8px; }
+
+.explanation-toggle {
+    display: inline-block;
+    padding: 3px 12px;
+    background: #f5f5f5;
+    border-radius: 15px;
+    cursor: pointer;
+    font-size: 0.85em;
+    color: #666;
+}
+
+.explanation-toggle:hover { background: #e8e8e8; }
+.explanation-toggle.active { background: #333; color: white; }
+
+.explanation-content {
+    padding: 10px;
+    background: #fafafa;
+    border-radius: 4px;
+    margin-top: 6px;
+    border-left: 2px solid #333;
+    font-size: 0.9em;
+    line-height: 1.5;
+}
+
+.question-actions { display: flex; gap: 6px; }
+
+.btn-replace {
+    background: none; border: 1px solid #ddd; color: #888;
+    padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 0.8em;
+}
+.btn-replace:hover { background: #e3f2fd; border-color: #2196f3; color: #1565c0; }
+
+.btn-delete {
+    background: none; border: 1px solid #ddd; color: #888;
+    padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 0.8em;
+}
+.btn-delete:hover { background: #ffebee; border-color: #f44336; color: #c62828; }
+
+.quiz-actions {
+    display: flex;
+    justify-content: center;
+    margin-top: 20px;
+    gap: 15px;
+}
+
+.btn-main { min-width: 200px; }
+
+.warnings-box {
+    background: #fff8e6; border: 1px solid #ffc107;
+    border-radius: 6px; padding: 10px 15px; margin-bottom: 15px; font-size: 0.9em;
+}
+.warnings-box ul { margin: 5px 0 0 0; padding-left: 20px; }
+
+.empty-message { text-align: center; padding: 30px; color: #888; }
+
+.modal-overlay {
+    display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center;
+}
+.modal-card { background: white; width: 90%; max-width: 400px; border-radius: 8px; padding: 20px; }
+.modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; font-weight: 600; }
+.modal-close { font-size: 24px; cursor: pointer; color: #888; }
+.modal-body { margin-bottom: 15px; }
+.modal-footer { display: flex; justify-content: flex-end; gap: 10px; }
+
+.btn-favorite-q {
+    background: none; border: 1px solid #ddd; color: #888;
+    padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 1em;
+}
+.btn-favorite-q:hover { background: #fff3cd; border-color: #ffc107; color: #856404; }
+.btn-favorite-q.in-favorites { background: #ffc107; border-color: #ffc107; color: white; }
+
+/* Изображения в контенте */
+.question-text img,
+.option-text img,
+.explanation-content img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 6px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+
+img.align-center { display: block; margin: 15px auto; }
+img.align-left { float: left; margin: 10px 20px 10px 0; max-width: 50%; }
+img.align-right { float: right; margin: 10px 0 10px 20px; max-width: 50%; }
+img.inline { display: inline; vertical-align: middle; margin: 0 5px; max-width: none; box-shadow: none; border-radius: 3px; }
+img.size-small { max-width: 200px; }
+img.size-medium { max-width: 400px; }
+img.size-large { max-width: 100%; }
+
+.question-text::after,
+.option-text::after,
+.explanation-content::after {
+    content: "";
+    display: table;
+    clear: both;
+}
+
+@media (max-width: 600px) {
+    .preview-title { flex-direction: column; align-items: flex-start; }
+    .preview-controls { width: 100%; flex-wrap: wrap; }
+    .question-header { flex-direction: column; align-items: flex-start; gap: 8px; }
+    .question-actions { width: 100%; flex-wrap: wrap; }
+    img.align-left, img.align-right { float: none; max-width: 100%; margin: 10px auto; }
+}
+
+@media print {
+    .preview-controls, .question-actions, .quiz-actions, .no-print { display: none !important; }
+    .question-item { break-inside: avoid; border: none; padding: 10px 0; }
+    .explanation-content { display: block !important; background: white; border: none; padding: 5px 0; }
+    img.align-left, img.align-right { float: none !important; max-width: 100% !important; margin: 10px auto !important; }
+}
+</style>
+{% endblock %}

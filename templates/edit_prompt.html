@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}Промпт{% endblock %}
+{% block content %}
+    <h2>{% if prompt %}Редактирование{% else %}Создание{% endif %} промпта</h2>
+    <a href="/admin/prompts">← Назад</a>
+
+    <form method="post" style="margin-top:20px;">
+        <div class="form-group">
+            <label>Название (отображается в списках):</label>
+            <input type="text" name="name" class="form-control" value="{{ prompt.name if prompt else '' }}" required placeholder="ЕГЭ профиль">
+        </div>
+
+        <div class="form-group">
+            <label>Ключ (латиница, без пробелов, уникальный):</label>
+            <input type="text" name="key" class="form-control" value="{{ prompt.key if prompt else '' }}" required placeholder="ege_profile">
+            <small class="text-muted">Используется системой для поиска (например, 'drawing', 'parsing').</small>
+        </div>
+
+        <div class="form-group">
+            <label>Тип промпта:</label>
+            <select name="type" class="form-control" required>
+                <option value="generation" {% if prompt and prompt.type == 'generation' %}selected{% endif %}>📚 Генерация (выбор пользователя)</option>
+                <option value="drawing" {% if prompt and prompt.type == 'drawing' %}selected{% endif %}>🎨 Чертежи (скрытый)</option>
+                <option value="parsing" {% if prompt and prompt.type == 'parsing' %}selected{% endif %}>📝 Разбор задач (скрытый)</option>
+                <option value="other" {% if prompt and prompt.type == 'other' %}selected{% endif %}>❓ Другое</option>
+            </select>
+        </div>
+
+        <!-- ПОЛЕ ТЕКСТА ПРОМПТА (Стандартный редактор) -->
+        <div class="form-group">
+            <label>Текст промпта (System Prompt):</label>
+            <div class="editor-wrapper">
+                <div class="editor-tabs">
+                    <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'sysprompt', 'code')">✏️ Редактор</button>
+                    <button type="button" class="tab-btn" onclick="openEditorTab(event, 'sysprompt', 'preview')">👁 Просмотр</button>
+                </div>
+                <div class="editor-content-area">
+                    <div id="pane-sysprompt-code" class="tab-pane active">
+                        <textarea name="text" id="input-sysprompt" oninput="renderEditorPreview('sysprompt')" required>{{ prompt.text if prompt else '' }}</textarea>
+                    </div>
+                    <div id="pane-sysprompt-preview" class="tab-pane"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ПОЛЕ КОНФИГУРАЦИИ ПОИСКА -->
+        <div class="form-group">
+            <label>Конфигурация поиска (JSON):</label>
+            <textarea name="search_config" class="form-control" rows="3" placeholder='{"mode": "vector", "limit": 3}'>{{ prompt.search_config if prompt else '' }}</textarea>
+
+            <!-- ГАЙД ПО НАСТРОЙКАМ -->
+            <details style="margin-top: 10px; background: #f8f9fa; padding: 10px; border-radius: 4px;">
+                <summary style="cursor: pointer; font-weight: bold;">📖 Гайд по настройке поиска знаний</summary>
+                <div style="margin-top: 10px; font-size: 0.9em; line-height: 1.5;">
+                    <p>Настройки определяют, какие статьи из Базы Знаний будут переданы ИИ вместе с запросом пользователя.</p>
+
+                    <hr>
+                    <p><b>mode</b> (строка) — Режим поиска:</p>
+                    <ul>
+                        <li><code>"vector"</code> — <b>Умный поиск.</b> Ищет статьи по смыслу, даже если слова не совпадают. Рекомендуется для большинства задач.</li>
+                        <li><code>"all"</code> — <b>Загрузка всего.</b> Берет все статьи, соответствующие фильтру тегов. Используется для генерации полных вариантов (когда нужно всё содержимое раздела).</li>
+                    </ul>
+
+                    <p><b>tags</b> (массив строк, опционально) — Фильтр по тегам:</p>
+                    <ul>
+                        <li>Поиск будет идти только среди статей, у которых есть указанные теги.</li>
+                        <li>Пример: <code>["ЕГЭ_Профиль", "Алгебра"]</code>. Если пусто, поиск идет по всей базе.</li>
+                    </ul>
+
+                    <p><b>limit</b> (число) — Лимит выдачи:</p>
+                    <ul>
+                        <li>Максимальное количество статей, которое будет отправлено в ИИ.</li>
+                        <li>Для <code>mode: vector</code> обычно 3-5. Для <code>mode: all</code> — можно не указывать.</li>
+                    </ul>
+
+                    <p><b>threshold</b> (число от 0.0 до 1.0) — <b>Порог схожести</b> (только для vector):</p>
+                    <ul>
+                        <li>Отвечает за то, насколько статья должна быть похожа на запрос.</li>
+                        <li><code>0.0</code> — подходит что угодно.<br><code>1.0</code> — только точное совпадение.</li>
+                        <li>Рекомендуется: <code>0.6</code> - <code>0.75</code>.<br>
+                        <i>Пример: Если ИИ выдает лишнее — повысь порог. Если не находит нужное — понизь.</i></li>
+                    </ul>
+
+                    <hr>
+                    <p><b>Примеры настроек:</b></p>
+
+                    <p>1. <b>Умный поиск по ЕГЭ</b> (3 самые похожие статьи, порог качества 60%):</p>
+                    <pre style="background: #fff; padding: 5px;">{"mode": "vector", "tags": ["ЕГЭ"], "limit": 3, "threshold": 0.6}</pre>
+
+                    <p>2. <b>Генерация полного варианта</b> (взять абсолютно все статьи с тегом):</p>
+                    <pre style="background: #fff; padding: 5px;">{"mode": "all", "tags": ["ЕГЭ_Профиль"]}</pre>
+
+                    <p>3. <b>Свободный поиск</b> (по всей базе, без фильтров):</p>
+                    <pre style="background: #fff; padding: 5px;">{"mode": "vector", "limit": 5, "threshold": 0.5}</pre>
+                </div>
+            </details>
+        </div>
+
+        <button type="submit" class="btn btn-success">Сохранить</button>
+    </form>
+{% endblock %}

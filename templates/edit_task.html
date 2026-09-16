@@ -1,0 +1,234 @@
+{% extends "base.html" %}
+{% block title %}{% if task %}Редактирование задачи{% else %}Новая задача{% endif %}{% endblock %}
+
+{% block content %}
+<h2>{% if task %}Редактирование задачи #{{ task.id }}{% else %}Новая задача{% endif %}</h2>
+<a href="/admin/tasks">← Назад к списку</a>
+
+<form method="post" style="margin-top: 20px;">
+    <!-- Условие -->
+    <div class="form-group">
+        <label><b>Условие:</b> <span style="color: #dc3545;">*</span></label>
+        <div class="editor-wrapper" id="container-condition">
+            <div class="editor-tabs">
+                <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'condition', 'editor')">Редактор</button>
+                <button type="button" class="tab-btn" onclick="openEditorTab(event, 'condition', 'preview')">Просмотр</button>
+            </div>
+            <div class="editor-content-area">
+                <div id="pane-condition-editor" class="tab-pane active">
+                    <textarea name="condition" id="input-condition" rows="8" oninput="renderEditorPreview('condition')">{{ task.condition if task else '' }}</textarea>
+                </div>
+                <div id="pane-condition-preview" class="tab-pane"></div>
+            </div>
+        </div>
+        <button type="button" class="btn-image" onclick="openImageModal('condition')">
+            🖼 Вставить изображение
+        </button>
+    </div>
+
+    <!-- Подсказка -->
+    <div class="form-group">
+        <label><b>Подсказка:</b></label>
+        <div class="editor-wrapper" id="container-hint">
+            <div class="editor-tabs">
+                <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'hint', 'editor')">Редактор</button>
+                <button type="button" class="tab-btn" onclick="openEditorTab(event, 'hint', 'preview')">Просмотр</button>
+            </div>
+            <div class="editor-content-area">
+                <div id="pane-hint-editor" class="tab-pane active">
+                    <textarea name="hint" id="input-hint" rows="4" oninput="renderEditorPreview('hint')">{{ task.hint if task else '' }}</textarea>
+                </div>
+                <div id="pane-hint-preview" class="tab-pane"></div>
+            </div>
+        </div>
+        <button type="button" class="btn-image" onclick="openImageModal('hint')">
+            🖼 Вставить изображение
+        </button>
+    </div>
+
+    <!-- Решение -->
+    <div class="form-group">
+        <label><b>Решение:</b></label>
+        <div class="editor-wrapper" id="container-solution">
+            <div class="editor-tabs">
+                <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'solution', 'editor')">Редактор</button>
+                <button type="button" class="tab-btn" onclick="openEditorTab(event, 'solution', 'preview')">Просмотр</button>
+            </div>
+            <div class="editor-content-area">
+                <div id="pane-solution-editor" class="tab-pane active">
+                    <textarea name="solution" id="input-solution" rows="10" oninput="renderEditorPreview('solution')">{{ task.solution if task else '' }}</textarea>
+                </div>
+                <div id="pane-solution-preview" class="tab-pane"></div>
+            </div>
+        </div>
+        <button type="button" class="btn-image" onclick="openImageModal('solution')">
+            🖼 Вставить изображение
+        </button>
+    </div>
+
+    <!-- Ответ -->
+    <div class="form-group">
+        <label><b>Ответ:</b></label>
+        <div class="editor-wrapper" id="container-answer">
+            <div class="editor-tabs">
+                <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'answer', 'editor')">Редактор</button>
+                <button type="button" class="tab-btn" onclick="openEditorTab(event, 'answer', 'preview')">Просмотр</button>
+            </div>
+            <div class="editor-content-area">
+                <div id="pane-answer-editor" class="tab-pane active">
+                    <textarea name="answer" id="input-answer" rows="3" oninput="renderEditorPreview('answer')">{{ task.answer if task else '' }}</textarea>
+                </div>
+                <div id="pane-answer-preview" class="tab-pane"></div>
+            </div>
+        </div>
+        <button type="button" class="btn-image" onclick="openImageModal('answer')">
+            🖼 Вставить изображение
+        </button>
+    </div>
+
+    <!-- Ключевые слова -->
+    <div class="form-group">
+        <label><b>Ключевые слова:</b></label>
+        <input type="text" name="keywords" id="keywordsInput" class="form-control"
+               value="{{ task.keywords if task else '' }}"
+               oninput="fetchKeywordSuggestions()"
+               placeholder="Введите ключевые слова через запятую...">
+        <div id="keywordSuggestions" class="tag-cloud" style="margin-top:5px; background:#f8f9fa; padding:10px; border-radius:4px; display:none;"></div>
+    </div>
+
+    <!-- Информация -->
+    {% if task %}
+    <div style="margin-bottom: 15px; padding: 10px; background: #f8f9fa; border-radius: 4px; font-size: 0.9em; color: #666;">
+        <div>Создано: {{ task.created_at[:16] if task.created_at else 'неизвестно' }}</div>
+        {% if task.author %}
+        <div>Автор: {{ task.author }}</div>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    <div style="display: flex; gap: 10px;">
+        <button type="submit" class="btn btn-success">Сохранить</button>
+        <a href="/admin/tasks" class="btn btn-secondary">Отмена</a>
+    </div>
+</form>
+
+<!-- МОДАЛЬНОЕ ОКНО ИЗОБРАЖЕНИЙ -->
+<div id="imageModal" class="modal-overlay" onclick="closeImageModal(event)">
+    <div class="modal-card" onclick="event.stopPropagation()" style="max-width:650px;">
+        <div class="modal-header">
+            <span>🖼 Вставить изображение</span>
+            <span class="modal-close" onclick="closeImageModal()">&times;</span>
+        </div>
+        <div class="modal-body">
+            <div class="image-upload-section">
+                <input type="file" id="imageFileInput" accept="image/png,image/jpeg,image/gif,image/svg+xml,image/webp">
+                <button type="button" id="uploadImageBtn" class="btn btn-success" onclick="uploadImage()">Загрузить</button>
+            </div>
+
+            <div id="imageSettings" style="display:none; margin-top:15px; padding:15px; background:#f8f9fa; border-radius:6px;">
+                <div id="selectedImagePreview" class="image-preview-box"></div>
+                <input type="hidden" id="selectedImageUrl">
+
+                <div class="image-settings-grid">
+                    <div class="form-group">
+                        <label><b>Выравнивание:</b></label>
+                        <select id="imageAlign" class="form-control">
+                            <option value="center">По центру</option>
+                            <option value="left">Слева с обтеканием</option>
+                            <option value="right">Справа с обтеканием</option>
+                            <option value="inline">В строке текста</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label><b>Размер:</b></label>
+                        <select id="imageSize" class="form-control">
+                            <option value="small">Маленький (200px)</option>
+                            <option value="medium" selected>Средний (400px)</option>
+                            <option value="large">Большой (100%)</option>
+                            <option value="custom">Свой размер</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label><b>Ширина (px):</b></label>
+                        <input type="number" id="imageCustomWidth" class="form-control" placeholder="Например: 300" min="50" max="2000">
+                    </div>
+
+                    <div class="form-group">
+                        <label><b>Отступ (px):</b></label>
+                        <input type="number" id="imageMargin" class="form-control" value="15" min="0" max="100">
+                    </div>
+                </div>
+
+                <div style="margin-top:15px; text-align:right;">
+                    <button type="button" class="btn btn-success" onclick="insertImageUrl()">✓ Вставить</button>
+                </div>
+            </div>
+
+            <div id="imageGallery" class="image-gallery">
+                <p style="text-align:center; color:#888; grid-column:1/-1;">Загрузка...</p>
+            </div>
+
+            <button type="button" id="showGalleryBtn" class="btn btn-secondary" style="display:none; margin-top:10px;" onclick="showGallery()">← Выбрать другое изображение</button>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" onclick="closeImageModal()">Отмена</button>
+        </div>
+    </div>
+</div>
+
+<script>
+async function fetchKeywordSuggestions() {
+    var input = document.getElementById('keywordsInput');
+    var val = input.value;
+    var parts = val.split(',');
+    var currentWord = parts[parts.length - 1].trim().toLowerCase();
+    var container = document.getElementById('keywordSuggestions');
+
+    if (currentWord.length < 1) {
+        container.style.display = 'none';
+        return;
+    }
+
+    try {
+        let response = await fetch('/api/task_keywords?q=' + encodeURIComponent(currentWord));
+        let data = await response.json();
+
+        container.innerHTML = '';
+
+        if (data.keywords.length > 0) {
+            container.style.display = 'block';
+            data.keywords.forEach(function(kw) {
+                var span = document.createElement('span');
+                span.className = 'tag-pill';
+                span.style.cursor = 'pointer';
+                span.innerText = kw;
+                span.onclick = function() {
+                    parts[parts.length - 1] = kw;
+                    input.value = parts.join(', ') + ', ';
+                    container.style.display = 'none';
+                    input.focus();
+                };
+                container.appendChild(span);
+            });
+        } else {
+            container.style.display = 'none';
+        }
+    } catch(e) {
+        console.error('Ошибка загрузки ключевых слов:', e);
+    }
+}
+
+// Инициализация рендеринга при загрузке
+document.addEventListener('DOMContentLoaded', function() {
+    var editors = ['condition', 'hint', 'solution', 'answer'];
+    editors.forEach(function(name) {
+        var textarea = document.getElementById('input-' + name);
+        if (textarea && textarea.value.trim()) {
+            renderEditorPreview(name);
+        }
+    });
+});
+</script>
+{% endblock %}

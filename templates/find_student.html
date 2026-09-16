@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Найти ученика — АРЕТЕ{% endblock %}
+
+{% block content %}
+<h2>Найти ученика</h2>
+
+<div class="search-section">
+    <p>Введите email зарегистрированного ученика, чтобы добавить его к себе.</p>
+
+    <form method="post" class="search-form">
+        <input type="email" name="student_email" class="form-control"
+               placeholder="Email ученика" required value="{{ request.form.student_email or '' }}">
+        <button type="submit" class="btn btn-primary">Найти</button>
+    </form>
+
+    {% if found_student %}
+    <div class="found-student">
+        <h4>Найден ученик</h4>
+        <p><strong>Имя:</strong> {{ found_student.name }}</p>
+        <p><strong>Email:</strong> {{ found_student.email }}</p>
+
+        {% if already_linked %}
+        <p class="already-linked">Этот ученик уже добавлен.</p>
+        {% elif found_student.new %}
+        <p class="info-text">Этот пользователь зарегистрирован, но у него ещё нет профиля ученика. Вы можете создать его.</p>
+        <form method="post" action="/my/students/create-from-user">
+            <input type="hidden" name="user_id" value="{{ found_student.user_id }}">
+            <input type="hidden" name="name" value="{{ found_student.name }}">
+            <div class="form-group">
+                <label>Предмет</label>
+                <select name="subject" class="form-control">
+                    <option value="">—</option>
+                    <option value="Математика">Математика</option>
+                    <option value="Алгебра">Алгебра</option>
+                    <option value="Геометрия">Геометрия</option>
+                    <option value="Физика">Физика</option>
+                </select>
+            </div>
+            <button type="submit" class="btn btn-success">Добавить ученика</button>
+        </form>
+        {% else %}
+        <form method="post" action="/my/students/link">
+            <input type="hidden" name="student_id" value="{{ found_student.id }}">
+            <div class="form-group">
+                <label>Предмет</label>
+                <select name="subject" class="form-control">
+                    <option value="">—</option>
+                    <option value="Математика">Математика</option>
+                    <option value="Алгебра">Алгебра</option>
+                    <option value="Геометрия">Геометрия</option>
+                    <option value="Физика">Физика</option>
+                </select>
+            </div>
+            <button type="submit" class="btn btn-success">Добавить к моим ученикам</button>
+        </form>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    {% if not_found %}
+    <p class="not-found">Пользователь с таким email не найден.</p>
+    {% endif %}
+</div>
+
+<div class="back-link">
+    <a href="/my/students">← Назад к списку учеников</a>
+</div>
+{% endblock %}

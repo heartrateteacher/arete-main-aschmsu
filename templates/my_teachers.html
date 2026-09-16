@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% block title %}Мои учителя — АРЕТЕ{% endblock %}
+
+{% block content %}
+<h2>Мои учителя</h2>
+<p class="text-muted">Нажмите на карточку учителя, чтобы посмотреть информацию и полученные подборки.</p>
+
+{% if found_teacher and not already_linked %}
+<div class="teacher-search-result">
+    <h4>Найден учитель:</h4>
+    <div class="teacher-mini-card">
+        <div class="teacher-info">
+            <strong>{{ found_teacher.display_name or found_teacher.email }}</strong>
+            <span class="teacher-email">{{ found_teacher.email }}</span>
+        </div>
+        <form method="post" action="/my/teachers/add" style="display:inline;">
+            <input type="hidden" name="teacher_id" value="{{ found_teacher.id }}">
+            <input type="text" name="subject" placeholder="Предмет (необязательно)" class="form-control" style="width:200px; display:inline-block;">
+            <button type="submit" class="btn btn-success">Добавить</button>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+{% if not_found %}
+<div class="alert alert-warning">Учитель с таким email не найден.</div>
+{% endif %}
+
+<div class="search-section">
+    <h4>Найти учителя</h4>
+    <form method="post" action="/my/teachers/search" class="search-form">
+        <input type="email" name="teacher_email" placeholder="Email учителя" class="form-control" required>
+        <button type="submit" class="btn btn-primary">Найти</button>
+    </form>
+</div>
+
+{% if teachers %}
+<div class="teachers-list">
+    {% for t in teachers %}
+    <a href="/my/teachers/{{ t.id }}" class="teacher-card-link">
+        <div class="teacher-card">
+            <h3>{{ t.display_name or t.email }}</h3>
+            {% if t.subject %}
+            <p class="teacher-subject"><strong>Предмет:</strong> {{ t.subject }}</p>
+            {% endif %}
+            {% if t.hourly_rate %}
+            <p class="teacher-rate"><strong>Ставка:</strong> {{ t.hourly_rate }} ₽/час</p>
+            {% endif %}
+            <p class="teacher-email-small">{{ t.email }}</p>
+        </div>
+    </a>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+    <p>У вас пока нет добавленных учителей.</p>
+    <p>Найдите учителя по email выше.</p>
+</div>
+{% endif %}
+
+{% if already_linked %}
+<div class="alert alert-info" style="margin-top:20px;">
+    Этот учитель уже есть в вашем списке.
+</div>
+{% endif %}
+
+<style>
+.search-section {
+    background: #f8f9fa;
+    padding: 15px;
+    border-radius: 8px;
+    margin-bottom: 20px;
+}
+
+.search-form {
+    display: flex;
+    gap: 10px;
+}
+
+.search-form .form-control {
+    flex: 1;
+}
+
+.teacher-search-result {
+    background: #e7f3ff;
+    padding: 15px;
+    border-radius: 8px;
+    margin-bottom: 20px;
+}
+
+.teacher-mini-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 10px;
+}
+
+.teacher-info {
+    display: flex;
+    flex-direction: column;
+}
+
+.teacher-email {
+    color: #666;
+    font-size: 0.9em;
+}
+
+.teachers-list {
+    display: grid;
+    gap: 15px;
+}
+
+.teacher-card-link {
+    text-decoration: none;
+    color: inherit;
+}
+
+.teacher-card {
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    padding: 15px;
+    transition: all 0.2s;
+}
+
+.teacher-card:hover {
+    border-color: #28a745;
+    box-shadow: 0 2px 8px rgba(40, 167, 69, 0.1);
+}
+
+.teacher-card h3 {
+    margin: 0 0 10px 0;
+    color: #333;
+}
+
+.teacher-subject, .teacher-rate {
+    margin: 5px 0;
+    color: #555;
+}
+
+.teacher-email-small {
+    color: #888;
+    font-size: 0.85em;
+    margin-top: 10px;
+}
+
+.empty-state {
+    text-align: center;
+    padding: 40px;
+    color: #888;
+}
+</style>
+{% endblock %}

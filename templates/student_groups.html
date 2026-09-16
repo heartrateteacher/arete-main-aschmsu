@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Мои группы{% endblock %}
+
+{% block content %}
+<h2>Мои группы</h2>
+
+{% if groups %}
+<div class="groups-list">
+    {% for group in groups %}
+    <div class="group-card">
+        <h3>{{ group.name }}</h3>
+        <p class="group-info">
+            <span>Учеников: {{ group.student_count or 0 }}</span>
+        </p>
+        <div class="group-actions">
+            <a href="/my/student/groups/{{ group.id }}" class="btn btn-secondary">Подробнее</a>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+    <p>Вы не добавлены ни в одну группу.</p>
+</div>
+{% endif %}
+
+<a href="/" class="btn btn-secondary" style="margin-top: 20px;">← На главную</a>
+{% endblock %}

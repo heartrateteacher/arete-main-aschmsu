@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}{{ assignment.title }} — Редактирование{% endblock %}
+
+{% block content %}
+<div class="assignment-edit-header">
+    <a href="/my/students/{{ assignment.student_profile_id }}/assignments" class="back-link">← К ученику</a>
+</div>
+
+<h2>Редактирование подборки</h2>
+<p class="text-muted">Название: {{ assignment.title }}</p>
+
+<form method="post">
+    <div class="form-group">
+        <label>Название:</label>
+        <input type="text" name="title" value="{{ assignment.title }}" class="form-control" style="margin-bottom:15px;">
+    </div>
+
+    <div class="form-group">
+        <label>Статус:</label>
+        <select name="status" class="form-control" style="margin-bottom:15px;">
+            <option value="assigned" {% if assignment.status == 'assigned' %}selected{% endif %}>Назначено</option>
+            <option value="viewed" {% if assignment.status == 'viewed' %}selected{% endif %}>Просмотрено</option>
+            <option value="completed" {% if assignment.status == 'completed' %}selected{% endif %}>Выполнено</option>
+        </select>
+    </div>
+
+    <div class="form-group">
+        <div class="editor-wrapper">
+            <div class="editor-tabs">
+                <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'assignment', 'code')">Редактирование</button>
+                <button type="button" class="tab-btn" onclick="openEditorTab(event, 'assignment', 'preview')">Просмотр</button>
+            </div>
+            <div class="editor-content-area">
+                <div id="pane-assignment-code" class="tab-pane active">
+                    <textarea name="content" id="input-assignment" oninput="renderEditorPreview('assignment')">{{ assignment.content }}</textarea>
+                </div>
+                <div id="pane-assignment-preview" class="tab-pane"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="action-buttons">
+        <a href="/my/students/{{ assignment.student_profile_id }}/assignments" class="btn btn-secondary">Отмена</a>
+        <button type="submit" class="btn btn-success">Сохранить</button>
+    </div>
+</form>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    renderEditorPreview('assignment');
+});
+</script>
+{% endblock %}

@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Занятие от {{ lesson.date[:10] }} — АРЕТЕ{% endblock %}
+
+{% block content %}
+<div class="lesson-header">
+    <a href="/my/students/{{ lesson.student_profile_id }}" class="back-link">← К ученику</a>
+</div>
+
+<h2>Занятие</h2>
+
+<div class="lesson-meta">
+    <p><strong>Ученик:</strong> {{ lesson.student_name }}
+        {% if lesson.student_grade %}({{ lesson.student_grade }} класс){% endif %}
+    </p>
+</div>
+
+<form method="post" class="form-container">
+    <div class="form-row">
+        <div class="form-group">
+            <label>Дата *</label>
+            <input type="date" name="date" class="form-control" required
+                   value="{{ lesson.date[:10] }}" id="lesson-date">
+        </div>
+
+        <div class="form-group">
+            <label>Время</label>
+            <input type="time" name="time" class="form-control"
+                   value="{{ lesson.date[11:16] if lesson.date|length > 10 else '' }}" id="lesson-time">
+        </div>
+
+        <div class="form-group">
+            <label>Длительность (мин)</label>
+            <select name="duration" class="form-control">
+                <option value="30" {% if lesson.duration == 30 %}selected{% endif %}>30 мин</option>
+                <option value="45" {% if lesson.duration == 45 %}selected{% endif %}>45 мин</option>
+                <option value="60" {% if lesson.duration == 60 %}selected{% endif %}>60 мин</option>
+                <option value="90" {% if lesson.duration == 90 %}selected{% endif %}>90 мин</option>
+                <option value="120" {% if lesson.duration == 120 %}selected{% endif %}>120 мин</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="form-group">
+        <label>Тема / Краткое описание</label>
+        <input type="text" name="topic" class="form-control" value="{{ lesson.topic or '' }}">
+    </div>
+
+    <div class="form-row">
+        <div class="form-group">
+            <label>Стоимость (₽)</label>
+            <input type="number" name="price" class="form-control" value="{{ lesson.price or '' }}">
+        </div>
+
+        <div class="form-group">
+            <label>Оплачено (₽)</label>
+            <input type="number" name="paid" class="form-control" value="{{ lesson.paid or 0 }}">
+        </div>
+    </div>
+
+    <div class="form-group">
+        <label>Подробное описание</label>
+        <div class="editor-wrapper">
+            <div class="editor-tabs">
+                <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'lesson', 'code')">Редактирование</button>
+                <button type="button" class="tab-btn" onclick="openEditorTab(event, 'lesson', 'preview')">Просмотр</button>
+            </div>
+            <div class="editor-content-area">
+                <div id="pane-lesson-code" class="tab-pane active">
+                    <textarea name="content" id="input-lesson"
+                              oninput="renderEditorPreview('lesson')">{{ lesson.content or '' }}</textarea>
+                </div>
+                <div id="pane-lesson-preview" class="tab-pane"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="action-bar">
+        <a href="/my/students/{{ lesson.student_profile_id }}" class="btn btn-secondary">К ученику</a>
+        <button type="submit" class="btn btn-success">Сохранить изменения</button>
+    </div>
+</form>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    renderEditorPreview('lesson');
+});
+</script>
+
+{% endblock %}

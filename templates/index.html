@@ -1,0 +1,579 @@
+{% extends "base.html" %}
+{% block title %}Генерация материалов{% endblock %}
+
+{% block content %}
+<h2 class="no-print">Генерация материалов
+    {% if tooltips and tooltips.generator_info %}
+    <span class="info-badge" onclick="openInfoModal('generator')">i</span>
+    {% endif %}
+</h2>
+
+<form method="post" class="no-print">
+
+    <div class="spec-bar">
+        <label>Специализация:</label>
+        <select name="prompt_profile">
+            {% for p in prompts %}
+                <option value="{{ p.id }}" {% if p.id|string == selected_id %}selected{% endif %}>{{ p.name }}</option>
+            {% endfor %}
+        </select>
+    </div>
+
+    <!-- Выбор ученика -->
+    <div class="student-select-bar">
+        <label>Для ученика:</label>
+        <div class="student-select-wrapper">
+            <input type="text"
+                   id="student-search"
+                   placeholder="Начните вводить имя..."
+                   autocomplete="off"
+                   class="form-control"
+                   {% if selected_student_id %}value="{{ selected_student_name }}"{% endif %}>
+            <input type="hidden" name="student_id" id="student-id" value="{{ selected_student_id or '' }}">
+            <div id="student-dropdown" class="student-dropdown"></div>
+            {% if selected_student_id %}
+            <button type="button" class="btn-clear-student" onclick="clearStudentSelection()">&times;</button>
+            {% endif %}
+        </div>
+        <!-- Подсказка о контексте -->
+        <div class="context-hint" id="context-hint" style="display:none; margin-top:8px; padding:10px; background:#e7f3ff; border-radius:4px; border-left:3px solid #0066cc;">
+            <small><strong>Контекст ученика:</strong> будет добавлен к запросу для более персонализированной подборки.</small>
+        </div>
+    </div>
+
+    <div class="form-group">
+        <div class="editor-wrapper">
+            <div class="editor-tabs">
+                <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'request', 'code')">Запрос</button>
+                <button type="button" class="tab-btn" onclick="openEditorTab(event, 'request', 'preview')">Просмотр</button>
+            </div>
+
+            <div class="editor-content-area">
+                <div id="pane-request-code" class="tab-pane active">
+                    <textarea name="user_request" id="input-request" placeholder="Введите текст запроса..." oninput="renderEditorPreview('request')">{{ user_text }}</textarea>
+                </div>
+                <div id="pane-request-preview" class="tab-pane"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="action-bar" style="margin-top: 20px;">
+        <button type="submit" class="btn btn-success btn-main">Получить результат</button>
+        <button type="button" onclick="saveCurrentQuery()" class="btn btn-secondary">Сохранить запрос</button>
+    </div>
+</form>
+
+{% if ai_response %}
+<div class="editor-wrapper" style="margin-top:20px;">
+    <div class="editor-tabs no-print">
+        <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'main', 'preview')">Просмотр</button>
+        <button type="button" class="tab-btn" onclick="openEditorTab(event, 'main', 'code')">Код</button>
+    </div>
+
+    <div class="editor-content-area">
+        <div id="pane-main-preview" class="tab-pane active"></div>
+        <div id="pane-main-code" class="tab-pane">
+            <textarea id="input-main" oninput="renderEditorPreview('main')">{{ ai_response }}</textarea>
+        </div>
+    </div>
+
+    <div style="display:flex; gap:10px; margin-top:15px;" class="no-print">
+        <button onclick="printWithCustomTitle(document.getElementById('saveTitle').value || 'Подборка')" class="btn btn-info">Печать</button>
+        <button onclick="openSaveModal()" class="btn btn-success" style="flex:1;">Сохранить</button>
+        <button onclick="openAssignModal()" class="btn btn-primary">Отправить ученику</button>
+    </div>
+</div>
+{% endif %}
+
+<!-- Модальное окно сохранения -->
+<div id="saveModal" class="modal-overlay">
+    <div class="modal-card" onclick="event.stopPropagation()">
+        <div class="modal-header">
+            <span>Сохранить материал</span>
+            <span class="modal-close" onclick="closeSaveModal()">&times;</span>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label>Название (будет использовано как имя файла при печати):</label>
+                <input type="text" id="saveTitle" placeholder="Введите название" class="form-control" style="margin-bottom:10px;">
+            </div>
+            <input type="hidden" id="saveQuery" value="{{ user_text }}">
+            <textarea id="saveContent" style="display:none;">{{ ai_response }}</textarea>
+        </div>
+        <div class="modal-footer">
+            <button onclick="closeSaveModal()" class="btn btn-secondary">Отмена</button>
+            <button onclick="submitSaveModal()" class="btn btn-success">Сохранить</button>
+        </div>
+    </div>
+</div>
+
+<!-- Модальное окно отправки -->
+<div id="assignModal" class="modal-overlay">
+    <div class="modal-card modal-large" onclick="event.stopPropagation()">
+        <div class="modal-header">
+            <span>Отправить материал ученикам</span>
+            <span class="modal-close" onclick="closeAssignModal()">&times;</span>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label>Название для учеников:</label>
+                <input type="text" id="assignTitle" placeholder="Введите название" class="form-control" style="margin-bottom:15px;" value="{{ user_text[:50] if user_text else '' }}">
+            </div>
+
+            <div class="form-group">
+                <label>Выберите получателей:</label>
+                <input type="text" id="assignStudentSearch" placeholder="Поиск по имени..." class="form-control" style="margin-bottom:10px;" oninput="filterAssignStudents()">
+                <div id="assignStudentList" class="assign-checkbox-list">
+                    <!-- Заполняется через JS -->
+                </div>
+            </div>
+
+            <input type="hidden" id="assignContent" value="{{ ai_response }}">
+            <input type="hidden" id="assignQuery" value="{{ user_text }}">
+        </div>
+        <div class="modal-footer">
+            <button onclick="closeAssignModal()" class="btn btn-secondary">Отмена</button>
+            <button onclick="submitAssignModal()" class="btn btn-primary">Отправить</button>
+        </div>
+    </div>
+</div>
+
+<style>
+.student-select-bar {
+    margin-bottom: 15px;
+    padding: 10px;
+    background: #f8f9fa;
+    border-radius: 4px;
+}
+
+.student-select-bar label {
+    display: block;
+    margin-bottom: 5px;
+    font-weight: 500;
+}
+
+.student-select-wrapper {
+    position: relative;
+}
+
+.student-select-wrapper input {
+    width: 100%;
+    padding-right: 30px;
+}
+
+.student-dropdown {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    background: white;
+    border: 1px solid #ddd;
+    border-top: none;
+    max-height: 300px;
+    overflow-y: auto;
+    z-index: 100;
+    display: none;
+}
+
+.dropdown-option {
+    padding: 10px 12px;
+    cursor: pointer;
+    border-bottom: 1px solid #eee;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.dropdown-option:hover {
+    background: #f0f0f0;
+}
+
+.option-name {
+    flex: 1;
+}
+
+.option-badge {
+    font-size: 0.75em;
+    padding: 2px 8px;
+    border-radius: 10px;
+    margin-left: 8px;
+}
+
+.group-badge {
+    background: #fff3cd;
+    color: #856404;
+}
+
+.grade-badge {
+    background: #e7f3ff;
+    color: #0066cc;
+}
+
+.btn-clear-student {
+    position: absolute;
+    right: 5px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: none;
+    border: none;
+    font-size: 18px;
+    cursor: pointer;
+    color: #999;
+    padding: 0 5px;
+}
+
+.btn-clear-student:hover {
+    color: #333;
+}
+
+.context-hint {
+    margin-top: 8px;
+    padding: 10px;
+    background: #e7f3ff;
+    border-radius: 4px;
+    border-left: 3px solid #0066cc;
+}
+
+.context-hint small {
+    color: #333;
+}
+
+.assign-checkbox-list {
+    max-height: 300px;
+    overflow-y: auto;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+}
+
+.assign-section-title {
+    font-weight: 500;
+    color: #666;
+    padding: 8px 12px;
+    background: #f8f9fa;
+    border-bottom: 1px solid #eee;
+}
+
+.assign-checkbox-item {
+    padding: 8px 12px;
+    border-bottom: 1px solid #eee;
+}
+
+.assign-checkbox-item:hover {
+    background: #f8f9fa;
+}
+
+.assign-checkbox-item input {
+    margin-right: 8px;
+}
+
+.assign-checkbox-item .grade {
+    color: #666;
+    font-size: 0.9em;
+}
+
+.assign-checkbox-item .group-count {
+    color: #888;
+    font-size: 0.85em;
+}
+
+.group-item label {
+    font-weight: 500;
+}
+</style>
+
+<script>
+// === ДАННЫЕ ===
+let allStudents = [];
+let allGroups = [];
+let allOptions = [];
+let selectedStudentId = {% if selected_student_id %}'{{ selected_student_id }}'{% else %}null{% endif %};
+
+// === ЗАГРУЗКА ПРИ СТАРТЕ ===
+document.addEventListener('DOMContentLoaded', function() {
+    loadStudentsAndGroups();
+    renderEditorPreview('request');
+
+    var resultCode = document.getElementById('input-main');
+    if (resultCode && resultCode.value) {
+        renderEditorPreview('main');
+    }
+
+    {% if selected_student_id %}
+    showContextHint();
+    {% endif %}
+});
+
+// === ЗАГРУЗКА УЧЕНИКОВ И ГРУПП ===
+
+function loadStudentsAndGroups() {
+    fetch('/api/students')
+        .then(response => response.json())
+        .then(data => {
+            allStudents = data.students || [];
+            allOptions = allOptions.filter(function(o) { return o.type !== 'student'; });
+            allStudents.forEach(function(s) {
+                allOptions.push({
+                    id: String(s.id),
+                    name: s.name,
+                    grade: s.grade,
+                    type: 'student'
+                });
+            });
+        });
+
+    fetch('/api/groups')
+        .then(response => response.json())
+        .then(data => {
+            allGroups = data.groups || [];
+            allOptions = allOptions.filter(function(o) { return o.type !== 'group'; });
+            allGroups.forEach(function(g) {
+                allOptions.push({
+                    id: 'group_' + String(g.id).replace('group_', ''),
+                    name: g.name,
+                    is_group: true,
+                    type: 'group'
+                });
+            });
+        });
+}
+
+// === АВТОКОМПЛИТ УЧЕНИКА/ГРУППЫ ===
+
+var studentSearch = document.getElementById('student-search');
+var studentDropdown = document.getElementById('student-dropdown');
+var studentIdInput = document.getElementById('student-id');
+
+if (studentSearch) {
+    studentSearch.addEventListener('input', function() {
+        var query = this.value.toLowerCase().trim();
+
+        if (query.length < 1) {
+            studentIdInput.value = '';
+            selectedStudentId = null;
+            hideContextHint();
+            studentDropdown.style.display = 'none';
+            return;
+        }
+
+        var filtered = allOptions.filter(function(o) {
+            return o.name.toLowerCase().indexOf(query) !== -1;
+        });
+
+        if (filtered.length === 0) {
+            studentDropdown.style.display = 'none';
+            return;
+        }
+
+        var html = '';
+        filtered.forEach(function(o) {
+            var label = o.name;
+            var suffix = '';
+
+            if (o.type === 'group') {
+                label = '📁 ' + o.name;
+                suffix = '<span class="option-badge group-badge">Группа</span>';
+            } else {
+                if (o.grade) {
+                    suffix = '<span class="option-badge grade-badge">' + o.grade + ' класс</span>';
+                }
+            }
+
+            html += '<div class="dropdown-option" onclick="selectOption(\'' + o.id + '\', \'' + escapeHtml(o.name) + '\', \'' + o.type + '\')">' +
+                    '<span class="option-name">' + label + '</span>' +
+                    suffix +
+                    '</div>';
+        });
+
+        studentDropdown.innerHTML = html;
+        studentDropdown.style.display = 'block';
+    });
+
+    document.addEventListener('click', function(e) {
+        if (!studentSearch.contains(e.target) && !studentDropdown.contains(e.target)) {
+            studentDropdown.style.display = 'none';
+        }
+    });
+}
+
+function selectOption(id, name, type) {
+    studentSearch.value = name;
+    studentIdInput.value = id;
+    selectedStudentId = id;
+    studentDropdown.style.display = 'none';
+
+    var wrapper = studentSearch.parentElement;
+    var existingBtn = wrapper.querySelector('.btn-clear-student');
+    if (!existingBtn) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn-clear-student';
+        btn.innerHTML = '&times;';
+        btn.onclick = clearSelection;
+        wrapper.appendChild(btn);
+    }
+
+    showContextHint();
+}
+
+function clearSelection() {
+    studentSearch.value = '';
+    studentIdInput.value = '';
+    selectedStudentId = null;
+    hideContextHint();
+
+    var btn = studentSearch.parentElement.querySelector('.btn-clear-student');
+    if (btn) btn.remove();
+}
+
+function showContextHint() {
+    var hint = document.getElementById('context-hint');
+    hint.style.display = 'block';
+}
+
+function hideContextHint() {
+    var hint = document.getElementById('context-hint');
+    hint.style.display = 'none';
+}
+
+function escapeHtml(text) {
+    var div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+// === МОДАЛЬНОЕ ОКНО ОТПРАВКИ ===
+
+function openAssignModal() {
+    var title = document.getElementById('saveTitle').value || document.getElementById('assignTitle').value || 'Материал';
+    document.getElementById('assignTitle').value = title;
+
+    loadAssignOptions();
+
+    document.getElementById('assignModal').style.display = 'flex';
+}
+
+function closeAssignModal() {
+    document.getElementById('assignModal').style.display = 'none';
+}
+
+function loadAssignOptions() {
+    fetch('/my/assign-modal-data')
+        .then(response => response.json())
+        .then(data => {
+            var list = document.getElementById('assignStudentList');
+            var html = '';
+
+            if (data.groups && data.groups.length > 0) {
+                html += '<div class="assign-section-title">Группы</div>';
+                data.groups.forEach(function(g) {
+                    html += '<div class="assign-checkbox-item group-item">' +
+                            '<input type="checkbox" name="assign_target" value="group_' + g.id + '" id="agrp_' + g.id + '" onchange="updateAssignInfo()">' +
+                            '<label for="agrp_' + g.id + '">📁 ' + escapeHtml(g.name) + ' <span class="group-count">(' + g.student_count + ' уч.)</span></label>' +
+                            '</div>';
+                });
+            }
+
+            if (data.students && data.students.length > 0) {
+                html += '<div class="assign-section-title">Ученики</div>';
+                data.students.forEach(function(s) {
+                    var gradeText = s.grade ? s.grade + ' класс' : '';
+                    html += '<div class="assign-checkbox-item">' +
+                            '<input type="checkbox" name="assign_target" value="' + s.id + '" id="astud_' + s.id + '" onchange="updateAssignInfo()">' +
+                            '<label for="astud_' + s.id + '">' + escapeHtml(s.name) +
+                            (gradeText ? ' <span class="grade">(' + gradeText + ')</span>' : '') +
+                            '</label></div>';
+                });
+            }
+
+            list.innerHTML = html || '<p style="padding:10px; color:#888;">У вас пока нет учеников или групп</p>';
+        });
+}
+
+function filterAssignStudents() {
+    var query = document.getElementById('assignStudentSearch').value.toLowerCase();
+    var items = document.querySelectorAll('.assign-checkbox-item');
+
+    items.forEach(function(item) {
+        var text = item.textContent.toLowerCase();
+        item.style.display = text.indexOf(query) !== -1 ? '' : 'none';
+    });
+}
+
+function updateAssignInfo() {
+    // Можно добавить логику подсчета
+}
+
+function submitAssignModal() {
+    var title = document.getElementById('assignTitle').value;
+    var checked = document.querySelectorAll('input[name="assign_target"]:checked');
+
+    if (!title) {
+        alert('Введите название материала');
+        return;
+    }
+
+    if (checked.length === 0) {
+        alert('Выберите хотя бы одного получателя');
+        return;
+    }
+
+    var saveData = new FormData();
+    saveData.append('title', title);
+    saveData.append('query', document.getElementById('saveQuery').value);
+    saveData.append('content', document.getElementById('assignContent').value);
+
+    fetch('/my/collections/save', {
+        method: 'POST',
+        body: saveData
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            assignToTargets(data.collection_id, title, checked);
+        } else {
+            alert('Ошибка при сохранении материала: ' + (data.message || ''));
+        }
+    });
+}
+
+function assignToTargets(collectionId, title, checkedTargets) {
+    var studentIds = [];
+    var groupIds = [];
+
+    checkedTargets.forEach(function(cb) {
+        var val = cb.value;
+        if (val.startsWith('group_')) {
+            groupIds.push(val.replace('group_', ''));
+        } else {
+            studentIds.push(val);
+        }
+    });
+
+    var formData = new FormData();
+    formData.append('collection_id', collectionId);
+    formData.append('title', title);
+
+    studentIds.forEach(function(id) {
+        formData.append('student_ids', id);
+    });
+
+    groupIds.forEach(function(id) {
+        formData.append('group_ids', id);
+    });
+
+    fetch('/assign-collection', {
+        method: 'POST',
+        body: formData
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            alert('Материал отправлен!');
+            closeAssignModal();
+        } else {
+            alert('Ошибка: ' + (data.message || 'Не удалось отправить'));
+        }
+    });
+}
+</script>
+{% endblock %}

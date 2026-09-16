@@ -1,0 +1,286 @@
+{% extends "base.html" %}
+{% block title %}Предпросмотр задач{% endblock %}
+
+{% block content %}
+<h2>📋 Проверка задач</h2>
+<p style="color: #666;">Проверьте и отредактируйте задачи перед сохранением. Удалите неподходящие.</p>
+
+<form method="post" action="/admin/parse/confirm">
+    <input type="hidden" name="count" value="{{ tasks|length }}">
+
+    <div class="tasks-preview-list">
+        {% for task in tasks %}
+        <div class="task-preview-card" id="task-{{ loop.index0 }}">
+            <div class="task-preview-header">
+                <span class="task-number">Задача {{ loop.index }}</span>
+                <button type="button" class="btn-delete" onclick="removeTask({{ loop.index0 }})">✕ Удалить</button>
+            </div>
+
+            <!-- Условие -->
+            <div class="form-group">
+                <label><b>Условие:</b></label>
+                <div class="editor-wrapper" id="container-condition-{{ loop.index0 }}">
+                    <div class="editor-tabs">
+                        <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'condition-{{ loop.index0 }}', 'editor')">Редактор</button>
+                        <button type="button" class="tab-btn" onclick="openEditorTab(event, 'condition-{{ loop.index0 }}', 'preview')">Просмотр</button>
+                    </div>
+                    <div class="editor-content-area">
+                        <div id="pane-condition-{{ loop.index0 }}-editor" class="tab-pane active">
+                            <textarea name="condition_{{ loop.index0 }}" id="input-condition-{{ loop.index0 }}" rows="6" oninput="renderEditorPreview('condition-{{ loop.index0 }}')">{{ task.condition or '' }}</textarea>
+                        </div>
+                        <div id="pane-condition-{{ loop.index0 }}-preview" class="tab-pane"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Подсказка -->
+            <div class="form-group">
+                <label><b>Подсказка:</b> <span style="color: #999; font-weight: normal;">(необязательно)</span></label>
+                <div class="editor-wrapper" id="container-hint-{{ loop.index0 }}">
+                    <div class="editor-tabs">
+                        <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'hint-{{ loop.index0 }}', 'editor')">Редактор</button>
+                        <button type="button" class="tab-btn" onclick="openEditorTab(event, 'hint-{{ loop.index0 }}', 'preview')">Просмотр</button>
+                    </div>
+                    <div class="editor-content-area">
+                        <div id="pane-hint-{{ loop.index0 }}-editor" class="tab-pane active">
+                            <textarea name="hint_{{ loop.index0 }}" id="input-hint-{{ loop.index0 }}" rows="3" oninput="renderEditorPreview('hint-{{ loop.index0 }}')">{{ task.hint or '' }}</textarea>
+                        </div>
+                        <div id="pane-hint-{{ loop.index0 }}-preview" class="tab-pane"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Решение -->
+            <div class="form-group">
+                <label><b>Решение:</b></label>
+                <div class="editor-wrapper" id="container-solution-{{ loop.index0 }}">
+                    <div class="editor-tabs">
+                        <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'solution-{{ loop.index0 }}', 'editor')">Редактор</button>
+                        <button type="button" class="tab-btn" onclick="openEditorTab(event, 'solution-{{ loop.index0 }}', 'preview')">Просмотр</button>
+                    </div>
+                    <div class="editor-content-area">
+                        <div id="pane-solution-{{ loop.index0 }}-editor" class="tab-pane active">
+                            <textarea name="solution_{{ loop.index0 }}" id="input-solution-{{ loop.index0 }}" rows="8" oninput="renderEditorPreview('solution-{{ loop.index0 }}')">{{ task.solution or '' }}</textarea>
+                        </div>
+                        <div id="pane-solution-{{ loop.index0 }}-preview" class="tab-pane"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Ответ -->
+            <div class="form-group">
+                <label><b>Ответ:</b></label>
+                <div class="editor-wrapper" id="container-answer-{{ loop.index0 }}">
+                    <div class="editor-tabs">
+                        <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'answer-{{ loop.index0 }}', 'editor')">Редактор</button>
+                        <button type="button" class="tab-btn" onclick="openEditorTab(event, 'answer-{{ loop.index0 }}', 'preview')">Просмотр</button>
+                    </div>
+                    <div class="editor-content-area">
+                        <div id="pane-answer-{{ loop.index0 }}-editor" class="tab-pane active">
+                            <textarea name="answer_{{ loop.index0 }}" id="input-answer-{{ loop.index0 }}" rows="2" oninput="renderEditorPreview('answer-{{ loop.index0 }}')">{{ task.answer or '' }}</textarea>
+                        </div>
+                        <div id="pane-answer-{{ loop.index0 }}-preview" class="tab-pane"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Ключевые слова -->
+            <div class="form-group">
+                <label><b>Ключевые слова:</b></label>
+                <input type="text"
+                       name="keywords_{{ loop.index0 }}"
+                       id="keywords-{{ loop.index0 }}"
+                       class="form-control keywords-input"
+                       placeholder="Введите ключевые слова через запятую..."
+                       data-index="{{ loop.index0 }}"
+                       oninput="fetchKeywordSuggestions({{ loop.index0 }})">
+                <div id="keyword-suggestions-{{ loop.index0 }}" class="keyword-suggestions" style="display: none;"></div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    <!-- Скрытые поля для удаления -->
+    {% for i in range(tasks|length) %}
+    <input type="checkbox" name="delete_{{ i }}" id="delete-flag-{{ i }}" style="display: none;">
+    {% endfor %}
+
+    <div class="action-bar" style="margin-top: 30px;">
+        <a href="/admin/parse" class="btn btn-secondary">← Назад</a>
+        <button type="submit" class="btn btn-success btn-main">✓ Подтвердить и сохранить</button>
+    </div>
+</form>
+
+<script>
+// Все ключевые слова для автокомплита
+var allKeywords = {{ all_keywords_json|safe }};
+
+// Автокомплит ключевых слов
+function fetchKeywordSuggestions(index) {
+    var input = document.getElementById('keywords-' + index);
+    var val = input.value;
+    var parts = val.split(',');
+    var currentWord = parts[parts.length - 1].trim().toLowerCase();
+    var container = document.getElementById('keyword-suggestions-' + index);
+
+    if (currentWord.length < 1) {
+        container.style.display = 'none';
+        return;
+    }
+
+    var filtered = allKeywords.filter(function(kw) {
+        return kw.indexOf(currentWord) !== -1;
+    });
+
+    container.innerHTML = '';
+
+    if (filtered.length > 0) {
+        container.style.display = 'block';
+        filtered.slice(0, 10).forEach(function(kw) {
+            var span = document.createElement('span');
+            span.className = 'tag-pill';
+            span.style.cursor = 'pointer';
+            span.style.margin = '3px';
+            span.innerText = kw;
+            span.onclick = function() {
+                parts[parts.length - 1] = kw;
+                input.value = parts.join(', ') + ', ';
+                container.style.display = 'none';
+                input.focus();
+            };
+            container.appendChild(span);
+        });
+    } else {
+        container.style.display = 'none';
+    }
+}
+
+// Удаление задачи из списка
+function removeTask(index) {
+    if (!confirm('Удалить эту задачу из списка?')) return;
+
+    var card = document.getElementById('task-' + index);
+    var deleteFlag = document.getElementById('delete-flag-' + index);
+
+    // Ставим галочку для удаления
+    deleteFlag.checked = true;
+
+    // Скрываем карточку
+    card.style.display = 'none';
+}
+
+// Инициализация рендеринга при загрузке
+document.addEventListener('DOMContentLoaded', function() {
+    var count = {{ tasks|length }};
+    for (var i = 0; i < count; i++) {
+        var fields = ['condition', 'hint', 'solution', 'answer'];
+        fields.forEach(function(field) {
+            var textarea = document.getElementById('input-' + field + '-' + i);
+            if (textarea && textarea.value.trim()) {
+                renderEditorPreview(field + '-' + i);
+            }
+        });
+    }
+});
+</script>
+
+<style>
+.tasks-preview-list {
+    display: flex;
+    flex-direction: column;
+    gap: 25px;
+    margin-top: 20px;
+}
+
+.task-preview-card {
+    border: 2px solid var(--border-color);
+    border-radius: 10px;
+    padding: 20px;
+    background: white;
+}
+
+.task-preview-card:nth-child(odd) {
+    border-color: var(--primary-green);
+}
+
+.task-preview-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 15px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #eee;
+}
+
+.task-number {
+    font-size: 1.2em;
+    font-weight: bold;
+    color: var(--primary-green);
+}
+
+.btn-delete {
+    background: none;
+    border: 1px solid #dc3545;
+    color: #dc3545;
+    padding: 5px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.85em;
+}
+
+.btn-delete:hover {
+    background: #dc3545;
+    color: white;
+}
+
+.keyword-suggestions {
+    margin-top: 8px;
+    padding: 10px;
+    background: #f8f9fa;
+    border-radius: 4px;
+    border: 1px solid #e9ecef;
+}
+
+.keyword-suggestions .tag-pill {
+    display: inline-block;
+    background: #e7f3ff;
+    color: #0066cc;
+    padding: 4px 12px;
+    border-radius: 15px;
+    margin: 3px;
+    font-size: 0.85em;
+}
+
+.keyword-suggestions .tag-pill:hover {
+    background: #cce5ff;
+}
+
+.action-bar {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 20px;
+    max-width: 100%;
+}
+
+.btn-main {
+    min-width: 250px;
+}
+
+@media (max-width: 768px) {
+    .task-preview-header {
+        flex-direction: column;
+        gap: 10px;
+        align-items: flex-start;
+    }
+
+    .action-bar {
+        flex-direction: column;
+    }
+
+    .btn-main {
+        min-width: 100%;
+    }
+}
+</style>
+{% endblock %}

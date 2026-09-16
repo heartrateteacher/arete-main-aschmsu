@@ -1,0 +1,254 @@
+{% extends "base.html" %}
+{% block title %}Мои подборки{% endblock %}
+{% block content %}
+    <h2>Мои подборки</h2>
+    <p class="text-muted">Нажмите на подборку, чтобы открыть и отредактировать её. Или отправьте ученикам.</p>
+
+    {% if colls %}
+    <div class="collections-list">
+        {% for c in colls %}
+        <div class="collection-card-wrapper">
+            <a href="/my/collections/{{ c.id }}" class="collection-card">
+                <h3>{{ c.title }}</h3>
+                <p>{{ c.content[:150] if c.content else 'Пустая подборка' }}...</p>
+                <div class="meta">
+                    <span>{{ c.created_at }}</span>
+                </div>
+            </a>
+
+            <div class="collection-card-actions no-print">
+                <button class="btn btn-sm btn-success" onclick="openAssignFromCollections({{ c.id }}, '{{ c.title|e }}')">
+                    📤 Отправить
+                </button>
+                <a href="/my/collections/delete/{{ c.id }}" class="btn btn-sm btn-danger" onclick="return confirm('Удалить подборку?')">
+                    ✕ Удалить
+                </a>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div style="text-align:center; padding:40px; color:#888;">
+        <p>У вас пока нет сохраненных подборок.</p>
+        <a href="/" class="btn btn-success">Создать первую</a>
+    </div>
+    {% endif %}
+
+<!-- Модальное окно отправки -->
+<div id="assignModalCollections" class="modal-overlay">
+    <div class="modal-card modal-large" onclick="event.stopPropagation()">
+        <div class="modal-header">
+            <span>Отправить подборку</span>
+            <span class="modal-close" onclick="closeAssignModalCollections()">&times;</span>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label>Название для учеников:</label>
+                <input type="text" id="assignTitleColl" class="form-control" style="margin-bottom:15px;">
+            </div>
+
+            <div class="form-group">
+                <label>Выберите получателей:</label>
+                <input type="text" id="assignSearchColl" placeholder="Поиск по имени..." class="form-control" style="margin-bottom:10px;" oninput="filterAssignColl()">
+                <div id="assignListColl" class="assign-checkbox-list">
+                    <!-- Заполняется через JS -->
+                </div>
+            </div>
+
+            <input type="hidden" id="assignCollectionIdColl">
+        </div>
+        <div class="modal-footer">
+            <button onclick="closeAssignModalCollections()" class="btn btn-secondary">Отмена</button>
+            <button onclick="submitAssignModalCollections()" class="btn btn-primary">Отправить</button>
+        </div>
+    </div>
+</div>
+
+<style>
+.collection-card-wrapper {
+    position: relative;
+    margin-bottom: 15px;
+}
+
+.collection-card-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid #eee;
+}
+
+.assign-checkbox-list {
+    max-height: 300px;
+    overflow-y: auto;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+}
+
+.assign-section-title {
+    font-weight: 500;
+    color: #666;
+    padding: 8px 12px;
+    background: #f8f9fa;
+    border-bottom: 1px solid #eee;
+}
+
+.assign-checkbox-item {
+    padding: 8px 12px;
+    border-bottom: 1px solid #eee;
+}
+
+.assign-checkbox-item:hover {
+    background: #f8f9fa;
+}
+
+.assign-checkbox-item input {
+    margin-right: 8px;
+}
+
+.assign-checkbox-item .grade {
+    color: #666;
+    font-size: 0.9em;
+}
+
+.assign-checkbox-item .group-count {
+    color: #888;
+    font-size: 0.85em;
+}
+
+.group-item label {
+    font-weight: 500;
+}
+
+.btn-sm {
+    padding: 6px 14px;
+    font-size: 0.9em;
+}
+</style>
+
+<script>
+function openAssignFromCollections(collectionId, title) {
+    document.getElementById('assignCollectionIdColl').value = collectionId;
+    document.getElementById('assignTitleColl').value = title;
+
+    loadAssignDataColl();
+    document.getElementById('assignModalCollections').style.display = 'flex';
+}
+
+function closeAssignModalCollections() {
+    document.getElementById('assignModalCollections').style.display = 'none';
+}
+
+function loadAssignDataColl() {
+    fetch('/my/assign-modal-data')
+        .then(response => response.json())
+        .then(data => {
+            var list = document.getElementById('assignListColl');
+            var html = '';
+
+            // Группы
+            if (data.groups && data.groups.length > 0) {
+                html += '<div class="assign-section-title">Группы</div>';
+                data.groups.forEach(function(g) {
+                    html += '<div class="assign-checkbox-item group-item">' +
+                            '<input type="checkbox" name="assign_target_coll" value="group_' + g.id + '" id="cgrp_' + g.id + '">' +
+                            '<label for="cgrp_' + g.id + '">📁 ' + escapeHtmlColl(g.name) + ' <span class="group-count">(' + g.student_count + ' уч.)</span></label>' +
+                            '</div>';
+                });
+            }
+
+            // Ученики
+            if (data.students && data.students.length > 0) {
+                html += '<div class="assign-section-title">Ученики</div>';
+                data.students.forEach(function(s) {
+                    var gradeText = s.grade ? s.grade + ' класс' : '';
+                    html += '<div class="assign-checkbox-item">' +
+                            '<input type="checkbox" name="assign_target_coll" value="' + s.id + '" id="cstud_' + s.id + '">' +
+                            '<label for="cstud_' + s.id + '">' + escapeHtmlColl(s.name) +
+                            (gradeText ? ' <span class="grade">(' + gradeText + ')</span>' : '') +
+                            '</label></div>';
+                });
+            }
+
+            list.innerHTML = html || '<p style="padding:10px; color:#888;">У вас пока нет учеников или групп</p>';
+        })
+        .catch(function(err) {
+            console.error('Error loading assign data:', err);
+            document.getElementById('assignListColl').innerHTML = '<p style="padding:10px; color:#c00;">Ошибка загрузки данных</p>';
+        });
+}
+
+function filterAssignColl() {
+    var query = document.getElementById('assignSearchColl').value.toLowerCase();
+    var items = document.querySelectorAll('#assignListColl .assign-checkbox-item');
+
+    items.forEach(function(item) {
+        var text = item.textContent.toLowerCase();
+        item.style.display = text.indexOf(query) !== -1 ? '' : 'none';
+    });
+}
+
+function submitAssignModalCollections() {
+    var title = document.getElementById('assignTitleColl').value;
+    var collectionId = document.getElementById('assignCollectionIdColl').value;
+    var checked = document.querySelectorAll('input[name="assign_target_coll"]:checked');
+
+    if (!title) {
+        alert('Введите название');
+        return;
+    }
+
+    if (checked.length === 0) {
+        alert('Выберите хотя бы одного получателя');
+        return;
+    }
+
+    var studentIds = [];
+    var groupIds = [];
+
+    checked.forEach(function(cb) {
+        var val = cb.value;
+        if (val.startsWith('group_')) {
+            groupIds.push(val.replace('group_', ''));
+        } else {
+            studentIds.push(val);
+        }
+    });
+
+    var formData = new FormData();
+    formData.append('collection_id', collectionId);
+    formData.append('title', title);
+
+    studentIds.forEach(function(id) {
+        formData.append('student_ids', id);
+    });
+
+    groupIds.forEach(function(id) {
+        formData.append('group_ids', id);
+    });
+
+    fetch('/assign-collection', {
+        method: 'POST',
+        body: formData
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            alert('Подборка отправлена!');
+            closeAssignModalCollections();
+        } else {
+            alert('Ошибка: ' + (data.message || 'Не удалось отправить'));
+        }
+    })
+    .catch(function(err) {
+        alert('Ошибка сети');
+    });
+}
+
+function escapeHtmlColl(text) {
+    var div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+</script>
+{% endblock %}

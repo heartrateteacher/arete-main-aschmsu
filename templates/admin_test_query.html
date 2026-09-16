@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block title %}Тест запроса{% endblock %}
+
+{% block content %}
+<h2>Тест соответствия Базе Знаний</h2>
+<p class="text-muted">Проверьте, какие статьи будут найдены для вашего запроса</p>
+
+<form method="post" class="no-print">
+    <!-- ВЫБОР РЕЖИМА -->
+    <div class="spec-bar">
+        <label>Режим:</label>
+        <select name="prompt_profile" id="promptSelect">
+            {% for p in prompts %}
+                <option value="{{ p.id }}" {% if p.id|string == selected_id %}selected{% endif %}>{{ p.name }}</option>
+            {% endfor %}
+        </select>
+    </div>
+
+    <!-- КОНФИГ ВЫБРАННОГО РЕЖИМА -->
+    <div id="configInfo" style="background:#f8f9fa; padding:10px; border-radius:4px; margin:10px 0; font-size:0.9em;">
+        {% if selected_id %}
+            {% for p in prompts %}
+                {% if p.id|string == selected_id %}
+                    {% if p.search_config %}
+                        <strong>Конфиг:</strong> <code>{{ p.search_config }}</code>
+                    {% else %}
+                        <strong>Конфиг:</strong> <em>не задан (используется по умолчанию)</em>
+                    {% endif %}
+                {% endif %}
+            {% endfor %}
+        {% else %}
+            Выберите режим для просмотра конфигурации
+        {% endif %}
+    </div>
+
+    <!-- ПОЛЕ ЗАПРОСА -->
+    <div class="form-group">
+        <label>Запрос:</label>
+        <div class="editor-wrapper">
+            <div class="editor-tabs">
+                <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'test', 'code')">Код</button>
+                <button type="button" class="tab-btn" onclick="openEditorTab(event, 'test', 'preview')">Просмотр</button>
+            </div>
+
+            <div class="editor-content-area">
+                <div id="pane-test-code" class="tab-pane active">
+                    <textarea name="user_request" id="input-test" oninput="renderEditorPreview('test')" placeholder="Введите запрос, например: 'Квадратные уравнения с параметрами'">{{ user_text }}</textarea>
+                </div>
+                <div id="pane-test-preview" class="tab-pane"></div>
+            </div>
+        </div>
+    </div>
+
+    <button type="submit" class="btn btn-success">Проверить</button>
+    <a href="/admin" class="btn btn-secondary">Назад</a>
+</form>
+
+{% if results is not none %}
+<div style="margin-top:30px;">
+    <h3>Результаты поиска</h3>
+
+    {% if results %}
+        <div style="margin-bottom:20px;">
+            <strong>Найдено статей:</strong> {{ results|length }}
+        </div>
+
+        <div style="display:grid; gap:15px;">
+            {% for article in results %}
+            <div style="border:1px solid #ddd; border-radius:8px; padding:15px; background:#fff;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                    <h4 style="margin:0;">{{ article.title }}</h4>
+                    <span style="background:{{ article.score_color }}; color:white; padding:5px 10px; border-radius:4px; font-weight:bold;">
+                        {{ article.score }}%
+                    </span>
+                </div>
+                <p style="color:#666; font-size:0.9em; margin:0;">{{ article.content }}</p>
+                <a href="/admin/knowledge/edit/{{ article.id }}" target="_blank" style="font-size:0.8em;">Редактировать статью →</a>
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- ПОЛНЫЙ ПРОМПТ -->
+        <div style="margin-top:30px;">
+            <h3>Полный промпт для API</h3>
+            <p class="text-muted">Это то, что отправится в ИИ вместе с запросом пользователя</p>
+
+            <div style="background:#f5f5f5; border:1px solid #ddd; border-radius:8px; padding:15px; max-height:400px; overflow:auto;">
+                <pre style="white-space:pre-wrap; word-wrap:break-word; margin:0; font-size:0.85em;">{{ full_prompt }}</pre>
+            </div>
+        </div>
+
+    {% else %}
+        <div style="background:#fff3cd; border:1px solid #ffc107; border-radius:8px; padding:20px; text-align:center;">
+            <strong>Ничего не найдено</strong><br>
+            <span style="color:#666;">Попробуйте изменить запрос или проверить настройки режима</span>
+        </div>
+    {% endif %}
+</div>
+{% endif %}
+
+<!-- СПРАВКА -->
+<div style="margin-top:40px; background:#e9ecef; padding:20px; border-radius:8px;" class="no-print">
+    <h4 style="margin-top:0;">Справка по метрикам</h4>
+    <table style="width:100%; font-size:0.9em;">
+        <tr>
+            <td style="width:30%; padding:5px;"><strong>Score (схожесть)</strong></td>
+            <td style="padding:5px;">Косинусное сходство между вектором запроса и вектором статьи. 100% = полное совпадение.</td>
+        </tr>
+        <tr>
+            <td style="padding:5px;"><strong>Порог (threshold)</strong></td>
+            <td style="padding:5px;">Минимальный score для попадания в выдачу. Если score ниже порога — статья отбрасывается.</td>
+        </tr>
+        <tr>
+            <td style="padding:5px;"><strong>Лимит (limit)</strong></td>
+            <td style="padding:5px;">Максимальное количество статей в выдаче. Даже если найдено больше — вернётся только limit.</td>
+        </tr>
+        <tr>
+            <td style="padding:5px;"><strong>Теги (tags)</strong></td>
+            <td style="padding:5px;">Фильтр по ключевым словам. Поиск идёт только по статьям с указанными тегами.</td>
+        </tr>
+    </table>
+
+    <h4 style="margin-top:20px;">Рекомендации</h4>
+    <ul style="font-size:0.9em; margin-bottom:0;">
+        <li><strong>Score 70%+</strong> — статья точно подходит</li>
+        <li><strong>Score 50-70%</strong> — статья релевантна, но может быть неточной</li>
+        <li><strong>Score ниже 50%</strong> — скорее всего, статья не подходит</li>
+    </ul>
+</div>
+<script>
+// Показываем конфиг при смене режима
+document.getElementById('promptSelect').addEventListener('change', function() {
+    // Перезагружаем страницу с выбранным режимом
+    var selectedId = this.value;
+    var url = new URL(window.location);
+    if (selectedId) {
+        // Можно сделать AJAX-запрос для получения конфига
+        // Но проще показать при следующем сабмите
+    }
+});
+
+document.addEventListener('DOMContentLoaded', function() {
+    renderEditorPreview('test');
+});
+</script>
+{% endblock %}

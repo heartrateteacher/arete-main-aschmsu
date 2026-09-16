@@ -1,0 +1,272 @@
+{% extends "base.html" %}
+{% block title %}Избранные вопросы{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h2>⭐ Избранные вопросы</h2>
+</div>
+
+<div class="search-section">
+    <form method="get" action="/my/favorite-questions" class="search-form">
+        <input type="text" name="q" value="{{ query or '' }}" placeholder="Поиск по тексту или ключевым словам..." class="form-control">
+        <button type="submit" class="btn btn-primary">Найти</button>
+        {% if query %}
+        <a href="/my/favorite-questions" class="btn btn-secondary">Сбросить</a>
+        {% endif %}
+    </form>
+</div>
+
+{% if questions %}
+<div class="questions-grid">
+    {% for q in questions %}
+    <div class="question-card" id="qcard-{{ q.id }}">
+        <div class="question-card-header">
+            <div class="question-card-id-row">
+                <span class="question-id">#{{ q.id }}</span>
+                <span class="question-type-badge {% if q.type == 'multiple_choice' %}type-mc{% else %}type-sc{% endif %}">
+                    {% if q.type == 'multiple_choice' %}Выбор{% else %}Ввод{% endif %}
+                </span>
+                <button class="btn-favorite-remove active" onclick="removeFavorite({{ q.id }})" title="Удалить из избранного">★ В избранном</button>
+            </div>
+            <span class="question-date">{{ q.fav_date[:10] if q.fav_date else '' }}</span>
+        </div>
+
+        <div class="question-card-text">
+            {{ q.question[:200] }}{% if q.question|length > 200 %}...{% endif %}
+        </div>
+
+        {% if q.keywords %}
+        <div class="question-card-keywords">
+            {% for kw in q.keywords.split(',')[:5] %}
+            <span class="keyword-tag">{{ kw.strip() }}</span>
+            {% endfor %}
+            {% if q.keywords.split(',')|length > 5 %}
+            <span class="keyword-more">+{{ q.keywords.split(',')|length - 5 }}</span>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        {% if q.type == 'multiple_choice' and q.options %}
+        <div class="question-card-options">
+            {% for opt in q.options[:3] %}
+            <span class="option-preview">{{ opt[:50] }}{% if opt|length > 50 %}...{% endif %}</span>
+            {% endfor %}
+            {% if q.options|length > 3 %}
+            <span class="option-more">+{{ q.options|length - 3 }} ещё</span>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <div class="question-card-indicators">
+            {% if q.explanation %}
+            <span class="indicator" title="Есть пояснение">💡</span>
+            {% endif %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+{% else %}
+<div class="empty-state">
+    {% if query %}
+    <p>По вашему запросу ничего не найдено.</p>
+    <a href="/my/favorite-questions" class="btn btn-secondary">Сбросить поиск</a>
+    {% else %}
+    <p>У вас пока нет избранных вопросов.</p>
+    <p style="color: #666; margin-top: 10px;">Добавляйте вопросы в избранное при создании тестов.</p>
+    <a href="/quiz-constructor" class="btn btn-primary">Создать тест</a>
+    {% endif %}
+</div>
+{% endif %}
+
+<a href="/" class="btn btn-secondary" style="margin-top: 20px;">← На главную</a>
+
+<script>
+function removeFavorite(questionId) {
+    if (!confirm('Удалить вопрос из избранного?')) return;
+
+    fetch('/favorites/toggle-question/' + questionId, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'}
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+        var card = document.getElementById('qcard-' + questionId);
+        if (card) card.style.display = 'none';
+
+        var visible = document.querySelectorAll('.question-card:not([style*="display: none"])');
+        if (visible.length === 0) {
+            location.reload();
+        }
+    });
+}
+</script>
+
+<style>
+.page-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+}
+
+.search-section { margin-bottom: 25px; }
+
+.search-form {
+    display: flex;
+    gap: 10px;
+    max-width: 600px;
+}
+
+.search-form .form-control { flex: 1; }
+
+.questions-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+    gap: 20px;
+    margin-bottom: 30px;
+}
+
+.question-card {
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    padding: 15px;
+    background: white;
+    transition: all 0.2s;
+}
+
+.question-card:hover {
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    border-color: #0066cc;
+}
+
+.question-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 10px;
+}
+
+.question-card-id-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.question-id {
+    font-weight: bold;
+    color: #0066cc;
+    font-size: 1.1em;
+}
+
+.question-type-badge {
+    padding: 2px 10px;
+    border-radius: 10px;
+    font-size: 0.75em;
+    font-weight: 500;
+}
+
+.type-mc { background: #e7f3ff; color: #0066cc; }
+.type-sc { background: #e7ffe7; color: #2d7d2d; }
+
+.btn-favorite-remove {
+    background: #fff3cd;
+    border: 1px solid #ffc107;
+    color: #856404;
+    padding: 5px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.85em;
+}
+
+.btn-favorite-remove:hover {
+    background: #ffc107;
+    color: white;
+}
+
+.btn-favorite-remove.active {
+    background: #ffc107;
+    color: white;
+}
+
+.question-date {
+    font-size: 0.8em;
+    color: #999;
+}
+
+.question-card-text {
+    font-size: 0.95em;
+    line-height: 1.5;
+    margin-bottom: 10px;
+    color: #333;
+}
+
+.question-card-keywords {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-bottom: 10px;
+}
+
+.keyword-tag {
+    background: #e7f3ff;
+    color: #0066cc;
+    padding: 3px 10px;
+    border-radius: 12px;
+    font-size: 0.8em;
+}
+
+.keyword-more {
+    background: #f0f0f0;
+    color: #666;
+    padding: 3px 10px;
+    border-radius: 12px;
+    font-size: 0.8em;
+}
+
+.question-card-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-bottom: 10px;
+}
+
+.option-preview {
+    background: #f0f0f0;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 0.85em;
+    color: #555;
+}
+
+.option-more {
+    background: #e0e0e0;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 0.85em;
+    color: #666;
+}
+
+.question-card-indicators {
+    display: flex;
+    gap: 8px;
+}
+
+.indicator { font-size: 1em; }
+
+.empty-state {
+    text-align: center;
+    padding: 60px 20px;
+    color: #666;
+}
+
+.empty-state p { margin-bottom: 15px; font-size: 1.1em; }
+
+@media (max-width: 600px) {
+    .questions-grid { grid-template-columns: 1fr; }
+    .search-form { flex-direction: column; }
+    .page-header { flex-direction: column; gap: 15px; align-items: flex-start; }
+}
+</style>
+{% endblock %}

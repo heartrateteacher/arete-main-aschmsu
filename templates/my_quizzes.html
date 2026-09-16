@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}Мои тесты — АРЕТЕ{% endblock %}
+
+{% block content %}
+<div class="section-header">
+    <h2>Мои тесты</h2>
+    <a href="/quiz-constructor" class="btn btn-success">+ Создать тест</a>
+</div>
+
+{% if variants %}
+<div class="variants-list">
+    {% for v in variants %}
+    <a href="/my/quizzes/{{ v.id }}" class="variant-card-link">
+        <div class="variant-card">
+            <div class="variant-info">
+                <span class="variant-title">{{ v.title or 'Тест без названия' }}</span>
+                <span class="variant-meta">{{ v.question_count }} вопросов</span>
+            </div>
+            <div class="variant-date">{{ v.created_at[:10] if v.created_at else '' }}</div>
+        </div>
+    </a>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty-message">
+    <p>У вас пока нет сохранённых тестов.</p>
+    <p><a href="/quiz-constructor">Создать первый тест</a></p>
+</div>
+{% endif %}
+
+<style>
+.section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+}
+
+.section-header h2 {
+    margin: 0;
+}
+
+.variants-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.variant-card-link {
+    text-decoration: none;
+    color: inherit;
+}
+
+.variant-card {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 15px 20px;
+    background: white;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    transition: all 0.2s;
+}
+
+.variant-card:hover {
+    border-color: #4CAF50;
+    box-shadow: 0 2px 8px rgba(76, 175, 80, 0.15);
+}
+
+.variant-info {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: 1;
+}
+
+.variant-title {
+    font-weight: 500;
+    font-size: 1.05em;
+}
+
+.variant-meta {
+    color: #888;
+    font-size: 0.85em;
+}
+
+.variant-date {
+    color: #888;
+    font-size: 0.85em;
+}
+
+.empty-message {
+    text-align: center;
+    padding: 40px 0;
+    color: #888;
+}
+
+.empty-message a {
+    color: #4CAF50;
+}
+</style>
+{% endblock %}

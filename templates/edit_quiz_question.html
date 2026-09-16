@@ -1,0 +1,479 @@
+{% extends "base.html" %}
+{% block title %}{% if question %}Редактирование вопроса{% else %}Новый вопрос{% endif %}{% endblock %}
+
+{% block content %}
+<h2>{% if question %}Редактирование вопроса #{{ question.id }}{% else %}Новый тестовый вопрос{% endif %}</h2>
+<a href="/admin/quiz-questions">← Назад к списку</a>
+
+<form method="post" id="questionForm" style="margin-top: 20px;">
+
+    <!-- Тип вопроса -->
+    <div class="form-group">
+        <label><b>Тип вопроса:</b></label>
+        <div class="type-selector">
+            <label class="type-option {% if not question or question.type == 'multiple_choice' %}active{% endif %}">
+                <input type="radio" name="type" value="multiple_choice"
+                       {% if not question or question.type == 'multiple_choice' %}checked{% endif %}
+                       onchange="switchType('multiple_choice')">
+                <span class="type-label">🔘 Выбор ответа</span>
+            </label>
+            <label class="type-option {% if question and question.type == 'string_check' %}active{% endif %}">
+                <input type="radio" name="type" value="string_check"
+                       {% if question and question.type == 'string_check' %}checked{% endif %}
+                       onchange="switchType('string_check')">
+                <span class="type-label">✏️ Ввод ответа</span>
+            </label>
+        </div>
+    </div>
+
+    <!-- Текст вопроса -->
+    <div class="form-group">
+        <label><b>Вопрос:</b> <span style="color: #dc3545;">*</span></label>
+        <div class="editor-wrapper" id="container-question">
+            <div class="editor-tabs">
+                <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'question', 'editor')">Редактор</button>
+                <button type="button" class="tab-btn" onclick="openEditorTab(event, 'question', 'preview')">Просмотр</button>
+            </div>
+            <div class="editor-content-area">
+                <div id="pane-question-editor" class="tab-pane active">
+                    <textarea name="question" id="input-question" rows="5" oninput="renderEditorPreview('question')">{{ question.question if question else '' }}</textarea>
+                </div>
+                <div id="pane-question-preview" class="tab-pane"></div>
+            </div>
+        </div>
+        <button type="button" class="btn-image" onclick="openImageModal('question')">
+            🖼 Вставить изображение
+        </button>
+    </div>
+
+    <!-- Блок: Выбор ответа -->
+    <div id="multipleChoiceBlock" {% if question and question.type == 'string_check' %}style="display: none;"{% endif %}>
+        <div class="form-group">
+            <label><b>Можно выбрать несколько вариантов:</b></label>
+            <label class="checkbox-label">
+                <input type="checkbox" name="allow_multiple" value="1"
+                       {% if question and question.allow_multiple %}checked{% endif %}
+                       onchange="updateCorrectInputs()">
+                Разрешить множественный выбор
+            </label>
+        </div>
+
+        <div class="form-group">
+            <label><b>Варианты ответа:</b></label>
+            <div id="optionsContainer">
+                {% if question and question.type == 'multiple_choice' and question.options %}
+                    {% for opt in question.options %}
+                    <div class="option-row" data-index="{{ loop.index0 }}">
+                        <div class="option-correct-marker">
+                            <input type="radio" name="correct_single" value="{{ loop.index0 }}" class="option-correct-radio"
+                                   {% if loop.index0 in question.correct_indices %}checked{% endif %}>
+                            <input type="checkbox" name="correct_{{ loop.index0 }}" value="1" class="option-correct-checkbox" style="display: none;"
+                                   {% if loop.index0 in question.correct_indices %}checked{% endif %}>
+                        </div>
+                        <div class="option-editor-wrapper" id="container-opt_{{ loop.index0 }}">
+                            <div class="editor-tabs">
+                                <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'opt_{{ loop.index0 }}', 'editor')">Редактор</button>
+                                <button type="button" class="tab-btn" onclick="openEditorTab(event, 'opt_{{ loop.index0 }}', 'preview')">Просмотр</button>
+                            </div>
+                            <div class="editor-content-area">
+                                <div id="pane-opt_{{ loop.index0 }}-editor" class="tab-pane active">
+                                    <textarea name="option_{{ loop.index0 }}" id="input-opt_{{ loop.index0 }}" rows="2" oninput="renderEditorPreview('opt_{{ loop.index0 }}')">{{ opt }}</textarea>
+                                </div>
+                                <div id="pane-opt_{{ loop.index0 }}-preview" class="tab-pane"></div>
+                            </div>
+                        </div>
+                        <button type="button" class="btn-image-sm" onclick="openImageModal('opt_{{ loop.index0 }}')">🖼</button>
+                        <button type="button" class="btn-remove-option" onclick="removeOption(this)">✕</button>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <div class="option-row" data-index="0">
+                        <div class="option-correct-marker">
+                            <input type="radio" name="correct_single" value="0" class="option-correct-radio" checked>
+                            <input type="checkbox" name="correct_0" value="1" class="option-correct-checkbox" style="display: none;">
+                        </div>
+                        <div class="option-editor-wrapper" id="container-opt_0">
+                            <div class="editor-tabs">
+                                <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'opt_0', 'editor')">Редактор</button>
+                                <button type="button" class="tab-btn" onclick="openEditorTab(event, 'opt_0', 'preview')">Просмотр</button>
+                            </div>
+                            <div class="editor-content-area">
+                                <div id="pane-opt_0-editor" class="tab-pane active">
+                                    <textarea name="option_0" id="input-opt_0" rows="2" oninput="renderEditorPreview('opt_0')" placeholder="Вариант 1"></textarea>
+                                </div>
+                                <div id="pane-opt_0-preview" class="tab-pane"></div>
+                            </div>
+                        </div>
+                        <button type="button" class="btn-image-sm" onclick="openImageModal('opt_0')">🖼</button>
+                        <button type="button" class="btn-remove-option" onclick="removeOption(this)">✕</button>
+                    </div>
+                    <div class="option-row" data-index="1">
+                        <div class="option-correct-marker">
+                            <input type="radio" name="correct_single" value="1" class="option-correct-radio">
+                            <input type="checkbox" name="correct_1" value="1" class="option-correct-checkbox" style="display: none;">
+                        </div>
+                        <div class="option-editor-wrapper" id="container-opt_1">
+                            <div class="editor-tabs">
+                                <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'opt_1', 'editor')">Редактор</button>
+                                <button type="button" class="tab-btn" onclick="openEditorTab(event, 'opt_1', 'preview')">Просмотр</button>
+                            </div>
+                            <div class="editor-content-area">
+                                <div id="pane-opt_1-editor" class="tab-pane active">
+                                    <textarea name="option_1" id="input-opt_1" rows="2" oninput="renderEditorPreview('opt_1')" placeholder="Вариант 2"></textarea>
+                                </div>
+                                <div id="pane-opt_1-preview" class="tab-pane"></div>
+                            </div>
+                        </div>
+                        <button type="button" class="btn-image-sm" onclick="openImageModal('opt_1')">🖼</button>
+                        <button type="button" class="btn-remove-option" onclick="removeOption(this)">✕</button>
+                    </div>
+                {% endif %}
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="addOption()" style="margin-top: 10px;">+ Добавить вариант</button>
+            <small class="form-hint">Отметьте правильный ответ(ы) кружком/галочкой слева</small>
+        </div>
+    </div>
+
+    <!-- Блок: Ввод ответа -->
+    <div id="stringCheckBlock" {% if not question or question.type == 'multiple_choice' %}style="display: none;"{% endif %}>
+        <div class="form-group">
+            <label><b>Правильный ответ:</b> <span style="color: #dc3545;">*</span></label>
+            <input type="text" name="correct_answer" id="correctAnswerInput"
+                   value="{{ question.correct_answer if question and question.type == 'string_check' else '' }}"
+                   class="form-control" placeholder="Введите правильный ответ">
+        </div>
+
+        <div class="form-group">
+            <label><b>Учитывать регистр:</b></label>
+            <label class="checkbox-label">
+                <input type="checkbox" name="case_sensitive" value="1"
+                       {% if question and question.case_sensitive %}checked{% endif %}>
+                Да, регистр важен
+            </label>
+        </div>
+
+        <div class="form-group">
+            <label><b>Допустимые альтернативные ответы:</b></label>
+            <div id="acceptableContainer">
+                {% if question and question.type == 'string_check' and question.acceptable_answers %}
+                    {% for acc in question.acceptable_answers %}
+                    <div class="acceptable-row">
+                        <input type="text" name="acceptable_{{ loop.index0 }}" value="{{ acc }}" class="form-control" placeholder="Альтернативный ответ">
+                        <button type="button" class="btn-remove-option" onclick="removeAcceptable(this)">✕</button>
+                    </div>
+                    {% endfor %}
+                {% endif %}
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="addAcceptable()" style="margin-top: 10px;">+ Добавить вариант</button>
+            <small class="form-hint">Ответы, которые будут засчитаны как правильные</small>
+        </div>
+    </div>
+
+    <!-- Пояснение -->
+    <div class="form-group">
+        <label><b>Пояснение:</b> <small>(необязательно, показывается после проверки)</small></label>
+        <div class="editor-wrapper" id="container-explanation">
+            <div class="editor-tabs">
+                <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'explanation', 'editor')">Редактор</button>
+                <button type="button" class="tab-btn" onclick="openEditorTab(event, 'explanation', 'preview')">Просмотр</button>
+            </div>
+            <div class="editor-content-area">
+                <div id="pane-explanation-editor" class="tab-pane active">
+                    <textarea name="explanation" id="input-explanation" rows="4" oninput="renderEditorPreview('explanation')">{{ question.explanation if question and question.explanation else '' }}</textarea>
+                </div>
+                <div id="pane-explanation-preview" class="tab-pane"></div>
+            </div>
+        </div>
+        <button type="button" class="btn-image" onclick="openImageModal('explanation')">
+            🖼 Вставить изображение
+        </button>
+    </div>
+
+    <!-- Ключевые слова -->
+    <div class="form-group">
+        <label><b>Ключевые слова:</b></label>
+        <input type="text" name="keywords" id="keywordsInput" class="form-control"
+               value="{{ question.keywords if question else '' }}"
+               oninput="fetchQuizKeywordSuggestions()"
+               placeholder="Введите ключевые слова через запятую...">
+        <div id="keywordSuggestions" class="tag-cloud" style="margin-top:5px; background:#f8f9fa; padding:10px; border-radius:4px; display:none;"></div>
+    </div>
+
+    {% if question %}
+    <div style="margin-bottom: 15px; padding: 10px; background: #f8f9fa; border-radius: 4px; font-size: 0.9em; color: #666;">
+        <div>Создано: {{ question.created_at[:16] if question.created_at else 'неизвестно' }}</div>
+    </div>
+    {% endif %}
+
+    <div style="display: flex; gap: 10px;">
+        <button type="submit" class="btn btn-success">Сохранить</button>
+        <a href="/admin/quiz-questions" class="btn btn-secondary">Отмена</a>
+    </div>
+</form>
+
+<!-- МОДАЛЬНОЕ ОКНО ИЗОБРАЖЕНИЙ -->
+<div id="imageModal" class="modal-overlay" onclick="closeImageModal(event)">
+    <div class="modal-card" onclick="event.stopPropagation()" style="max-width:650px;">
+        <div class="modal-header">
+            <span>🖼 Вставить изображение</span>
+            <span class="modal-close" onclick="closeImageModal()">&times;</span>
+        </div>
+        <div class="modal-body">
+            <div class="image-upload-section">
+                <input type="file" id="imageFileInput" accept="image/png,image/jpeg,image/gif,image/svg+xml,image/webp">
+                <button type="button" id="uploadImageBtn" class="btn btn-success" onclick="uploadImage()">Загрузить</button>
+            </div>
+
+            <div id="imageSettings" style="display:none; margin-top:15px; padding:15px; background:#f8f9fa; border-radius:6px;">
+                <div id="selectedImagePreview" class="image-preview-box"></div>
+                <input type="hidden" id="selectedImageUrl">
+
+                <div class="image-settings-grid">
+                    <div class="form-group">
+                        <label><b>Выравнивание:</b></label>
+                        <select id="imageAlign" class="form-control">
+                            <option value="center">По центру</option>
+                            <option value="left">Слева с обтеканием</option>
+                            <option value="right">Справа с обтеканием</option>
+                            <option value="inline">В строке текста</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label><b>Размер:</b></label>
+                        <select id="imageSize" class="form-control">
+                            <option value="small">Маленький (200px)</option>
+                            <option value="medium" selected>Средний (400px)</option>
+                            <option value="large">Большой (100%)</option>
+                            <option value="custom">Свой размер</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label><b>Ширина (px):</b></label>
+                        <input type="number" id="imageCustomWidth" class="form-control" placeholder="Например: 300" min="50" max="2000">
+                    </div>
+
+                    <div class="form-group">
+                        <label><b>Отступ (px):</b></label>
+                        <input type="number" id="imageMargin" class="form-control" value="15" min="0" max="100">
+                    </div>
+                </div>
+
+                <div style="margin-top:15px; text-align:right;">
+                    <button type="button" class="btn btn-success" onclick="insertImageUrl()">✓ Вставить</button>
+                </div>
+            </div>
+
+            <div id="imageGallery" class="image-gallery">
+                <p style="text-align:center; color:#888; grid-column:1/-1;">Загрузка...</p>
+            </div>
+
+            <button type="button" id="showGalleryBtn" class="btn btn-secondary" style="display:none; margin-top:10px;" onclick="showGallery()">← Выбрать другое изображение</button>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" onclick="closeImageModal()">Отмена</button>
+        </div>
+    </div>
+</div>
+
+<script>
+var currentType = '{% if question %}{{ question.type }}{% else %}multiple_choice{% endif %}';
+var optionCounter = {{ question.options|length if question and question.type == 'multiple_choice' and question.options else 2 }};
+
+function switchType(type) {
+    currentType = type;
+    document.getElementById('multipleChoiceBlock').style.display = type === 'multiple_choice' ? 'block' : 'none';
+    document.getElementById('stringCheckBlock').style.display = type === 'string_check' ? 'block' : 'none';
+    updateCorrectInputs();
+}
+
+function updateCorrectInputs() {
+    var allowMultiple = document.querySelector('input[name="allow_multiple"]');
+    var isMultiple = allowMultiple && allowMultiple.checked;
+    document.querySelectorAll('.option-correct-radio').forEach(function(r) { r.style.display = isMultiple ? 'none' : 'inline-block'; });
+    document.querySelectorAll('.option-correct-checkbox').forEach(function(c) { c.style.display = isMultiple ? 'inline-block' : 'none'; });
+}
+
+function createOptionRowHTML(idx, value, isCorrect, isMultiple) {
+    var radioChecked = (!isMultiple && isCorrect) ? 'checked' : '';
+    var checkboxChecked = (isMultiple && isCorrect) ? 'checked' : '';
+    var radioDisplay = isMultiple ? 'display:none;' : '';
+    var checkboxDisplay = isMultiple ? '' : 'display:none;';
+
+    return '<div class="option-row" data-index="' + idx + '">' +
+        '<div class="option-correct-marker">' +
+            '<input type="radio" name="correct_single" value="' + idx + '" class="option-correct-radio" style="' + radioDisplay + '" ' + radioChecked + '>' +
+            '<input type="checkbox" name="correct_' + idx + '" value="1" class="option-correct-checkbox" style="' + checkboxDisplay + '" ' + checkboxChecked + '>' +
+        '</div>' +
+        '<div class="option-editor-wrapper" id="container-opt_' + idx + '">' +
+            '<div class="editor-tabs">' +
+                '<button type="button" class="tab-btn active" onclick="openEditorTab(event, \'opt_' + idx + '\', \'editor\')">Редактор</button>' +
+                '<button type="button" class="tab-btn" onclick="openEditorTab(event, \'opt_' + idx + '\', \'preview\')">Просмотр</button>' +
+            '</div>' +
+            '<div class="editor-content-area">' +
+                '<div id="pane-opt_' + idx + '-editor" class="tab-pane active">' +
+                    '<textarea name="option_' + idx + '" id="input-opt_' + idx + '" rows="2" oninput="renderEditorPreview(\'opt_' + idx + '\')" placeholder="Вариант ' + (idx + 1) + '">' + value + '</textarea>' +
+                '</div>' +
+                '<div id="pane-opt_' + idx + '-preview" class="tab-pane"></div>' +
+            '</div>' +
+        '</div>' +
+        '<button type="button" class="btn-image-sm" onclick="openImageModal(\'opt_' + idx + '\')">🖼</button>' +
+        '<button type="button" class="btn-remove-option" onclick="removeOption(this)">✕</button>' +
+    '</div>';
+}
+
+function addOption() {
+    var container = document.getElementById('optionsContainer');
+    var idx = optionCounter;
+    optionCounter++;
+    var isMultiple = document.querySelector('input[name="allow_multiple"]') && document.querySelector('input[name="allow_multiple"]').checked;
+    container.insertAdjacentHTML('beforeend', createOptionRowHTML(idx, '', false, isMultiple));
+}
+
+function removeOption(btn) {
+    var container = document.getElementById('optionsContainer');
+    if (container.children.length <= 2) {
+        alert('Должно быть минимум 2 варианта');
+        return;
+    }
+    btn.closest('.option-row').remove();
+    reindexOptions();
+}
+
+function reindexOptions() {
+    var container = document.getElementById('optionsContainer');
+    var rows = container.querySelectorAll('.option-row');
+    var isMultiple = document.querySelector('input[name="allow_multiple"]') && document.querySelector('input[name="allow_multiple"]').checked;
+
+    // Собираем текущие данные
+    var data = [];
+    rows.forEach(function(row) {
+        var textarea = row.querySelector('textarea');
+        var value = textarea ? textarea.value : '';
+        var radioChecked = row.querySelector('.option-correct-radio') ? row.querySelector('.option-correct-radio').checked : false;
+        var checkboxChecked = row.querySelector('.option-correct-checkbox') ? row.querySelector('.option-correct-checkbox').checked : false;
+        data.push({value: value, isCorrect: isMultiple ? checkboxChecked : radioChecked});
+    });
+
+    // Перестраиваем с новыми индексами
+    container.innerHTML = '';
+    data.forEach(function(item, i) {
+        container.insertAdjacentHTML('beforeend', createOptionRowHTML(i, item.value, item.isCorrect, isMultiple));
+        // Рендерим предпросмотр если был контент
+        if (item.value.trim()) {
+            renderEditorPreview('opt_' + i);
+        }
+    });
+
+    optionCounter = data.length;
+}
+
+function addAcceptable() {
+    var container = document.getElementById('acceptableContainer');
+    var index = container.children.length;
+    var row = document.createElement('div');
+    row.className = 'acceptable-row';
+    row.innerHTML = '<input type="text" name="acceptable_' + index + '" class="form-control" placeholder="Альтернативный ответ">' +
+        '<button type="button" class="btn-remove-option" onclick="removeAcceptable(this)">✕</button>';
+    container.appendChild(row);
+}
+
+function removeAcceptable(btn) {
+    btn.parentElement.remove();
+}
+
+async function fetchQuizKeywordSuggestions() {
+    var input = document.getElementById('keywordsInput');
+    var val = input.value;
+    var parts = val.split(',');
+    var currentWord = parts[parts.length - 1].trim().toLowerCase();
+    var container = document.getElementById('keywordSuggestions');
+
+    if (currentWord.length < 1) { container.style.display = 'none'; return; }
+
+    try {
+        let response = await fetch('/api/quiz_keywords?q=' + encodeURIComponent(currentWord));
+        let data = await response.json();
+        container.innerHTML = '';
+        if (data.keywords.length > 0) {
+            container.style.display = 'block';
+            data.keywords.forEach(function(kw) {
+                var span = document.createElement('span');
+                span.className = 'tag-pill';
+                span.style.cursor = 'pointer';
+                span.innerText = kw;
+                span.onclick = function() {
+                    parts[parts.length - 1] = kw;
+                    input.value = parts.join(', ') + ', ';
+                    container.style.display = 'none';
+                    input.focus();
+                };
+                container.appendChild(span);
+            });
+        } else {
+            container.style.display = 'none';
+        }
+    } catch(e) { console.error('Ошибка:', e); }
+}
+
+// Инициализация
+document.addEventListener('DOMContentLoaded', function() {
+    updateCorrectInputs();
+
+    var questionTextarea = document.getElementById('input-question');
+    if (questionTextarea && questionTextarea.value.trim()) renderEditorPreview('question');
+
+    var explanationTextarea = document.getElementById('input-explanation');
+    if (explanationTextarea && explanationTextarea.value.trim()) renderEditorPreview('explanation');
+
+    // Рендерим существующие варианты
+    {% if question and question.type == 'multiple_choice' and question.options %}
+    {% for opt in question.options %}
+    renderEditorPreview('opt_{{ loop.index0 }}');
+    {% endfor %}
+    {% endif %}
+});
+</script>
+
+<style>
+.type-selector { display: flex; gap: 15px; margin-bottom: 15px; }
+.type-option { display: flex; align-items: center; padding: 12px 20px; border: 2px solid #ddd; border-radius: 8px; cursor: pointer; transition: all 0.2s; }
+.type-option:hover { border-color: var(--primary-green); }
+.type-option.active { border-color: var(--primary-green); background: #e7ffe7; }
+.type-option input[type="radio"] { margin-right: 10px; }
+.type-label { font-size: 1em; font-weight: 500; }
+
+.option-row { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 12px; }
+.option-correct-marker { padding-top: 30px; flex-shrink: 0; }
+.option-correct-radio { width: 18px; height: 18px; }
+.option-correct-checkbox { width: 18px; height: 18px; }
+.option-editor-wrapper { flex: 1; min-width: 0; }
+
+.acceptable-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.acceptable-row .form-control { flex: 1; }
+
+.btn-remove-option { background: none; border: 1px solid #dc3545; color: #dc3545; padding: 3px 8px; border-radius: 4px; cursor: pointer; font-size: 0.9em; }
+.btn-remove-option:hover { background: #dc3545; color: white; }
+
+.btn-image-sm {
+    background: none;
+    border: 1px solid #ddd;
+    color: #777;
+    padding: 6px 10px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.9em;
+    margin-top: 25px;
+}
+.btn-image-sm:hover {
+    background: #f0f0f0;
+    border-color: #ccc;
+}
+
+.checkbox-label { display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: normal; }
+.checkbox-label input[type="checkbox"] { width: 18px; height: 18px; }
+
+.form-hint { display: block; color: #888; font-size: 0.85em; margin-top: 5px; }
+</style>
+{% endblock %}

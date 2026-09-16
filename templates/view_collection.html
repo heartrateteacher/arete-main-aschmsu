@@ -1,0 +1,263 @@
+{% extends "base.html" %}
+{% block title %}{{ coll.title }}{% endblock %}
+
+{% block content %}
+<h2 class="no-print">Редактирование подборки</h2>
+<p class="no-print"><small>Создано: {{ coll.created_at }}</small></p>
+
+{% if coll.query_text %}
+<div class="no-print" style="background:#f8f9fa; padding:15px; border-radius:5px; margin-bottom:20px;">
+    <label style="font-weight:bold; margin-bottom:10px;">Исходный запрос:</label>
+    <div style="white-space:pre-wrap; font-family:monospace; font-size:0.9em; color:#555;">{{ coll.query_text }}</div>
+    <div style="margin-top:10px;">
+        <a href="/generate-from-query?query={{ coll.query_text | urlencode }}" class="btn btn-secondary" style="font-size:0.9em;">
+            Создать ещё на основе этого запроса
+        </a>
+    </div>
+</div>
+{% endif %}
+
+<!-- БЛОК ДЛЯ ПЕЧАТИ -->
+<div id="print-content" style="display:none;">
+    <h1 style="text-align:center; margin-bottom:20px;">{{ coll.title }}</h1>
+</div>
+
+<form method="post">
+    <div class="form-group no-print">
+        <label>Название:</label>
+        <input type="text" name="title" id="collectionTitle" value="{{ coll.title }}" class="form-control" style="margin-bottom:15px;">
+    </div>
+
+    <div class="form-group">
+        <label class="no-print">Содержимое:</label>
+        <div class="editor-wrapper">
+            <div class="editor-tabs no-print">
+                <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'coll', 'preview')">Просмотр</button>
+                <button type="button" class="tab-btn" onclick="openEditorTab(event, 'coll', 'code')">Код</button>
+            </div>
+
+            <div class="editor-content-area">
+                <div id="pane-coll-preview" class="tab-pane active"></div>
+                <div id="pane-coll-code" class="tab-pane no-print">
+                    <textarea name="content" id="input-coll" oninput="renderEditorPreview('coll')">{{ coll.content }}</textarea>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="action-bar no-print" style="margin-top:15px;">
+        <button type="submit" class="btn btn-success">Сохранить</button>
+        <button type="button" onclick="printCollection()" class="btn btn-info">Печать / PDF</button>
+        <button type="button" onclick="openAssignModalView()" class="btn btn-primary">📤 Отправить</button>
+        <a href="/my/collections/delete/{{ coll.id }}" class="btn btn-secondary" onclick="return confirm('Удалить подборку?')">Удалить</a>
+    </div>
+</form>
+
+<!-- Модальное окно отправки -->
+<div id="assignModalView" class="modal-overlay">
+    <div class="modal-card modal-large" onclick="event.stopPropagation()">
+        <div class="modal-header">
+            <span>Отправить подборку</span>
+            <span class="modal-close" onclick="closeAssignModalView()">&times;</span>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label>Название для учеников:</label>
+                <input type="text" id="assignTitleView" class="form-control" style="margin-bottom:15px;" value="{{ coll.title }}">
+            </div>
+
+            <div class="form-group">
+                <label>Выберите получателей:</label>
+                <input type="text" id="assignSearchView" placeholder="Поиск по имени..." class="form-control" style="margin-bottom:10px;" oninput="filterAssignView()">
+                <div id="assignListView" class="assign-checkbox-list">
+                    <!-- Заполняется через JS -->
+                </div>
+            </div>
+
+            <input type="hidden" id="assignCollectionIdView" value="{{ coll.id }}">
+        </div>
+        <div class="modal-footer">
+            <button onclick="closeAssignModalView()" class="btn btn-secondary">Отмена</button>
+            <button onclick="submitAssignModalView()" class="btn btn-primary">Отправить</button>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    renderEditorPreview('coll');
+});
+
+function printCollection() {
+    var title = document.getElementById('collectionTitle').value || 'Подборка';
+    printWithFilename(title);
+}
+
+// === МОДАЛЬНОЕ ОКНО ОТПРАВКИ ===
+
+function openAssignModalView() {
+    loadAssignDataView();
+    document.getElementById('assignModalView').style.display = 'flex';
+}
+
+function closeAssignModalView() {
+    document.getElementById('assignModalView').style.display = 'none';
+}
+
+function loadAssignDataView() {
+    fetch('/my/assign-modal-data')
+        .then(response => response.json())
+        .then(data => {
+            var list = document.getElementById('assignListView');
+            var html = '';
+
+            // Группы
+            if (data.groups && data.groups.length > 0) {
+                html += '<div class="assign-section-title">Группы</div>';
+                data.groups.forEach(function(g) {
+                    html += '<div class="assign-checkbox-item group-item">' +
+                            '<input type="checkbox" name="assign_target_view" value="group_' + g.id + '" id="vgrp_' + g.id + '">' +
+                            '<label for="vgrp_' + g.id + '">📁 ' + escapeHtmlView(g.name) + ' <span class="group-count">(' + g.student_count + ' уч.)</span></label>' +
+                            '</div>';
+                });
+            }
+
+            // Ученики
+            if (data.students && data.students.length > 0) {
+                html += '<div class="assign-section-title">Ученики</div>';
+                data.students.forEach(function(s) {
+                    var gradeText = s.grade ? s.grade + ' класс' : '';
+                    html += '<div class="assign-checkbox-item">' +
+                            '<input type="checkbox" name="assign_target_view" value="' + s.id + '" id="vstud_' + s.id + '">' +
+                            '<label for="vstud_' + s.id + '">' + escapeHtmlView(s.name) +
+                            (gradeText ? ' <span class="grade">(' + gradeText + ')</span>' : '') +
+                            '</label></div>';
+                });
+            }
+
+            list.innerHTML = html || '<p style="padding:10px; color:#888;">У вас пока нет учеников или групп</p>';
+        })
+        .catch(function(err) {
+            console.error('Error loading assign data:', err);
+            document.getElementById('assignListView').innerHTML = '<p style="padding:10px; color:#c00;">Ошибка загрузки данных</p>';
+        });
+}
+
+function filterAssignView() {
+    var query = document.getElementById('assignSearchView').value.toLowerCase();
+    var items = document.querySelectorAll('#assignListView .assign-checkbox-item');
+
+    items.forEach(function(item) {
+        var text = item.textContent.toLowerCase();
+        item.style.display = text.indexOf(query) !== -1 ? '' : 'none';
+    });
+}
+
+function submitAssignModalView() {
+    var title = document.getElementById('assignTitleView').value;
+    var collectionId = document.getElementById('assignCollectionIdView').value;
+    var checked = document.querySelectorAll('input[name="assign_target_view"]:checked');
+
+    if (!title) {
+        alert('Введите название');
+        return;
+    }
+
+    if (checked.length === 0) {
+        alert('Выберите хотя бы одного получателя');
+        return;
+    }
+
+    var studentIds = [];
+    var groupIds = [];
+
+    checked.forEach(function(cb) {
+        var val = cb.value;
+        if (val.startsWith('group_')) {
+            groupIds.push(val.replace('group_', ''));
+        } else {
+            studentIds.push(val);
+        }
+    });
+
+    var formData = new FormData();
+    formData.append('collection_id', collectionId);
+    formData.append('title', title);
+
+    studentIds.forEach(function(id) {
+        formData.append('student_ids', id);
+    });
+
+    groupIds.forEach(function(id) {
+        formData.append('group_ids', id);
+    });
+
+    fetch('/assign-collection', {
+        method: 'POST',
+        body: formData
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            alert('Подборка отправлена!');
+            closeAssignModalView();
+        } else {
+            alert('Ошибка: ' + (data.message || 'Не удалось отправить'));
+        }
+    })
+    .catch(function(err) {
+        alert('Ошибка сети');
+    });
+}
+
+function escapeHtmlView(text) {
+    var div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+</script>
+
+<style>
+.assign-checkbox-list {
+    max-height: 300px;
+    overflow-y: auto;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+}
+
+.assign-section-title {
+    font-weight: 500;
+    color: #666;
+    padding: 8px 12px;
+    background: #f8f9fa;
+    border-bottom: 1px solid #eee;
+}
+
+.assign-checkbox-item {
+    padding: 8px 12px;
+    border-bottom: 1px solid #eee;
+}
+
+.assign-checkbox-item:hover {
+    background: #f8f9fa;
+}
+
+.assign-checkbox-item input {
+    margin-right: 8px;
+}
+
+.assign-checkbox-item .grade {
+    color: #666;
+    font-size: 0.9em;
+}
+
+.assign-checkbox-item .group-count {
+    color: #888;
+    font-size: 0.85em;
+}
+
+.group-item label {
+    font-weight: 500;
+}
+</style>
+{% endblock %}

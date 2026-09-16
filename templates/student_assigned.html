@@ -1,0 +1,283 @@
+{% extends "base.html" %}
+{% block title %}Присланное — АРЕТЕ{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h2>📬 Присланное</h2>
+</div>
+
+<div class="assigned-tabs">
+    <button class="assigned-tab-btn{% if active_tab == 'materials' %} active{% endif %}" onclick="showAssignedTab(event, 'materials')">📄 Материалы</button>
+    <button class="assigned-tab-btn{% if active_tab == 'variants' %} active{% endif %}" onclick="showAssignedTab(event, 'variants')">📋 Подборки</button>
+    <button class="assigned-tab-btn{% if active_tab == 'quizzes' %} active{% endif %}" onclick="showAssignedTab(event, 'quizzes')">✏️ Тесты</button>
+</div>
+
+<!-- ВКЛАДКА: МАТЕРИАЛЫ -->
+<div id="assigned-materials" class="assigned-content{% if active_tab == 'materials' %} active{% endif %}">
+    {% if material_assignments or group_materials %}
+    <div class="assigned-list">
+        {% for a in material_assignments %}
+        <a href="/my/teachers/{{ a.teacher_user_id }}/assignments/{{ a.id }}" class="assigned-card-link">
+            <div class="assigned-card">
+                <div class="assigned-card-header">
+                    <span class="assigned-card-title">{{ a.title }}</span>
+                    <span class="assigned-card-date">{{ a.assigned_date[:10] }}</span>
+                </div>
+                <div class="assigned-card-meta">
+                    <span class="assigned-card-teacher">от {{ a.teacher_name or a.teacher_email }}</span>
+                    {% if a.status == 'assigned' %}
+                    <span class="status-badge status-new">Новое</span>
+                    {% elif a.status == 'viewed' %}
+                    <span class="status-badge status-viewed">Просмотрено</span>
+                    {% endif %}
+                    {% if a.edited_at %}
+                    <span class="status-badge status-edited">✏️ Изм. {{ a.edited_at }}</span>
+                    {% endif %}
+                </div>
+            </div>
+        </a>
+        {% endfor %}
+
+        {% for a in group_materials %}
+        <a href="/my/student/groups/{{ a.group_id }}/assignments/{{ a.id }}" class="assigned-card-link">
+            <div class="assigned-card">
+                <div class="assigned-card-header">
+                    <span class="assigned-card-title">{{ a.title }}</span>
+                    <span class="assigned-card-date">{{ a.assigned_date[:10] }}</span>
+                </div>
+                <div class="assigned-card-meta">
+                    <span class="assigned-card-teacher">Группа: {{ a.group_name or 'Группа' }}</span>
+                    {% if a.status == 'assigned' %}
+                    <span class="status-badge status-new">Новое</span>
+                    {% elif a.status == 'viewed' %}
+                    <span class="status-badge status-viewed">Просмотрено</span>
+                    {% endif %}
+                </div>
+            </div>
+        </a>
+        {% endfor %}
+    </div>
+    {% else %}
+    <p class="empty-message">Вам пока ничего не прислали.</p>
+    {% endif %}
+</div>
+
+<!-- ВКЛАДКА: ПОДБОРКИ -->
+<div id="assigned-variants" class="assigned-content{% if active_tab == 'variants' %} active{% endif %}">
+    {% if variant_assignments or group_variants %}
+    <div class="assigned-list">
+        {% for a in variant_assignments %}
+        <a href="/my/student/assigned/variant/{{ a.id }}" class="assigned-card-link">
+            <div class="assigned-card">
+                <div class="assigned-card-header">
+                    <span class="assigned-card-title">{{ a.title or a.variant_title or 'Подборка' }}</span>
+                    <span class="assigned-card-date">{{ a.assigned_date[:10] }}</span>
+                </div>
+                <div class="assigned-card-meta">
+                    <span class="assigned-card-teacher">от {{ a.teacher_name or a.teacher_email }}</span>
+                    {% if a.status == 'assigned' %}
+                    <span class="status-badge status-new">Новое</span>
+                    {% elif a.status == 'viewed' %}
+                    <span class="status-badge status-viewed">Просмотрено</span>
+                    {% endif %}
+                    {% if a.edited_at %}
+                    <span class="status-badge status-edited">✏️ Изм. {{ a.edited_at }}</span>
+                    {% endif %}
+                </div>
+            </div>
+        </a>
+        {% endfor %}
+
+        {% for a in group_variants %}
+        <a href="/my/student/assigned/variant/{{ a.id }}" class="assigned-card-link">
+            <div class="assigned-card">
+                <div class="assigned-card-header">
+                    <span class="assigned-card-title">{{ a.title or a.variant_title or 'Подборка' }}</span>
+                    <span class="assigned-card-date">{{ a.assigned_date[:10] }}</span>
+                </div>
+                <div class="assigned-card-meta">
+                    <span class="assigned-card-teacher">Группа: {{ a.group_name }}</span>
+                    {% if a.status == 'assigned' %}
+                    <span class="status-badge status-new">Новое</span>
+                    {% elif a.status == 'viewed' %}
+                    <span class="status-badge status-viewed">Просмотрено</span>
+                    {% endif %}
+                </div>
+            </div>
+        </a>
+        {% endfor %}
+    </div>
+    {% else %}
+    <p class="empty-message">Вам пока не присылали подборки.</p>
+    {% endif %}
+</div>
+
+<!-- ВКЛАДКА: ТЕСТЫ -->
+<div id="assigned-quizzes" class="assigned-content{% if active_tab == 'quizzes' %} active{% endif %}">
+    {% if quiz_assignments or group_quizzes %}
+    <div class="assigned-list">
+        {% for a in quiz_assignments %}
+        <a href="/my/student/assigned/quiz/{{ a.id }}" class="assigned-card-link">
+            <div class="assigned-card">
+                <div class="assigned-card-header">
+                    <span class="assigned-card-title">{{ a.title or a.quiz_title or 'Тест' }}</span>
+                    <span class="assigned-card-date">{{ a.assigned_date[:10] }}</span>
+                </div>
+                <div class="assigned-card-meta">
+                    <span class="assigned-card-teacher">от {{ a.teacher_name or a.teacher_email }}</span>
+                    {% if a.status == 'assigned' %}
+                    <span class="status-badge status-new">Новое</span>
+                    {% elif a.status == 'viewed' %}
+                    <span class="status-badge status-viewed">Просмотрено</span>
+                    {% endif %}
+                    {% if a.edited_at %}
+                    <span class="status-badge status-edited">✏️ Изм. {{ a.edited_at }}</span>
+                    {% endif %}
+                </div>
+            </div>
+        </a>
+        {% endfor %}
+
+        {% for a in group_quizzes %}
+        <a href="/my/student/assigned/quiz/{{ a.id }}" class="assigned-card-link">
+            <div class="assigned-card">
+                <div class="assigned-card-header">
+                    <span class="assigned-card-title">{{ a.title or a.quiz_title or 'Тест' }}</span>
+                    <span class="assigned-card-date">{{ a.assigned_date[:10] }}</span>
+                </div>
+                <div class="assigned-card-meta">
+                    <span class="assigned-card-teacher">Группа: {{ a.group_name }}</span>
+                    {% if a.status == 'assigned' %}
+                    <span class="status-badge status-new">Новое</span>
+                    {% elif a.status == 'viewed' %}
+                    <span class="status-badge status-viewed">Просмотрено</span>
+                    {% endif %}
+                </div>
+            </div>
+        </a>
+        {% endfor %}
+    </div>
+    {% else %}
+    <p class="empty-message">Вам пока не присылали тесты.</p>
+    {% endif %}
+</div>
+
+<style>
+.page-header {
+    margin-bottom: 20px;
+}
+.page-header h2 {
+    margin: 0;
+}
+.assigned-tabs {
+    display: flex;
+    border-bottom: 2px solid #e0e0e0;
+    margin-bottom: 20px;
+}
+.assigned-tab-btn {
+    padding: 10px 20px;
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 1em;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -2px;
+    color: #666;
+    transition: all 0.2s;
+}
+.assigned-tab-btn:hover {
+    color: #333;
+    background: #f5f5f5;
+}
+.assigned-tab-btn.active {
+    color: #4CAF50;
+    border-bottom-color: #4CAF50;
+    font-weight: 500;
+}
+.assigned-content {
+    display: none;
+}
+.assigned-content.active {
+    display: block;
+}
+.assigned-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.assigned-card-link {
+    text-decoration: none;
+    color: inherit;
+}
+.assigned-card {
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    padding: 15px;
+    transition: all 0.2s;
+}
+.assigned-card:hover {
+    border-color: #4CAF50;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+.assigned-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 5px;
+}
+.assigned-card-title {
+    font-weight: 500;
+    font-size: 1.1em;
+}
+.assigned-card-date {
+    color: #888;
+    font-size: 0.85em;
+}
+.assigned-card-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.9em;
+    color: #666;
+}
+.assigned-card-teacher {
+    color: #555;
+}
+.status-badge {
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 0.8em;
+}
+.status-new {
+    background: #28a745;
+    color: white;
+}
+.status-viewed {
+    background: #17a2b8;
+    color: white;
+}
+.status-edited {
+    background: #ffc107;
+    color: #333;
+}
+.empty-message {
+    color: #888;
+    text-align: center;
+    padding: 40px 0;
+}
+</style>
+
+<script>
+function showAssignedTab(event, tabName) {
+    document.querySelectorAll('.assigned-tab-btn').forEach(function(btn) {
+        btn.classList.remove('active');
+    });
+    document.querySelectorAll('.assigned-content').forEach(function(content) {
+        content.classList.remove('active');
+    });
+    event.target.classList.add('active');
+    document.getElementById('assigned-' + tabName).classList.add('active');
+}
+</script>
+{% endblock %}

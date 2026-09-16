@@ -1,0 +1,395 @@
+{% extends "base.html" %}
+{% block title %}Каталог{% endblock %}
+
+{% block content %}
+<h2>Каталог
+    {% if tooltips and tooltips.catalog_info %}
+    <span class="info-badge" onclick="openInfoModal('catalog')">i</span>
+    {% endif %}
+</h2>
+
+<!-- Вкладки каталога -->
+<div class="catalog-tabs">
+    <button class="tab-btn active" onclick="switchCatalogTab('prompts')">Запросы</button>
+    {% if current_user.role == 'admin' %}
+    <button class="tab-btn" onclick="switchCatalogTab('templates')">Шаблоны вариантов</button>
+    {% endif %}
+</div>
+
+<!-- Вкладка: Запросы -->
+<div id="tab-prompts" class="catalog-tab-content active">
+    <p style="color:#666; margin-bottom:20px;">Выберите готовый запрос для быстрой генерации</p>
+
+    <div class="form-group">
+        <input type="text" id="searchInputPrompts" class="form-control" placeholder="Поиск по запросам...">
+    </div>
+
+    <div id="tagsPrompts" class="tag-cloud" style="margin-bottom:20px;"></div>
+
+    <div id="promptsGrid" class="catalog-grid">
+        {% for p in prompts %}
+        <div class="prompt-card" data-keywords="{{ p.keywords|lower }}" onclick="openPromptModal({{ p.id }}, `{{ p.content|replace('`', '\\`')|replace('\n', '\\n') }}`)">
+            <div class="prompt-content">
+                {{ p.content[:200] }}{% if p.content|length > 200 %}...{% endif %}
+            </div>
+            {% if p.keywords %}
+            <div class="prompt-keywords">
+                {% for kw in p.keywords.split(',')[:3] %}
+                <span class="tag-pill" style="font-size:0.8em; cursor:default;">{{ kw.strip() }}</span>
+                {% endfor %}
+            </div>
+            {% endif %}
+            <div class="prompt-actions">
+                <button class="btn-card btn-secondary" onclick="event.stopPropagation(); saveFavoriteFromCard({{ p.id }})">♡ В избранное</button>
+                <button class="btn-card btn-success" onclick="event.stopPropagation(); generateFromCard({{ p.id }})">Генерировать</button>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    {% if not prompts %}
+    <p style="text-align:center; color:#777; margin-top:40px;">Каталог запросов пуст.</p>
+    {% endif %}
+</div>
+
+<!-- Вкладка: Шаблоны -->
+{% if current_user.role == 'admin' %}
+<div id="tab-templates" class="catalog-tab-content">
+    <p style="color:#666; margin-bottom:20px;">Готовые структуры вариантов для конструктора</p>
+
+    <div class="form-group">
+        <input type="text" id="searchInputTemplates" class="form-control" placeholder="Поиск по шаблонам...">
+    </div>
+
+    <div id="tagsTemplates" class="tag-cloud" style="margin-bottom:20px;"></div>
+
+    <div id="templatesGrid" class="catalog-grid">
+        {% for t in templates %}
+        <div class="prompt-card template-catalog-card"
+             data-keywords="{{ t.keywords|lower }}"
+             data-id="{{ t.id }}"
+             data-title="{{ t.title }}"
+             data-blocks="{{ t.blocks }}"
+             onclick="openTemplateModal(this)">
+            <div class="prompt-content">
+                <h4>{{ t.title or 'Без названия' }}</h4>
+                <p style="color:#777; font-size:0.9em;">Блоков: {{ t.block_count }}</p>
+            </div>
+            {% if t.keywords %}
+            <div class="prompt-keywords">
+                {% for kw in t.keywords.split(',')[:3] %}
+                <span class="tag-pill" style="font-size:0.8em; cursor:default;">{{ kw.strip() }}</span>
+                {% endfor %}
+            </div>
+            {% endif %}
+            <div class="prompt-actions">
+                <button class="btn-card btn-secondary" onclick="event.stopPropagation(); saveTemplateToMy({{ t.id }})">💾 В мои шаблоны</button>
+                <a href="/catalog/template/{{ t.id }}/use" class="btn-card btn-success" onclick="event.stopPropagation();">Использовать</a>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    {% if not templates %}
+    <p style="text-align:center; color:#777; margin-top:40px;">Каталог шаблонов пуст.</p>
+    {% endif %}
+</div>
+{% endif %}
+
+<!-- Модальное окно просмотра промпта -->
+<div id="promptModal" class="modal-overlay" onclick="closePromptModal(event)">
+    <div class="modal-card" onclick="event.stopPropagation()">
+        <div class="modal-header">
+            <span>Просмотр запроса</span>
+            <span class="modal-close" onclick="closePromptModal()">&times;</span>
+        </div>
+        <div class="modal-body" id="promptModalBody"></div>
+        <div class="modal-footer">
+            <button onclick="saveFavoriteFromModal()" class="btn btn-secondary" style="float:left;">♡ В избранное</button>
+            <button onclick="generateFromModal()" class="btn btn-success">Генерировать</button>
+        </div>
+    </div>
+</div>
+
+<!-- Модальное окно просмотра шаблона -->
+<div id="templateModal" class="modal-overlay" onclick="closeTemplateModal(event)">
+    <div class="modal-card" onclick="event.stopPropagation()">
+        <div class="modal-header">
+            <span id="templateModalTitle">Просмотр шаблона</span>
+            <span class="modal-close" onclick="closeTemplateModal()">&times;</span>
+        </div>
+        <div class="modal-body" id="templateModalBody" style="max-height: 60vh; overflow-y: auto;"></div>
+        <div class="modal-footer">
+            <button onclick="saveTemplateToMyFromModal()" class="btn btn-secondary" style="float:left;">💾 В мои шаблоны</button>
+            <a id="templateModalUseLink" href="#" class="btn btn-success">Использовать</a>
+        </div>
+    </div>
+</div>
+
+<script>
+// === ДАННЫЕ ===
+var allPromptsKeywords = {{ all_prompts_keywords_json|safe }};
+var allTemplatesKeywords = {{ all_templates_keywords_json|safe }};
+
+// === ПЛАШКИ ===
+
+function showRandomPromptTags() {
+    var container = document.getElementById('tagsPrompts');
+    if (!container) return;
+    container.innerHTML = '';
+    var shuffled = allPromptsKeywords.slice().sort(function() { return 0.5 - Math.random(); });
+    shuffled.slice(0, 5).forEach(function(tag) {
+        var span = document.createElement('span');
+        span.className = 'tag-pill';
+        span.textContent = tag;
+        span.onclick = function() { addPromptKeyword(tag); };
+        container.appendChild(span);
+    });
+}
+
+function showRandomTemplateTags() {
+    var container = document.getElementById('tagsTemplates');
+    if (!container) return;
+    container.innerHTML = '';
+    var shuffled = allTemplatesKeywords.slice().sort(function() { return 0.5 - Math.random(); });
+    shuffled.slice(0, 5).forEach(function(tag) {
+        var span = document.createElement('span');
+        span.className = 'tag-pill';
+        span.textContent = tag;
+        span.onclick = function() { addTemplateKeyword(tag); };
+        container.appendChild(span);
+    });
+}
+
+function addPromptKeyword(keyword) {
+    var input = document.getElementById('searchInputPrompts');
+    var current = input.value.trim().replace(/,\s*$/, '');
+    input.value = current.length > 0 ? current + ', ' + keyword + ', ' : keyword + ', ';
+    doFilterPrompts();
+    showRandomPromptTags();
+}
+
+function addTemplateKeyword(keyword) {
+    var input = document.getElementById('searchInputTemplates');
+    var current = input.value.trim().replace(/,\s*$/, '');
+    input.value = current.length > 0 ? current + ', ' + keyword + ', ' : keyword + ', ';
+    doFilterTemplates();
+    showRandomTemplateTags();
+}
+
+// === ВКЛАДКИ ===
+function switchCatalogTab(tabName) {
+    document.querySelectorAll('.catalog-tabs .tab-btn').forEach(function(btn) { btn.classList.remove('active'); });
+    document.querySelectorAll('.catalog-tab-content').forEach(function(tab) { tab.classList.remove('active'); });
+    if (tabName === 'prompts') {
+        document.getElementById('tab-prompts').classList.add('active');
+        document.querySelectorAll('.catalog-tabs .tab-btn')[0].classList.add('active');
+    } else {
+        document.getElementById('tab-templates').classList.add('active');
+        document.querySelectorAll('.catalog-tabs .tab-btn')[1].classList.add('active');
+    }
+}
+
+// === ФИЛЬТРАЦИЯ ===
+
+function doFilterPrompts() {
+    var input = document.getElementById('searchInputPrompts');
+    var grid = document.getElementById('promptsGrid');
+    if (!input || !grid) return;
+
+    var query = input.value.toLowerCase();
+    var cards = grid.querySelectorAll('.prompt-card');
+    var keywords = query.split(',').map(function(k) { return k.trim(); }).filter(function(k) { return k.length > 0; });
+
+    for (var i = 0; i < cards.length; i++) {
+        var card = cards[i];
+        var kw = (card.getAttribute('data-keywords') || '').toLowerCase();
+        var contentEl = card.querySelector('.prompt-content');
+        var content = contentEl ? contentEl.textContent.toLowerCase() : '';
+
+        if (keywords.length === 0) {
+            card.style.display = '';
+        } else {
+            var match = true;
+            for (var j = 0; j < keywords.length; j++) {
+                if (kw.indexOf(keywords[j]) === -1 && content.indexOf(keywords[j]) === -1) {
+                    match = false;
+                    break;
+                }
+            }
+            card.style.display = match ? '' : 'none';
+        }
+    }
+}
+
+function doFilterTemplates() {
+    var input = document.getElementById('searchInputTemplates');
+    var grid = document.getElementById('templatesGrid');
+    if (!input || !grid) return;
+
+    var query = input.value.toLowerCase();
+    var cards = grid.querySelectorAll('.template-catalog-card');
+    var keywords = query.split(',').map(function(k) { return k.trim(); }).filter(function(k) { return k.length > 0; });
+
+    for (var i = 0; i < cards.length; i++) {
+        var card = cards[i];
+        var kw = (card.getAttribute('data-keywords') || '').toLowerCase();
+        var contentEl = card.querySelector('.prompt-content');
+        var content = contentEl ? contentEl.textContent.toLowerCase() : '';
+
+        if (keywords.length === 0) {
+            card.style.display = '';
+        } else {
+            var match = true;
+            for (var j = 0; j < keywords.length; j++) {
+                if (kw.indexOf(keywords[j]) === -1 && content.indexOf(keywords[j]) === -1) {
+                    match = false;
+                    break;
+                }
+            }
+            card.style.display = match ? '' : 'none';
+        }
+    }
+}
+
+// === МОДАЛЬНЫЕ ОКНА ===
+var currentPromptId = null;
+var currentPromptContent = null;
+
+function openPromptModal(id, content) {
+    currentPromptId = id;
+    currentPromptContent = content;
+    document.getElementById('promptModalBody').innerHTML = '<div style="white-space:pre-wrap; font-family:monospace; font-size:0.95em;">' + content + '</div>';
+    document.getElementById('promptModal').style.display = 'flex';
+}
+
+function closePromptModal(e) {
+    var modal = document.getElementById('promptModal');
+    if (!e || e.target === modal) modal.style.display = 'none';
+}
+
+function generateFromModal() {
+    if (currentPromptId) window.location.href = '/catalog/generate/' + currentPromptId;
+}
+
+async function saveFavoriteFromModal() {
+    if (!currentPromptId) return;
+    try {
+        var response = await fetch('/catalog/favorite/' + currentPromptId, { method: 'POST' });
+        alert(response.ok ? "Добавлено в избранное!" : "Ошибка сохранения.");
+    } catch(e) { alert("Ошибка сети."); }
+}
+
+var currentTemplateId = null;
+
+function openTemplateModal(cardElement) {
+    var id = cardElement.dataset.id;
+    var title = cardElement.dataset.title;
+    var blocksJson = cardElement.dataset.blocks;
+    currentTemplateId = id;
+    document.getElementById('templateModalTitle').textContent = title || 'Шаблон без названия';
+    document.getElementById('templateModalUseLink').href = '/catalog/template/' + id + '/use';
+    var body = document.getElementById('templateModalBody');
+    body.innerHTML = '';
+    try {
+        var blocks = JSON.parse(blocksJson);
+        if (blocks.length === 0) { body.innerHTML = '<p>Нет блоков</p>'; }
+        else {
+            blocks.forEach(function(b, i) {
+                var div = document.createElement('div');
+                div.className = 'modal-block-item';
+                div.innerHTML = '<strong>Блок ' + (i+1) + ':</strong> ' + b.count + ' задач(а)<br><span style="color:#666;">Ключевые слова: ' + (b.keywords || '—') + '</span>';
+                body.appendChild(div);
+            });
+        }
+    } catch(e) { body.innerHTML = '<p>Ошибка загрузки блоков</p>'; }
+    document.getElementById('templateModal').style.display = 'flex';
+}
+
+function closeTemplateModal(e) {
+    var modal = document.getElementById('templateModal');
+    if (!e || e.target === modal) modal.style.display = 'none';
+}
+
+async function saveTemplateToMyFromModal() {
+    if (!currentTemplateId) return;
+    try {
+        var response = await fetch('/catalog/template/' + currentTemplateId + '/save', { method: 'POST' });
+        if (response.ok) { var data = await response.json(); if (data.success) { alert('Шаблон сохранён!'); closeTemplateModal(); } else alert('Ошибка сохранения.'); }
+        else alert('Ошибка сервера.');
+    } catch(e) { alert('Ошибка сети.'); }
+}
+
+async function saveTemplateToMy(templateId) {
+    try {
+        var response = await fetch('/catalog/template/' + templateId + '/save', { method: 'POST' });
+        if (response.ok) { var data = await response.json(); alert(data.success ? 'Шаблон сохранён!' : 'Ошибка сохранения.'); }
+        else alert('Ошибка сервера.');
+    } catch(e) { alert('Ошибка сети.'); }
+}
+
+function generateFromCard(id) { window.location.href = '/catalog/generate/' + id; }
+
+async function saveFavoriteFromCard(id) {
+    try {
+        var response = await fetch('/catalog/favorite/' + id, { method: 'POST' });
+        alert(response.ok ? "Добавлено в избранное!" : "Ошибка сохранения.");
+    } catch(e) { alert("Ошибка сети."); }
+}
+
+// === ИНИЦИАЛИЗАЦИЯ — ПРИВЯЗКА СОБЫТИЙ ===
+document.addEventListener('DOMContentLoaded', function() {
+    // Плашки
+    showRandomPromptTags();
+    showRandomTemplateTags();
+
+    // Привязываем события поиска ЧЕРЕЗ JAVASCRIPT, а не через oninput
+    var promptsInput = document.getElementById('searchInputPrompts');
+    var templatesInput = document.getElementById('searchInputTemplates');
+
+    if (promptsInput) {
+        promptsInput.addEventListener('input', function() {
+            doFilterPrompts();
+        });
+        // Также фильтруем при нажатии клавиш
+        promptsInput.addEventListener('keyup', function() {
+            doFilterPrompts();
+        });
+    }
+
+    if (templatesInput) {
+        templatesInput.addEventListener('input', function() {
+            doFilterTemplates();
+        });
+        templatesInput.addEventListener('keyup', function() {
+            doFilterTemplates();
+        });
+    }
+});
+</script>
+
+<style>
+.catalog-tabs {
+    display: flex;
+    border-bottom: 2px solid var(--border-color);
+    margin-bottom: 20px;
+}
+.catalog-tabs .tab-btn {
+    padding: 12px 24px;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    font-size: 1em;
+    font-weight: 500;
+    color: var(--text-muted);
+    border-bottom: 3px solid transparent;
+    margin-bottom: -2px;
+}
+.catalog-tabs .tab-btn:hover { color: var(--primary-green); }
+.catalog-tabs .tab-btn.active { color: var(--primary-green); border-bottom: 3px solid var(--primary-green); }
+.catalog-tab-content { display: none; }
+.catalog-tab-content.active { display: block; }
+.template-catalog-card h4 { margin: 0 0 5px 0; color: var(--primary-green); }
+.modal-block-item { padding: 10px; border: 1px solid #eee; border-radius: 4px; margin-bottom: 8px; background: #fafafa; }
+</style>
+{% endblock %}

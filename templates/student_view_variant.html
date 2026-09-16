@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+{% block title %}{{ assignment.title or assignment.variant_title or 'Подборка' }} — АРЕТЕ{% endblock %}
+
+{% block content %}
+<div class="variant-header">
+    <div class="variant-title-section">
+        <h2>{{ assignment.title or assignment.variant_title or 'Подборка' }}</h2>
+    </div>
+    <div class="variant-meta">
+        <span>Прислано: {{ assignment.assigned_date[:10] }}</span>
+        <span>{{ variant.tasks|length }} задач</span>
+        {% if assignment.edited_at %}
+        <span class="status-edited">✏️ Отредактировано учителем: {{ assignment.edited_at }}</span>
+        {% endif %}
+    </div>
+</div>
+
+<div class="variant-controls">
+    <div class="control-group">
+        <span class="control-label">Показать:</span>
+        <button onclick="toggleAll('hint', true)" class="btn btn-sm btn-outline">Все подсказки</button>
+        <button onclick="toggleAll('hint', false)" class="btn btn-sm btn-outline">Скрыть подсказки</button>
+        <button onclick="toggleAll('solution', true)" class="btn btn-sm btn-outline">Все решения</button>
+        <button onclick="toggleAll('solution', false)" class="btn btn-sm btn-outline">Скрыть решения</button>
+        <button onclick="toggleAll('answer', true)" class="btn btn-sm btn-outline">Все ответы</button>
+        <button onclick="toggleAll('answer', false)" class="btn btn-sm btn-outline">Скрыть ответы</button>
+    </div>
+    <div class="control-group">
+        <button onclick="window.print()" class="btn btn-info">🖨 Печать</button>
+    </div>
+</div>
+
+<div class="tasks-list">
+{% for task in variant.tasks %}
+{% set position = loop.index %}
+{# Проверяем видимость задачи #}
+{% if visibility is none or (visibility is not none and visibility.get(position, {}).get('show_task', 1) == 1) %}
+<div class="task-item" data-task-id="{{ task.task_id }}">
+    <div class="task-header">
+        <div class="task-header-left">
+            <span class="task-number">Задание {{ loop.index }}</span>
+        </div>
+    </div>
+
+    <div class="task-condition editor-content">
+        {{ task.condition|safe }}
+    </div>
+
+    {% if task.hint %}
+    {# Проверяем видимость подсказки #}
+    {% set show_hint = visibility is none or (visibility is not none and visibility.get(position, {}).get('show_hint', 1) == 1) %}
+    {% if show_hint %}
+    <div class="task-field" data-field="hint">
+        <span class="field-badge" onclick="toggleField(this)">📄 Подсказка</span>
+        <div class="field-content" style="display: none;">
+            {{ task.hint|safe }}
+        </div>
+    </div>
+    {% endif %}
+    {% endif %}
+
+    {% if task.solution %}
+    {# Проверяем видимость решения #}
+    {% set show_solution = visibility is none or (visibility is not none and visibility.get(position, {}).get('show_solution', 1) == 1) %}
+    {% if show_solution %}
+    <div class="task-field" data-field="solution">
+        <span class="field-badge" onclick="toggleField(this)">📝 Решение</span>
+        <div class="field-content" style="display: none;">
+            {{ task.solution|safe }}
+        </div>
+    </div>
+    {% endif %}
+    {% endif %}
+
+    {% if task.answer %}
+    {# Проверяем видимость ответа #}
+    {% set show_answer = visibility is none or (visibility is not none and visibility.get(position, {}).get('show_answer', 1) == 1) %}
+    {% if show_answer %}
+    <div class="task-field" data-field="answer">
+        <span class="field-badge" onclick="toggleField(this)">✓ Ответ</span>
+        <div class="field-content" style="display: none;">
+            {{ task.answer|safe }}
+        </div>
+    </div>
+    {% endif %}
+    {% endif %}
+</div>
+{% endif %}
+{% endfor %}
+</div>
+
+<div class="bottom-actions no-print">
+    {% if group_id %}
+    <a href="/my/student/groups/{{ group_id }}" class="btn btn-secondary">← Назад к группе</a>
+    {% else %}
+    <a href="/my/student/assigned" class="btn btn-secondary">← Назад к присланному</a>
+    {% endif %}
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    if (window.MathJax) {
+        MathJax.typesetPromise();
+    }
+});
+
+function toggleField(badge) {
+    var content = badge.nextElementSibling;
+    if (content.style.display === 'none' || !content.style.display) {
+        content.style.display = 'block';
+        badge.classList.add('active');
+        if (window.MathJax) MathJax.typesetPromise([content]);
+    } else {
+        content.style.display = 'none';
+        badge.classList.remove('active');
+    }
+}
+
+function toggleAll(fieldType, show) {
+    document.querySelectorAll('.task-field[data-field="' + fieldType + '"]').forEach(function(field) {
+        var badge = field.querySelector('.field-badge');
+        var content = field.querySelector('.field-content');
+        if (show) {
+            content.style.display = 'block';
+            badge.classList.add('active');
+        } else {
+            content.style.display = 'none';
+            badge.classList.remove('active');
+        }
+    });
+    if (show && window.MathJax) MathJax.typesetPromise();
+}
+</script>
+
+<style>
+.variant-header { margin-bottom: 15px; }
+.variant-title-section { margin-bottom: 8px; }
+.variant-title-section h2 { margin: 0; font-size: 1.3em; }
+.variant-meta { display: flex; gap: 15px; font-size: 0.85em; color: #888; flex-wrap: wrap; }
+.status-edited { background: #ffc107; color: #333; padding: 2px 8px; border-radius: 4px; font-size: 0.85em; }
+
+.variant-controls {
+    display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+    margin-bottom: 15px; padding: 10px; background: #f8f8f8; border-radius: 6px;
+}
+.control-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.control-label { font-weight: 500; color: #666; font-size: 0.85em; }
+.btn-outline { background: white; border: 1px solid #ddd; color: #666; padding: 4px 10px; font-size: 0.8em; }
+.btn-outline:hover { background: #f0f0f0; }
+
+.tasks-list { display: flex; flex-direction: column; gap: 12px; }
+.task-item { border: 1px solid #ddd; border-radius: 6px; padding: 12px; background: white; }
+.task-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid #eee; }
+.task-header-left { display: flex; align-items: center; gap: 10px; }
+.task-number { font-weight: 600; color: #333; }
+.task-condition { line-height: 1.5; margin-bottom: 10px; }
+
+.task-field { margin-bottom: 8px; }
+.field-badge { display: inline-block; padding: 3px 12px; background: #f5f5f5; border-radius: 15px; cursor: pointer; font-size: 0.8em; color: #666; }
+.field-badge:hover { background: #e8e8e8; }
+.field-badge.active { background: #333; color: white; }
+.field-content { padding: 10px; background: #fafafa; border-radius: 4px; margin-top: 6px; border-left: 2px solid #333; font-size: 0.9em; line-height: 1.5; }
+.editor-content { white-space: pre-wrap; }
+.bottom-actions { display: flex; justify-content: center; gap: 15px; margin-top: 20px; }
+
+@media print {
+    .variant-controls, .bottom-actions { display: none !important; }
+    .task-item { break-inside: avoid; border: none; padding: 10px 0; }
+    .field-content { display: block !important; background: white; border: none; padding: 5px 0; }
+}
+</style>
+{% endblock %}

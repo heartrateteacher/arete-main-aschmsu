@@ -1,0 +1,300 @@
+{% extends "base.html" %}
+{% block title %}Панель управления{% endblock %}
+
+{% block content %}
+<h2 class="no-print">Панель управления</h2>
+
+<!-- БЫСТРЫЕ ДЕЙСТВИЯ -->
+<div class="dashboard-actions">
+    <a href="/generate" class="dashboard-card">
+        <div class="dashboard-card-icon">🤖</div>
+        <div class="dashboard-card-title">Генератор</div>
+        <div class="dashboard-card-desc">Создать материал с помощью ИИ</div>
+    </a>
+    {% if current_user.role == 'admin' %}
+    <a href="/constructor" class="dashboard-card">
+        <div class="dashboard-card-icon">📋</div>
+        <div class="dashboard-card-title">Подборки</div>
+        <div class="dashboard-card-desc">Собрать вариант из банка задач</div>
+    </a>
+    <a href="/quiz-constructor" class="dashboard-card">
+        <div class="dashboard-card-icon">✅</div>
+        <div class="dashboard-card-title">Тесты</div>
+        <div class="dashboard-card-desc">Создать тест с проверкой</div>
+    </a>
+    {% endif %}
+</div>
+
+<!-- БЛОК УЧЕНИКИ/УЧИТЕЛЯ И ГРУППЫ -->
+<div class="dashboard-section">
+    <div class="dashboard-section-header">
+        <h3>
+            {% if current_mode == 'teacher' %}📚 Ученики и группы
+            {% else %}📚 Учителя и группы{% endif %}
+        </h3>
+        <div class="dashboard-section-controls">
+            <div class="mode-switch-inline">
+                <a href="/switch_mode/teacher" class="{% if current_mode == 'teacher' %}active{% endif %}">Учитель</a>
+                <a href="/switch_mode/student" class="{% if current_mode == 'student' %}active{% endif %}">Ученик</a>
+            </div>
+            {% if current_mode == 'teacher' %}
+            <a href="/my/students" class="btn btn-sm btn-secondary">Управление</a>
+            {% else %}
+            <a href="/my/student/groups" class="btn btn-sm btn-secondary">Мои группы</a>
+            {% endif %}
+        </div>
+    </div>
+    <div class="dashboard-stats">
+        {% if current_mode == 'teacher' %}
+        <div class="stat-item">
+            <span class="stat-number">{{ student_count }}</span>
+            <span class="stat-label">Учеников</span>
+        </div>
+        {% endif %}
+        <div class="stat-item">
+            <span class="stat-number">{{ group_count }}</span>
+            <span class="stat-label">Групп</span>
+        </div>
+    </div>
+</div>
+
+<!-- ПОСЛЕДНИЕ МАТЕРИАЛЫ -->
+{% if recent_collections %}
+<div class="dashboard-section">
+    <div class="dashboard-section-header">
+        <h3>🤖 Последние материалы</h3>
+        <a href="/my/collections" class="btn btn-sm btn-secondary">Все материалы</a>
+    </div>
+    <div class="dashboard-list">
+        {% for coll in recent_collections %}
+        <a href="/my/collections/{{ coll.id }}" class="dashboard-list-item">
+            <span class="item-title">{{ coll.title or 'Без названия' }}</span>
+            <span class="item-date">{{ coll.created_at }}</span>
+        </a>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+<!-- ПОСЛЕДНИЕ ПОДБОРКИ -->
+{% if current_user.role == 'admin' %}
+{% if recent_variants %}
+<div class="dashboard-section">
+    <div class="dashboard-section-header">
+        <h3>📋 Последние подборки</h3>
+        <a href="/my/variants" class="btn btn-sm btn-secondary">Все подборки</a>
+    </div>
+    <div class="dashboard-list">
+        {% for var in recent_variants %}
+        <a href="/my/variants/{{ var.id }}" class="dashboard-list-item">
+            <span class="item-title">{{ var.title or 'Без названия' }}</span>
+            <span class="item-date">{{ var.created_at }}</span>
+        </a>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+<!-- ПОСЛЕДНИЕ ТЕСТЫ -->
+{% if recent_quizzes %}
+<div class="dashboard-section">
+    <div class="dashboard-section-header">
+        <h3>✅ Последние тесты</h3>
+        <a href="/my/quizzes" class="btn btn-sm btn-secondary">Все тесты</a>
+    </div>
+    <div class="dashboard-list">
+        {% for quiz in recent_quizzes %}
+        <a href="/my/quizzes/{{ quiz.id }}" class="dashboard-list-item">
+            <span class="item-title">{{ quiz.title or 'Без названия' }}</span>
+            <span class="item-date">{{ quiz.created_at }}</span>
+        </a>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+{% endif %}
+
+<!-- ЕСЛИ НИЧЕГО НЕТ -->
+{% if not recent_collections and not recent_variants and not recent_quizzes %}
+<div class="dashboard-empty">
+    <p>Добро пожаловать! Начните с создания первого материала, подборки или теста.</p>
+</div>
+{% endif %}
+
+<style>
+.dashboard-actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 20px;
+    margin-bottom: 30px;
+}
+
+.dashboard-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 25px 15px;
+    border: 2px solid var(--border-color, #e0e0e0);
+    border-radius: 12px;
+    text-decoration: none;
+    color: var(--text-color, #333);
+    transition: all 0.2s;
+    background: white;
+}
+
+.dashboard-card:hover {
+    border-color: var(--primary-green, #4CAF50);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+}
+
+.dashboard-card-icon {
+    font-size: 2.5em;
+    margin-bottom: 10px;
+}
+
+.dashboard-card-title {
+    font-size: 1.2em;
+    font-weight: 600;
+    margin-bottom: 5px;
+}
+
+.dashboard-card-desc {
+    font-size: 0.85em;
+    color: #666;
+    text-align: center;
+}
+
+.dashboard-section {
+    margin-bottom: 25px;
+    border: 1px solid var(--border-color, #e0e0e0);
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.dashboard-section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 20px;
+    background: #f8f9fa;
+    border-bottom: 1px solid var(--border-color, #e0e0e0);
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.dashboard-section-header h3 {
+    margin: 0;
+    font-size: 1.1em;
+}
+
+.dashboard-section-controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.mode-switch-inline {
+    display: flex;
+    border: 1px solid #ddd;
+    border-radius: 16px;
+    overflow: hidden;
+}
+
+.mode-switch-inline a {
+    padding: 4px 12px;
+    font-size: 0.8em;
+    color: #666;
+    text-decoration: none;
+    transition: all 0.2s;
+}
+
+.mode-switch-inline a:hover {
+    background: #f0f0f0;
+}
+
+.mode-switch-inline a.active {
+    background: var(--primary-green, #4CAF50);
+    color: white;
+}
+
+.btn-sm {
+    padding: 4px 12px;
+    font-size: 0.85em;
+}
+
+.dashboard-stats {
+    display: flex;
+    gap: 30px;
+    padding: 20px;
+}
+
+.stat-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.stat-number {
+    font-size: 2em;
+    font-weight: 700;
+    color: var(--primary-green, #4CAF50);
+}
+
+.stat-label {
+    font-size: 0.85em;
+    color: #666;
+}
+
+.dashboard-list-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 20px;
+    border-bottom: 1px solid #f0f0f0;
+    text-decoration: none;
+    color: var(--text-color, #333);
+    transition: background 0.15s;
+}
+
+.dashboard-list-item:hover {
+    background: #f8f9fa;
+}
+
+.dashboard-list-item:last-child {
+    border-bottom: none;
+}
+
+.item-title {
+    font-weight: 500;
+}
+
+.item-date {
+    font-size: 0.85em;
+    color: #888;
+    white-space: nowrap;
+    margin-left: 15px;
+}
+
+.dashboard-empty {
+    text-align: center;
+    padding: 40px 20px;
+    color: #888;
+    font-size: 1.1em;
+}
+
+@media (max-width: 600px) {
+    .dashboard-actions {
+        grid-template-columns: 1fr;
+    }
+    .dashboard-section-header {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+    .dashboard-section-controls {
+        width: 100%;
+        justify-content: space-between;
+    }
+}
+</style>
+{% endblock %}

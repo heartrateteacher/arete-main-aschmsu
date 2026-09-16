@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Промпты{% endblock %}
+{% block content %}
+    <h2>🤖 Управление промптами</h2>
+    <a href="/admin">← Админка</a>
+    <p>Здесь настраиваются системные инструкции для ИИ.</p>
+
+    <a href="/admin/prompts/add" class="btn btn-success" style="margin:10px 0;">+ Создать промпт</a>
+
+    <table class="table table-bordered">
+        <thead>
+            <tr>
+                <th>Название</th>
+                <th>Тип</th>
+                <th>Ключ (лат.)</th>
+                <th>Действия</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for p in prompts %}
+            <tr>
+                <td>{{ p.name }}</td>
+                <td>
+                    {% if p.type == 'generation' %}📚 Генерация
+                    {% elif p.type == 'drawing' %}🎨 Чертежи
+                    {% elif p.type == 'parsing' %}📝 Разбор
+                    {% else %}❓ Другое
+                    {% endif %}
+                </td>
+                <td><code>{{ p.key }}</code></td>
+                <td>
+                    <a href="/admin/prompts/edit/{{ p.id }}" class="btn btn-sm btn-primary">✏️</a>
+                    <a href="/admin/prompts/delete/{{ p.id }}" class="btn btn-sm btn-danger" onclick="return confirm('Удалить?')">❌</a>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}

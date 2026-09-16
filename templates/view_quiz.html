@@ -1,0 +1,589 @@
+{% extends "base.html" %}
+{% block title %}{{ variant.title or 'Тест' }}{% endblock %}
+
+{% block content %}
+<div class="variant-header">
+    <div class="variant-title-section">
+        <h2 id="variantTitleDisplay">{{ variant.title or 'Тест без названия' }}</h2>
+        <button onclick="showEditTitle()" class="btn btn-sm btn-secondary" id="editTitleBtn">✏️ Изменить</button>
+    </div>
+
+    <form id="editTitleForm" method="post" action="/my/quizzes/{{ variant.id }}/title" style="display: none; gap: 10px; align-items: center;">
+        <input type="text" name="title" value="{{ variant.title or '' }}" class="form-control" style="max-width: 300px;">
+        <button type="submit" class="btn btn-sm btn-success">Сохранить</button>
+        <button type="button" onclick="hideEditTitle()" class="btn btn-sm btn-secondary">Отмена</button>
+    </form>
+
+    <div class="variant-meta">
+        <span>{{ variant.created_at[:10] if variant.created_at else '' }}</span>
+        <span>{{ variant.questions|length }} вопросов</span>
+    </div>
+</div>
+
+<div class="variant-controls">
+    <div class="control-group">
+        <button onclick="toggleAllExplanations(true)" class="btn btn-sm btn-outline">💡 Все пояснения</button>
+        <button onclick="toggleAllExplanations(false)" class="btn btn-sm btn-outline">Скрыть пояснения</button>
+    </div>
+    <div class="control-group">
+        <button onclick="window.print()" class="btn btn-info">🖨 Печать</button>
+        <button onclick="openAssignModal('quiz', {{ variant.id }}, '{{ (variant.title or "Тест")|e }}')" class="btn btn-success">📤 Отправить ученику</button>
+    </div>
+</div>
+
+<div class="questions-list">
+{% for q in variant.questions %}
+<div class="question-item" data-question-id="{{ q.question_id }}">
+    <div class="question-header">
+        <div class="question-header-left">
+            <span class="question-number">Вопрос {{ loop.index }}</span>
+            <span class="question-type-badge {% if q.type == 'multiple_choice' %}type-mc{% else %}type-sc{% endif %}">
+                {% if q.type == 'multiple_choice' %}Выбор{% else %}Ввод{% endif %}
+            </span>
+            <span class="task-id-badge">ID: {{ q.question_id }}</span>
+        </div>
+        <div class="question-actions no-print">
+            <button type="button" class="btn-favorite-q" id="fav-btn-{{ q.question_id }}" onclick="toggleFavoriteQuestion({{ q.question_id }})" title="Добавить в избранное">☆</button>
+        </div>
+    </div>
+
+    {% if q.keywords %}
+    <div class="question-keywords">
+        <span class="keywords-toggle" onclick="this.nextElementSibling.style.display = this.nextElementSibling.style.display === 'none' ? 'block' : 'none'; this.classList.toggle('active');">🏷 Ключевые слова ▾</span>
+        <div class="keywords-content" style="display: none;">{{ q.keywords }}</div>
+    </div>
+    {% endif %}
+
+    <div class="question-text editor-content" id="vqtext-{{ q.question_id }}"></div>
+
+    {% if q.type == 'multiple_choice' %}
+    <div class="question-options-readonly">
+        {% for opt in q.options %}
+        <div class="option-readonly {% if loop.index0 in q.correct_indices %}correct-option{% endif %}">
+            <span class="option-marker">{% if loop.index0 in q.correct_indices %}✓{% else %}&nbsp;&nbsp;{% endif %}</span>
+            <span class="option-text editor-content" id="vopt-{{ q.question_id }}-{{ loop.index0 }}"></span>
+        </div>
+        {% endfor %}
+    </div>
+    {% elif q.type == 'string_check' %}
+    <div class="answer-readonly">
+        <strong>Ответ:</strong> {{ q.correct_answer }}
+        {% if q.acceptable_answers %}
+        <span class="acceptable-hint">(также: {{ q.acceptable_answers|join(', ') }})</span>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    {% if q.explanation %}
+    <div class="task-field" data-field="explanation">
+        <span class="field-badge" onclick="toggleField(this)">💡 Пояснение</span>
+        <div class="field-content" style="display: none;" id="vexp-{{ q.question_id }}"></div>
+    </div>
+    {% endif %}
+</div>
+{% endfor %}
+</div>
+
+<div class="bottom-actions no-print">
+    <a href="/my/quizzes" class="btn btn-secondary">← Мои тесты</a>
+</div>
+
+<!-- МОДАЛЬНОЕ ОКНО ОТПРАВКИ -->
+<div id="assignModal" class="modal-overlay" onclick="closeAssignModal(event)">
+    <div class="modal-card" onclick="event.stopPropagation()" style="max-width:500px;">
+        <div class="modal-header">
+            <span>📤 Отправить <span id="assignTypeLabel">тест</span></span>
+            <span class="modal-close" onclick="closeAssignModal()">&times;</span>
+        </div>
+        <div class="modal-body">
+            <p class="assign-modal-title" id="assignModalTitle"></p>
+
+            <div class="assign-section">
+                <h4>Ученики</h4>
+                <div id="assignStudentsList" class="assign-recipients"></div>
+            </div>
+
+            <div class="assign-section">
+                <h4>Группы</h4>
+                <div id="assignGroupsList" class="assign-recipients"></div>
+            </div>
+
+            <div class="assign-section">
+                <label class="assign-label">Название (необязательно):</label>
+                <input type="text" id="assignTitle" class="form-control" placeholder="Оставьте пустым для использования названия теста">
+            </div>
+
+            <!-- Секция настройки видимости -->
+            <div id="visibilitySection" class="visibility-section">
+                <h4>Настройка видимости</h4>
+                <div class="visibility-bulk">
+                    <label class="visibility-bulk-item">
+                        <input type="checkbox" id="bulkShowExplanation" onchange="bulkToggle('explanation', this.checked)">
+                        <span>Показать все пояснения</span>
+                    </label>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline" id="fineTuningToggle" onclick="toggleFineTuning()">▸ Точная настройка для каждого вопроса</button>
+                <div id="fineTuningBlock" style="display: none; margin-top: 10px;">
+                    <table class="visibility-table" id="visibilityTable">
+                        <thead><tr></tr></thead>
+                        <tbody id="visibilityTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button onclick="closeAssignModal()" class="btn btn-secondary">Отмена</button>
+            <button onclick="submitAssign()" class="btn btn-success">Отправить</button>
+        </div>
+    </div>
+</div>
+
+<script>
+// Данные вопросов для рендеринга
+var questionsData = [
+    {% for q in variant.questions %}
+    {
+        id: {{ q.question_id }},
+        question: {{ q.question|tojson|safe }},
+        explanation: {{ q.explanation|tojson|safe if q.explanation else 'null' }},
+        options: {{ q.options|tojson|safe if q.type == 'multiple_choice' else '[]' }}
+    }{% if not loop.last %},{% endif %}
+    {% endfor %}
+];
+
+// Инициализация избранного
+var favoriteQuestionIds = {{ favorite_question_ids|tojson|safe }};
+
+var assignType = '';
+var assignId = 0;
+var assignTasks = [];
+
+// === РЕНДЕРИНГ ===
+document.addEventListener('DOMContentLoaded', function() {
+    // Рендерим вопросы
+    questionsData.forEach(function(item) {
+        var qEl = document.getElementById('vqtext-' + item.id);
+        if (qEl) qEl.innerHTML = safeMarkdown(item.question);
+
+        if (item.options) {
+            item.options.forEach(function(opt, i) {
+                var optEl = document.getElementById('vopt-' + item.id + '-' + i);
+                if (optEl) optEl.innerHTML = safeMarkdown(opt);
+            });
+        }
+
+        if (item.explanation) {
+            var expEl = document.getElementById('vexp-' + item.id);
+            if (expEl) expEl.innerHTML = safeMarkdown(item.explanation);
+        }
+    });
+
+    // Обновляем кнопки избранного
+    updateFavoriteButtons();
+
+    // Рендерим MathJax
+    if (window.MathJax && window.MathJax.typesetPromise) {
+        MathJax.typesetPromise();
+    }
+});
+
+// === ИЗБРАННОЕ ===
+function updateFavoriteButtons() {
+    document.querySelectorAll('.btn-favorite-q').forEach(function(btn) {
+        var qId = parseInt(btn.id.replace('fav-btn-', ''));
+        if (favoriteQuestionIds.indexOf(qId) !== -1) {
+            btn.textContent = '★';
+            btn.classList.add('in-favorites');
+        } else {
+            btn.textContent = '☆';
+            btn.classList.remove('in-favorites');
+        }
+    });
+}
+
+function toggleFavoriteQuestion(questionId) {
+    fetch('/favorites/toggle-question/' + questionId, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'}
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+        if (data.status === 'added') {
+            favoriteQuestionIds.push(questionId);
+        } else if (data.status === 'removed') {
+            favoriteQuestionIds = favoriteQuestionIds.filter(function(id) { return id !== questionId; });
+        }
+        updateFavoriteButtons();
+    })
+    .catch(function(err) { console.error('Error toggling favorite:', err); });
+}
+
+// === ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ===
+function toggleField(badge) {
+    var content = badge.nextElementSibling;
+    if (content.style.display === 'none' || !content.style.display) {
+        content.style.display = 'block';
+        badge.classList.add('active');
+        if (window.MathJax) MathJax.typesetPromise([content]);
+    } else {
+        content.style.display = 'none';
+        badge.classList.remove('active');
+    }
+}
+
+function toggleAllExplanations(show) {
+    document.querySelectorAll('.task-field[data-field="explanation"]').forEach(function(field) {
+        var badge = field.querySelector('.field-badge');
+        var content = field.querySelector('.field-content');
+        if (show) {
+            content.style.display = 'block';
+            badge.classList.add('active');
+        } else {
+            content.style.display = 'none';
+            badge.classList.remove('active');
+        }
+    });
+    if (show && window.MathJax) MathJax.typesetPromise();
+}
+
+function showEditTitle() {
+    document.getElementById('variantTitleDisplay').style.display = 'none';
+    document.getElementById('editTitleBtn').style.display = 'none';
+    document.getElementById('editTitleForm').style.display = 'flex';
+}
+
+function hideEditTitle() {
+    document.getElementById('variantTitleDisplay').style.display = 'block';
+    document.getElementById('editTitleBtn').style.display = 'inline-block';
+    document.getElementById('editTitleForm').style.display = 'none';
+}
+
+// === МОДАЛЬНОЕ ОКНО ОТПРАВКИ ===
+function openAssignModal(type, id, title) {
+    assignType = type;
+    assignId = id;
+
+    if (type === 'variant') {
+        document.getElementById('assignTypeLabel').textContent = 'подборку';
+        document.getElementById('visibilitySection').style.display = 'block';
+        assignTasks = [];
+        var taskItems = document.querySelectorAll('.task-item');
+        taskItems.forEach(function(item, idx) {
+            var taskId = item.getAttribute('data-task-id');
+            var taskEl = item.querySelector('.task-number');
+            var taskName = taskEl ? taskEl.textContent : 'Задача ' + (idx + 1);
+            assignTasks.push({position: idx + 1, id: taskId, name: taskName});
+        });
+        buildVisibilityTable('variant');
+    } else if (type === 'quiz') {
+        document.getElementById('assignTypeLabel').textContent = 'тест';
+        document.getElementById('visibilitySection').style.display = 'block';
+        assignTasks = [];
+        var questionItems = document.querySelectorAll('.question-item');
+        questionItems.forEach(function(item, idx) {
+            var qId = item.getAttribute('data-question-id');
+            var qEl = item.querySelector('.question-number');
+            var qName = qEl ? qEl.textContent : 'Вопрос ' + (idx + 1);
+            assignTasks.push({position: idx + 1, id: qId, name: qName});
+        });
+        buildVisibilityTable('quiz');
+    } else {
+        document.getElementById('assignTypeLabel').textContent = 'материал';
+        document.getElementById('visibilitySection').style.display = 'none';
+    }
+
+    document.getElementById('assignModalTitle').textContent = title;
+    document.getElementById('assignTitle').value = '';
+    document.getElementById('bulkShowExplanation').checked = false;
+    document.getElementById('fineTuningBlock').style.display = 'none';
+    document.getElementById('fineTuningToggle').textContent = '▸ Точная настройка для каждого вопроса';
+
+    fetch('/my/assign-modal-data')
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            var studentsHtml = '';
+            data.students.forEach(function(s) {
+                studentsHtml += '<label class="assign-recipient-item">' +
+                    '<input type="checkbox" name="student_ids" value="' + s.id + '">' +
+                    '<span>' + s.name + (s.grade ? ' (' + s.grade + ' класс)' : '') + '</span>' +
+                    '</label>';
+            });
+            document.getElementById('assignStudentsList').innerHTML = studentsHtml || '<p class="empty-hint">Нет учеников</p>';
+
+            var groupsHtml = '';
+            data.groups.forEach(function(g) {
+                groupsHtml += '<label class="assign-recipient-item">' +
+                    '<input type="checkbox" name="group_ids" value="' + g.id + '">' +
+                    '<span>' + g.name + ' (' + g.student_count + ' чел.)</span>' +
+                    '</label>';
+            });
+            document.getElementById('assignGroupsList').innerHTML = groupsHtml || '<p class="empty-hint">Нет групп</p>';
+        });
+
+    document.getElementById('assignModal').style.display = 'flex';
+}
+
+function closeAssignModal(event) {
+    if (event && event.target !== document.getElementById('assignModal')) return;
+    document.getElementById('assignModal').style.display = 'none';
+}
+
+function buildVisibilityTable(type) {
+    var tbody = document.getElementById('visibilityTableBody');
+    tbody.innerHTML = '';
+    var thead = document.getElementById('visibilityTable').querySelector('thead tr');
+    thead.innerHTML = '';
+
+    if (type === 'variant') {
+        thead.innerHTML = '<th>Задача</th><th>Показать</th><th>Подсказка</th><th>Решение</th><th>Ответ</th>';
+    } else {
+        thead.innerHTML = '<th>Вопрос</th><th>Показать</th><th>Пояснение</th>';
+    }
+
+    assignTasks.forEach(function(task, idx) {
+        var row = document.createElement('tr');
+        var tdName = document.createElement('td');
+        tdName.textContent = task.name;
+        tdName.className = 'vis-task-name';
+        row.appendChild(tdName);
+
+        var tdShow = document.createElement('td');
+        tdShow.className = 'vis-checkbox';
+        var cbShow = document.createElement('input');
+        cbShow.type = 'checkbox';
+        cbShow.checked = true;
+        cbShow.className = 'vis-cb vis-cb-show';
+        cbShow.setAttribute('data-position', task.position);
+        cbShow.setAttribute('data-field', 'show_task');
+        tdShow.appendChild(cbShow);
+        row.appendChild(tdShow);
+
+        if (type === 'variant') {
+            ['hint', 'solution', 'answer'].forEach(function(field) {
+                var td = document.createElement('td');
+                td.className = 'vis-checkbox';
+                var cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.className = 'vis-cb vis-cb-' + field;
+                cb.setAttribute('data-position', task.position);
+                cb.setAttribute('data-field', 'show_' + field);
+                td.appendChild(cb);
+                row.appendChild(td);
+            });
+        } else {
+            var td = document.createElement('td');
+            td.className = 'vis-checkbox';
+            var cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.className = 'vis-cb vis-cb-explanation';
+            cb.setAttribute('data-position', task.position);
+            cb.setAttribute('data-field', 'show_explanation');
+            td.appendChild(cb);
+            row.appendChild(td);
+        }
+
+        tbody.appendChild(row);
+    });
+}
+
+function toggleFineTuning() {
+    var block = document.getElementById('fineTuningBlock');
+    var btn = document.getElementById('fineTuningToggle');
+    if (block.style.display === 'none') {
+        block.style.display = 'block';
+        btn.textContent = '▾ Точная настройка для каждого вопроса';
+    } else {
+        block.style.display = 'none';
+        btn.textContent = '▸ Точная настройка для каждого вопроса';
+    }
+}
+
+function bulkToggle(field, checked) {
+    var className = 'vis-cb-' + field;
+    document.querySelectorAll('.' + className).forEach(function(cb) {
+        cb.checked = checked;
+    });
+}
+
+function getVisibilitySettings() {
+    var settings = [];
+    var checkboxes = document.querySelectorAll('.vis-cb');
+    var positionMap = {};
+
+    checkboxes.forEach(function(cb) {
+        var pos = cb.getAttribute('data-position');
+        var field = cb.getAttribute('data-field');
+        if (!positionMap[pos]) {
+            positionMap[pos] = {position: parseInt(pos), show_task: 1, show_hint: 0, show_solution: 0, show_answer: 0, show_explanation: 0};
+        }
+        positionMap[pos][field] = cb.checked ? 1 : 0;
+    });
+
+    for (var pos in positionMap) {
+        settings.push(positionMap[pos]);
+    }
+    return settings;
+}
+
+function submitAssign() {
+    var studentIds = [];
+    var groupIds = [];
+    document.querySelectorAll('#assignStudentsList input[type="checkbox"]:checked').forEach(function(cb) { studentIds.push(cb.value); });
+    document.querySelectorAll('#assignGroupsList input[type="checkbox"]:checked').forEach(function(cb) { groupIds.push(cb.value); });
+
+    if (studentIds.length === 0 && groupIds.length === 0) {
+        alert('Выберите хотя бы одного ученика или группу');
+        return;
+    }
+
+    var title = document.getElementById('assignTitle').value;
+    var visibilitySettings = getVisibilitySettings();
+
+    var formData = new FormData();
+    studentIds.forEach(function(id) { formData.append('student_ids', id); });
+    groupIds.forEach(function(id) { formData.append('group_ids', id); });
+    formData.append('title', title);
+    formData.append('visibility', JSON.stringify(visibilitySettings));
+
+    var url = '';
+    if (assignType === 'variant') {
+        formData.append('variant_id', assignId);
+        url = '/assign-variant';
+    } else if (assignType === 'quiz') {
+        formData.append('quiz_variant_id', assignId);
+        url = '/assign-quiz';
+    } else {
+        formData.append('collection_id', assignId);
+        url = '/assign-collection';
+    }
+
+    fetch(url, { method: 'POST', body: formData })
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            if (data.success) {
+                alert('Успешно отправлено!');
+                document.getElementById('assignModal').style.display = 'none';
+            } else {
+                alert('Ошибка: ' + (data.message || 'Не удалось отправить'));
+            }
+        })
+        .catch(function(err) { alert('Ошибка соединения'); });
+}
+</script>
+
+<style>
+.variant-header { margin-bottom: 15px; }
+.variant-title-section { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.variant-title-section h2 { margin: 0; font-size: 1.3em; }
+#editTitleForm { display: none; gap: 10px; align-items: center; }
+.variant-meta { display: flex; gap: 15px; font-size: 0.85em; color: #888; }
+
+.variant-controls {
+    display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+    margin-bottom: 15px; padding: 10px; background: #f8f8f8; border-radius: 6px;
+}
+.control-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.btn-outline { background: white; border: 1px solid #ddd; color: #666; padding: 4px 10px; font-size: 0.8em; }
+.btn-outline:hover { background: #f0f0f0; }
+
+.questions-list { display: flex; flex-direction: column; gap: 12px; }
+.question-item { border: 1px solid #ddd; border-radius: 6px; padding: 12px; background: white; }
+.question-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid #eee; }
+.question-header-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.question-number { font-weight: 600; color: #333; }
+.question-type-badge { padding: 2px 10px; border-radius: 10px; font-size: 0.75em; font-weight: 500; }
+.type-mc { background: #e7f3ff; color: #0066cc; }
+.type-sc { background: #e7ffe7; color: #2d7d2d; }
+.task-id-badge { background: #f0f0f0; color: #666; padding: 2px 8px; border-radius: 10px; font-size: 0.75em; }
+.question-keywords { margin-bottom: 8px; }
+.keywords-toggle { display: inline-block; padding: 2px 10px; background: #f0f0f0; border-radius: 10px; font-size: 0.8em; color: #666; cursor: pointer; }
+.keywords-toggle:hover { background: #e0e0e0; }
+.keywords-toggle.active { background: #333; color: white; }
+.keywords-content { padding: 5px 10px; background: #f8f9fa; border-radius: 4px; font-size: 0.85em; color: #555; margin-top: 4px; }
+.question-text { line-height: 1.6; margin-bottom: 10px; }
+.question-options-readonly { margin-top: 8px; }
+.option-readonly { padding: 6px 12px; border: 1px solid #eee; border-radius: 4px; margin-bottom: 4px; font-size: 0.9em; display: flex; align-items: flex-start; gap: 8px; }
+.correct-option { background: #d4edda; border-color: #c3e6cb; }
+.option-marker { display: inline-block; width: 20px; color: #155724; font-weight: bold; flex-shrink: 0; }
+.option-text { flex: 1; line-height: 1.5; }
+.answer-readonly { margin-top: 8px; padding: 8px 12px; background: #d4edda; border-radius: 4px; font-size: 0.9em; }
+.acceptable-hint { color: #666; font-size: 0.85em; }
+.task-field { margin-bottom: 8px; }
+.field-badge { display: inline-block; padding: 3px 12px; background: #f5f5f5; border-radius: 15px; cursor: pointer; font-size: 0.8em; color: #666; }
+.field-badge:hover { background: #e8e8e8; }
+.field-badge.active { background: #333; color: white; }
+.field-content { padding: 10px; background: #fafafa; border-radius: 4px; margin-top: 6px; border-left: 2px solid #333; font-size: 0.9em; line-height: 1.5; }
+.question-actions { display: flex; gap: 6px; }
+
+.btn-favorite-q {
+    background: none; border: 1px solid #ddd; color: #888;
+    padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 1em;
+}
+.btn-favorite-q:hover { background: #fff3cd; border-color: #ffc107; color: #856404; }
+.btn-favorite-q.in-favorites { background: #ffc107; border-color: #ffc107; color: white; }
+
+.bottom-actions { display: flex; justify-content: center; gap: 15px; margin-top: 20px; }
+
+/* Модалка отправки */
+.assign-section { margin-bottom: 15px; }
+.assign-section h4 { margin: 0 0 8px 0; font-size: 0.95em; color: #555; }
+.assign-recipients { max-height: 200px; overflow-y: auto; border: 1px solid #ddd; border-radius: 4px; padding: 8px; }
+.assign-recipient-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 4px; cursor: pointer; }
+.assign-recipient-item:hover { background: #f5f5f5; }
+.assign-recipient-item input[type="checkbox"] { margin: 0; }
+.assign-label { font-weight: 500; margin-bottom: 5px; display: block; }
+.assign-modal-title { font-weight: 500; margin-bottom: 10px; }
+.empty-hint { color: #888; font-size: 0.9em; text-align: center; padding: 10px; }
+
+.visibility-section { margin-top: 10px; border-top: 1px solid #eee; padding-top: 10px; }
+.visibility-section h4 { margin: 0 0 10px 0; font-size: 1em; }
+.visibility-bulk { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.visibility-bulk-item { display: flex; align-items: center; gap: 8px; font-size: 0.9em; cursor: pointer; }
+.visibility-bulk-item input[type="checkbox"] { margin: 0; }
+.visibility-table { width: 100%; border-collapse: collapse; font-size: 0.85em; }
+.visibility-table th { background: #f5f5f5; padding: 6px 8px; text-align: left; border-bottom: 1px solid #ddd; font-weight: 500; }
+.visibility-table td { padding: 4px 8px; border-bottom: 1px solid #eee; }
+.vis-task-name { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vis-checkbox { text-align: center; }
+.vis-cb { width: 16px; height: 16px; cursor: pointer; }
+
+/* Изображения в контенте */
+.question-text img,
+.option-text img,
+.field-content img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 6px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+
+img.align-center { display: block; margin: 15px auto; }
+img.align-left { float: left; margin: 10px 20px 10px 0; max-width: 50%; }
+img.align-right { float: right; margin: 10px 0 10px 20px; max-width: 50%; }
+img.inline { display: inline; vertical-align: middle; margin: 0 5px; max-width: none; box-shadow: none; border-radius: 3px; }
+img.size-small { max-width: 200px; }
+img.size-medium { max-width: 400px; }
+img.size-large { max-width: 100%; }
+
+.question-text::after,
+.option-text::after,
+.field-content::after {
+    content: "";
+    display: table;
+    clear: both;
+}
+
+@media (max-width: 600px) {
+    .question-header { flex-direction: column; align-items: flex-start; gap: 8px; }
+    .question-actions { width: 100%; flex-wrap: wrap; }
+    img.align-left, img.align-right { float: none; max-width: 100%; margin: 10px auto; }
+}
+
+@media print {
+    .variant-controls, .question-actions, .bottom-actions, #editTitleBtn { display: none !important; }
+    .question-item { break-inside: avoid; border: none; padding: 10px 0; }
+    .field-content { display: block !important; background: white; border: none; padding: 5px 0; }
+    img.align-left, img.align-right { float: none !important; max-width: 100% !important; margin: 10px auto !important; }
+}
+</style>
+{% endblock %}

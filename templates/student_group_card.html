@@ -1,0 +1,483 @@
+{% extends "base.html" %}
+{% block title %}Группа: {{ group.name }}{% endblock %}
+
+{% block content %}
+<div class="card-header-bar">
+    <a href="/my/student/groups" class="back-link">← Мои группы</a>
+</div>
+
+<div class="card-profile">
+    <h2>{{ group.name }}
+        {% if group.subject %}
+        <span class="subject-badge">{{ group.subject }}</span>
+        {% endif %}
+    </h2>
+
+    <div class="card-info">
+        {% if group.teacher_name %}
+        <p><strong>Преподаватель:</strong> {{ group.teacher_name }}</p>
+        {% endif %}
+        {% if group.teacher_email %}
+        <p><strong>Email:</strong> {{ group.teacher_email }}</p>
+        {% endif %}
+        {% if group.hourly_rate %}
+        <p><strong>Ставка:</strong> {{ group.hourly_rate }} ₽/час</p>
+        {% endif %}
+    </div>
+</div>
+
+<div class="card-tabs">
+    <button class="tab-btn active" onclick="showGroupTab(event, 'assigned')">📬 Присланное</button>
+    <button class="tab-btn" onclick="showGroupTab(event, 'notes')">📝 Заметки</button>
+</div>
+
+<!-- ВКЛАДКА: ПРИСЛАННОЕ -->
+<div id="tab-assigned" class="tab-content active">
+    <div class="sub-tabs">
+        <button class="sub-tab-btn active" onclick="showAssignedSubTab(event, 'materials')">📄 Материалы</button>
+        {% if current_user.role == 'admin' %}
+        <button class="sub-tab-btn" onclick="showAssignedSubTab(event, 'variants')">📋 Подборки</button>
+        <button class="sub-tab-btn" onclick="showAssignedSubTab(event, 'quizzes')">✏️ Тесты</button>
+        {% endif %}
+    </div>
+
+    <!-- Подвкладка: Материалы -->
+    <div id="subtab-materials" class="subtab-content active">
+        {% if material_assignments %}
+        <div class="assigned-list">
+            {% for a in material_assignments %}
+            <a href="/my/student/groups/{{ group.id }}/assignments/{{ a.id }}" class="assigned-card-link">
+                <div class="assigned-card">
+                    <div class="assigned-card-header">
+                        <span class="assigned-card-title">{{ a.title }}</span>
+                        <span class="assigned-card-date">{{ a.assigned_date[:10] }}</span>
+                    </div>
+                    <div class="assigned-card-meta">
+                        {% if a.status == 'assigned' %}
+                        <span class="status-badge status-new">Новое</span>
+                        {% elif a.status == 'viewed' %}
+                        <span class="status-badge status-viewed">Просмотрено</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </a>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p class="empty-message">Преподаватель пока не отправлял материалы в эту группу.</p>
+        {% endif %}
+    </div>
+
+    {% if current_user.role == 'admin' %}
+    <!-- Подвкладка: Подборки -->
+    <div id="subtab-variants" class="subtab-content">
+        {% if variant_assignments %}
+        <div class="assigned-list">
+            {% for a in variant_assignments %}
+            <a href="/my/student/groups/{{ group.id }}/assigned/variant/{{ a.id }}" class="assigned-card-link">
+                <div class="assigned-card">
+                    <div class="assigned-card-header">
+                        <span class="assigned-card-title">{{ a.title or a.variant_title or 'Подборка' }}</span>
+                        <span class="assigned-card-date">{{ a.assigned_date[:10] }}</span>
+                    </div>
+                    <div class="assigned-card-meta">
+                        {% if a.status == 'assigned' %}
+                        <span class="status-badge status-new">Новое</span>
+                        {% elif a.status == 'viewed' %}
+                        <span class="status-badge status-viewed">Просмотрено</span>
+                        {% endif %}
+                        {% if a.edited_at %}
+                        <span class="status-badge status-edited">✏️ Изм. {{ a.edited_at }}</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </a>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p class="empty-message">Преподаватель пока не отправлял подборки в эту группу.</p>
+        {% endif %}
+    </div>
+
+    <!-- Подвкладка: Тесты -->
+    <div id="subtab-quizzes" class="subtab-content">
+        {% if quiz_assignments %}
+        <div class="assigned-list">
+            {% for a in quiz_assignments %}
+            <a href="/my/student/groups/{{ group.id }}/assigned/quiz/{{ a.id }}" class="assigned-card-link">
+                <div class="assigned-card">
+                    <div class="assigned-card-header">
+                        <span class="assigned-card-title">{{ a.title or a.quiz_title or 'Тест' }}</span>
+                        <span class="assigned-card-date">{{ a.assigned_date[:10] }}</span>
+                    </div>
+                    <div class="assigned-card-meta">
+                        {% if a.status == 'assigned' %}
+                        <span class="status-badge status-new">Новое</span>
+                        {% elif a.status == 'viewed' %}
+                        <span class="status-badge status-viewed">Просмотрено</span>
+                        {% endif %}
+                        {% if a.edited_at %}
+                        <span class="status-badge status-edited">✏️ Изм. {{ a.edited_at }}</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </a>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p class="empty-message">Преподаватель пока не отправлял тесты в эту группу.</p>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+
+<!-- ВКЛАДКА: ЗАМЕТКИ -->
+<div id="tab-notes" class="tab-content">
+    <div class="section-header">
+        <h3>Мои заметки</h3>
+        <button type="button" class="btn btn-success" onclick="toggleNoteForm()">+ Добавить</button>
+    </div>
+
+    <div id="note-form" class="note-form" style="display: none;">
+        <form method="post" action="/my/student/groups/{{ group.id }}/notes/add">
+            <div class="editor-wrapper">
+                <div class="editor-tabs">
+                    <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'groupnote', 'code')">Редактирование</button>
+                    <button type="button" class="tab-btn" onclick="openEditorTab(event, 'groupnote', 'preview')">Просмотр</button>
+                </div>
+                <div class="editor-content-area">
+                    <div id="pane-groupnote-code" class="tab-pane active">
+                        <textarea name="content" id="input-groupnote" placeholder="Ваши заметки о группе..." oninput="renderEditorPreview('groupnote')"></textarea>
+                    </div>
+                    <div id="pane-groupnote-preview" class="tab-pane"></div>
+                </div>
+            </div>
+            <div class="note-actions">
+                <button type="button" class="btn btn-secondary" onclick="toggleNoteForm()">Отмена</button>
+                <button type="submit" class="btn btn-success">Сохранить</button>
+            </div>
+        </form>
+    </div>
+
+    {% if notes %}
+    <div class="notes-table">
+        {% for note in notes %}
+        <div class="note-row">
+            <div class="note-row-date">{{ note.created_at[:16] }}</div>
+            <div class="note-row-preview" data-raw="{{ note.content|escape }}"></div>
+            <form method="post" action="/my/student/groups/{{ group.id }}/notes/{{ note.id }}/delete" style="display:inline;" onsubmit="return confirm('Удалить заметку?');">
+                <button type="submit" class="btn-delete-note" title="Удалить">✕</button>
+            </form>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <p class="empty-message">У вас пока нет заметок по этой группе.</p>
+    {% endif %}
+</div>
+
+<style>
+.card-header-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+}
+
+.back-link {
+    color: #666;
+    text-decoration: none;
+    font-size: 0.95em;
+}
+.back-link:hover { color: #4CAF50; }
+
+.card-profile {
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    padding: 20px;
+    margin-bottom: 20px;
+}
+
+.card-profile h2 {
+    margin: 0 0 10px 0;
+}
+
+.subject-badge {
+    background: #e7f3ff;
+    color: #0066cc;
+    padding: 3px 10px;
+    border-radius: 15px;
+    font-size: 0.9em;
+    margin-left: 10px;
+}
+
+.card-info p {
+    margin: 5px 0;
+    color: #555;
+}
+
+.card-tabs {
+    display: flex;
+    border-bottom: 2px solid #ddd;
+    margin-bottom: 20px;
+}
+
+.card-tabs .tab-btn {
+    padding: 10px 20px;
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 1em;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -2px;
+    color: #666;
+    transition: all 0.2s;
+}
+
+.card-tabs .tab-btn:hover {
+    color: #333;
+}
+
+.card-tabs .tab-btn.active {
+    border-bottom-color: #4CAF50;
+    font-weight: 500;
+    color: #333;
+}
+
+.section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 15px;
+}
+
+.section-header h3 {
+    margin: 0;
+}
+
+/* Подвкладки */
+.sub-tabs {
+    display: flex;
+    border-bottom: 2px solid #e0e0e0;
+    margin-bottom: 15px;
+}
+
+.sub-tab-btn {
+    padding: 8px 16px;
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 0.9em;
+    color: #666;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -2px;
+    transition: all 0.2s;
+}
+
+.sub-tab-btn:hover {
+    color: #333;
+    background: #f5f5f5;
+}
+
+.sub-tab-btn.active {
+    color: #4CAF50;
+    border-bottom-color: #4CAF50;
+    font-weight: 500;
+}
+
+.subtab-content {
+    display: none;
+}
+
+.subtab-content.active {
+    display: block;
+}
+
+/* Карточки присланного */
+.assigned-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.assigned-card-link {
+    text-decoration: none;
+    color: inherit;
+}
+
+.assigned-card {
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    padding: 15px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    transition: all 0.2s;
+}
+
+.assigned-card:hover {
+    border-color: #4CAF50;
+    box-shadow: 0 2px 8px rgba(76, 175, 80, 0.1);
+}
+
+.assigned-card-header {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.assigned-card-title {
+    font-weight: 500;
+    font-size: 1.05em;
+}
+
+.assigned-card-date {
+    color: #888;
+    font-size: 0.85em;
+}
+
+.assigned-card-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.status-badge {
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 0.8em;
+}
+
+.status-new {
+    background: #28a745;
+    color: white;
+}
+
+.status-viewed {
+    background: #17a2b8;
+    color: white;
+}
+
+.status-done {
+    background: #6c757d;
+    color: white;
+}
+
+.status-edited {
+    background: #ffc107;
+    color: #333;
+}
+
+/* Заметки */
+.note-form {
+    background: #f8f9fa;
+    padding: 15px;
+    border-radius: 8px;
+    margin-bottom: 20px;
+}
+
+.note-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 10px;
+}
+
+.notes-table {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.note-row {
+    display: grid;
+    grid-template-columns: 120px 1fr auto;
+    gap: 10px;
+    padding: 12px 15px;
+    background: white;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    align-items: center;
+    transition: all 0.2s;
+}
+
+.note-row:hover {
+    border-color: #4CAF50;
+}
+
+.note-row-date {
+    color: #888;
+    font-size: 0.85em;
+}
+
+.note-row-preview {
+    font-size: 0.9em;
+    color: #333;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.btn-delete-note {
+    background: none;
+    border: none;
+    color: #dc3545;
+    cursor: pointer;
+    font-size: 0.85em;
+    padding: 4px 8px;
+    border-radius: 4px;
+}
+
+.btn-delete-note:hover {
+    background: #ffebee;
+}
+
+.empty-message {
+    color: #888;
+    text-align: center;
+    padding: 40px 0;
+}
+</style>
+
+<script>
+function showGroupTab(event, tabName) {
+    document.querySelectorAll('.card-tabs .tab-btn').forEach(function(btn) {
+        btn.classList.remove('active');
+    });
+    document.querySelectorAll('.tab-content').forEach(function(content) {
+        content.classList.remove('active');
+    });
+    event.target.classList.add('active');
+    document.getElementById('tab-' + tabName).classList.add('active');
+}
+
+function showAssignedSubTab(event, subtabName) {
+    document.querySelectorAll('.sub-tab-btn').forEach(function(btn) {
+        btn.classList.remove('active');
+    });
+    document.querySelectorAll('.subtab-content').forEach(function(content) {
+        content.classList.remove('active');
+    });
+    event.target.classList.add('active');
+    document.getElementById('subtab-' + subtabName).classList.add('active');
+}
+
+function toggleNoteForm() {
+    var form = document.getElementById('note-form');
+    form.style.display = form.style.display === 'none' ? 'block' : 'none';
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('.note-row-preview').forEach(function(el) {
+        var raw = el.dataset.raw;
+        if (raw && typeof safeMarkdown === 'function') {
+            el.innerHTML = safeMarkdown(raw);
+        } else {
+            el.textContent = raw;
+        }
+    });
+});
+</script>
+{% endblock %}

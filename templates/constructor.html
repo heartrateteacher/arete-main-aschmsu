@@ -1,0 +1,484 @@
+{% extends "base.html" %}
+{% block title %}Конструктор вариантов{% endblock %}
+
+{% block content %}
+<div class="constructor-header">
+    <h2>Конструктор вариантов</h2>
+    <a href="/my/templates" class="btn btn-secondary">📋 Мои шаблоны</a>
+</div>
+
+<div class="constructor-info">
+    <p>Создайте вариант, указав количество задач и ключевые слова для каждого блока.</p>
+</div>
+
+<!-- Форма конструктора -->
+<div class="constructor-form">
+    <div id="blocks-container">
+        <!-- Блоки добавляются динамически -->
+    </div>
+
+    <div class="add-block-section">
+        <button type="button" class="btn btn-secondary" onclick="addBlock()">
+            + Добавить блок
+        </button>
+    </div>
+
+    <div class="constructor-actions">
+        <button type="button" class="btn btn-success btn-main" onclick="generateVariant()">
+            🎲 Создать вариант
+        </button>
+        <button type="button" class="btn btn-primary" onclick="saveTemplateModal()">
+            💾 Сохранить шаблон
+        </button>
+    </div>
+</div>
+
+<!-- Модальное окно сохранения шаблона -->
+<div id="templateModal" class="modal-overlay">
+    <div class="modal-card">
+        <div class="modal-header">
+            <span>Сохранить шаблон</span>
+            <span class="modal-close" onclick="closeTemplateModal()">&times;</span>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label>Название шаблона:</label>
+                <input type="text" id="templateTitle" class="form-control" placeholder="Например: КР по алгебре">
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" onclick="closeTemplateModal()">Отмена</button>
+            <button type="button" class="btn btn-success" onclick="saveTemplate()">Сохранить</button>
+        </div>
+    </div>
+</div>
+
+<!-- Блок-шаблон (скрыт) -->
+<template id="block-template">
+<div class="block-card" data-block-id="">
+    <div class="block-header">
+        <span class="block-title">Блок <span class="block-number"></span></span>
+        <button type="button" class="btn-remove-block" onclick="removeBlock(this)">✕</button>
+    </div>
+    <div class="block-content">
+        <div class="block-row">
+            <div class="block-field">
+                <label>Количество:</label>
+                <input type="number" class="block-count form-control" min="1" max="50" value="1">
+            </div>
+            <div class="block-field block-keywords-field">
+                <label>Ключевые слова:</label>
+                <input type="text" class="block-keywords form-control" placeholder="ЕГЭ, задание 1, уравнения...">
+                <div class="keyword-suggestions"></div>
+            </div>
+        </div>
+        <div class="block-preview">
+            <small class="block-status"></small>
+        </div>
+    </div>
+</div>
+</template>
+
+<script>
+var blockCounter = 0;
+var allKeywords = [];
+var templateBlocks = {{ template_blocks|tojson if template_blocks else 'null' }};
+
+// Загрузка ключевых слов
+document.addEventListener('DOMContentLoaded', function() {
+    console.log('[DEBUG] Loading keywords...');
+
+    fetch('/api/task_keywords')
+        .then(function(response) {
+            console.log('[DEBUG] Keywords response status:', response.status);
+            return response.json();
+        })
+        .then(function(data) {
+            console.log('[DEBUG] Keywords data:', data);
+            allKeywords = data.keywords || [];
+            console.log('[DEBUG] Loaded ' + allKeywords.length + ' keywords');
+        })
+        .catch(function(err) {
+            console.error('[ERROR] Failed to load keywords:', err);
+        });
+
+    // Если загружаем шаблон
+    if (templateBlocks) {
+        var blocks = JSON.parse(templateBlocks);
+        blocks.forEach(function(b) {
+            addBlock(b.count, b.keywords);
+        });
+    } else {
+        addBlock();
+    }
+});
+
+function addBlock(count, keywords) {
+    var template = document.getElementById('block-template');
+    var container = document.getElementById('blocks-container');
+
+    var clone = template.content.cloneNode(true);
+    var block = clone.querySelector('.block-card');
+
+    blockCounter++;
+    block.dataset.blockId = blockCounter;
+    block.querySelector('.block-number').textContent = blockCounter;
+
+    if (count) {
+        block.querySelector('.block-count').value = count;
+    }
+
+    var keywordsInput = block.querySelector('.block-keywords');
+    if (keywords) {
+        keywordsInput.value = keywords;
+    }
+
+    // Автокомплит ключевых слов
+    keywordsInput.addEventListener('input', function() {
+        showKeywordSuggestions(this);
+    });
+
+    container.appendChild(clone);
+    updateBlockNumbers();
+}
+
+function removeBlock(btn) {
+    var block = btn.closest('.block-card');
+    var blocks = document.querySelectorAll('.block-card');
+
+    if (blocks.length <= 1) {
+        alert('Должен остаться хотя бы один блок');
+        return;
+    }
+
+    block.remove();
+    updateBlockNumbers();
+}
+
+function updateBlockNumbers() {
+    var blocks = document.querySelectorAll('.block-card');
+    blocks.forEach(function(block, index) {
+        block.querySelector('.block-number').textContent = index + 1;
+    });
+}
+
+function showKeywordSuggestions(input) {
+    var val = input.value;
+    var parts = val.split(',');
+    var currentWord = parts[parts.length - 1].trim().toLowerCase();
+    var container = input.parentElement.querySelector('.keyword-suggestions');
+
+    console.log('[DEBUG] Input:', val, '| Current word:', currentWord);
+    console.log('[DEBUG] All keywords count:', allKeywords.length);
+
+    if (currentWord.length < 1) {
+        container.style.display = 'none';
+        return;
+    }
+
+    var filtered = allKeywords.filter(function(kw) {
+        return kw.indexOf(currentWord) !== -1;
+    });
+
+    console.log('[DEBUG] Filtered:', filtered.length, 'keywords');
+
+    container.innerHTML = '';
+
+    if (filtered.length > 0) {
+        container.style.display = 'block';
+        filtered.slice(0, 8).forEach(function(kw) {
+            var span = document.createElement('span');
+            span.className = 'tag-pill';
+            span.textContent = kw;
+            span.onclick = function() {
+                parts[parts.length - 1] = kw;
+                input.value = parts.join(', ') + ', ';
+                container.style.display = 'none';
+                input.focus();
+            };
+            container.appendChild(span);
+        });
+    } else {
+        container.style.display = 'none';
+    }
+}
+
+function collectBlocks() {
+    var blocks = [];
+    document.querySelectorAll('.block-card').forEach(function(block) {
+        var count = parseInt(block.querySelector('.block-count').value) || 1;
+        var keywords = block.querySelector('.block-keywords').value.trim();
+
+        if (keywords) {
+            blocks.push({
+                count: count,
+                keywords: keywords
+            });
+        }
+    });
+    return blocks;
+}
+
+function generateVariant() {
+    var blocks = collectBlocks();
+
+    console.log('[DEBUG] Collected blocks:', blocks);
+
+    if (blocks.length === 0) {
+        alert('Добавьте хотя бы один блок с ключевыми словами');
+        return;
+    }
+
+    // Показываем статус
+    document.querySelectorAll('.block-status').forEach(function(el) {
+        el.textContent = 'Поиск задач...';
+    });
+
+    fetch('/constructor/generate', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({blocks: blocks})
+    })
+    .then(function(response) {
+        console.log('[DEBUG] Generate response status:', response.status);
+        console.log('[DEBUG] Generate response headers:', response.headers.get('content-type'));
+
+        // Сначала получаем текст ответа
+        return response.text().then(function(text) {
+            console.log('[DEBUG] Raw response:', text.substring(0, 500));
+
+            // Проверяем, это JSON или HTML
+            if (text.startsWith('<!') || text.startsWith('<html')) {
+                console.error('[ERROR] Server returned HTML instead of JSON');
+                throw new Error('Ошибка сервера. Перезагрузите страницу и попробуйте снова.');
+            }
+
+            try {
+                return JSON.parse(text);
+            } catch (e) {
+                console.error('[ERROR] JSON parse error:', e);
+                throw new Error('Ошибка обработки ответа сервера');
+            }
+        });
+    })
+    .then(function(data) {
+        console.log('[DEBUG] Parsed data:', data);
+
+        if (data.error) {
+            alert('Ошибка: ' + data.error);
+            return;
+        }
+
+        // Показываем предупреждения
+        if (data.warnings && data.warnings.length > 0) {
+            var msg = 'Внимание:\n';
+            data.warnings.forEach(function(w) {
+                msg += 'Запрошено ' + w.requested + ' задач по ключам "' + w.keywords + '", найдено ' + w.found + '\n';
+            });
+            alert(msg);
+        }
+
+        // Переходим к превью
+        window.location.href = '/constructor/preview';
+    })
+    .catch(function(err) {
+        console.error('[ERROR] Fetch error:', err);
+        alert('Ошибка: ' + err.message);
+    });
+}
+
+function saveTemplateModal() {
+    var blocks = collectBlocks();
+
+    if (blocks.length === 0) {
+        alert('Добавьте хотя бы один блок');
+        return;
+    }
+
+    document.getElementById('templateModal').style.display = 'flex';
+    document.getElementById('templateTitle').value = '';
+}
+
+function closeTemplateModal() {
+    document.getElementById('templateModal').style.display = 'none';
+}
+
+function saveTemplate() {
+    var blocks = collectBlocks();
+    var title = document.getElementById('templateTitle').value.trim() || 'Шаблон';
+
+    fetch('/constructor/save-template', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: 'title=' + encodeURIComponent(title) + '&blocks=' + encodeURIComponent(JSON.stringify(blocks))
+    })
+    .then(function(response) {
+        return response.json();
+    })
+    .then(function(data) {
+        if (data.success) {
+            alert('Шаблон сохранён!');
+            closeTemplateModal();
+        } else {
+            alert('Ошибка сохранения');
+        }
+    });
+}
+</script>
+
+<style>
+.constructor-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+}
+
+.constructor-info {
+    background: #e7f3ff;
+    padding: 15px;
+    border-radius: 8px;
+    margin-bottom: 20px;
+    border-left: 4px solid #0066cc;
+}
+
+.constructor-form {
+    background: white;
+    padding: 20px;
+    border-radius: 8px;
+    border: 1px solid var(--border-color);
+}
+
+#blocks-container {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+    margin-bottom: 20px;
+}
+
+.block-card {
+    border: 2px solid var(--primary-green);
+    border-radius: 8px;
+    padding: 15px;
+    background: #fafafa;
+}
+
+.block-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+}
+
+.block-title {
+    font-weight: bold;
+    color: var(--primary-green);
+}
+
+.btn-remove-block {
+    background: none;
+    border: 1px solid #dc3545;
+    color: #dc3545;
+    padding: 3px 8px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.9em;
+}
+
+.btn-remove-block:hover {
+    background: #dc3545;
+    color: white;
+}
+
+.block-content {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.block-row {
+    display: flex;
+    gap: 15px;
+    align-items: flex-end;
+}
+
+.block-field {
+    display: flex;
+    flex-direction: column;
+}
+
+.block-field label {
+    font-size: 0.9em;
+    color: #666;
+    margin-bottom: 5px;
+}
+
+.block-count {
+    width: 80px;
+}
+
+.block-keywords-field {
+    flex: 1;
+    position: relative;
+}
+
+.block-keywords {
+    width: 100%;
+}
+
+.keyword-suggestions {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    background: white;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    padding: 10px;
+    margin-top: 5px;
+    z-index: 100;
+    display: none;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+
+.block-preview {
+    font-size: 0.85em;
+    color: #666;
+}
+
+.add-block-section {
+    text-align: center;
+    margin-bottom: 20px;
+}
+
+.constructor-actions {
+    display: flex;
+    gap: 15px;
+    justify-content: center;
+    flex-wrap: wrap;
+}
+
+.btn-main {
+    min-width: 200px;
+}
+
+@media (max-width: 600px) {
+    .block-row {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .block-count {
+        width: 100%;
+    }
+
+    .constructor-actions {
+        flex-direction: column;
+    }
+
+    .btn-main {
+        min-width: 100%;
+    }
+}
+</style>
+{% endblock %}

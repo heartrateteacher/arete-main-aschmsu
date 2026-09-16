@@ -1,0 +1,313 @@
+{% extends "base.html" %}
+{% block title %}Шаблон каталога{% endblock %}
+{% block content %}
+    <h2>{% if template %}Редактирование{% else %}Новый{% endif %} шаблон каталога</h2>
+    <a href="/admin/catalog/templates">← Назад</a>
+
+    <form method="post" style="margin-top:20px;" id="templateForm">
+        <div class="form-group">
+            <label><b>Название шаблона:</b></label>
+            <input type="text" name="title" class="form-control" value="{{ template.title if template else '' }}" placeholder="Например: ЕГЭ Профиль">
+        </div>
+
+        <div class="form-group">
+            <label>Ключевые слова для поиска (через запятую):</label>
+            <input type="text" name="keywords" id="keywordsInput" class="form-control" value="{{ template.keywords if template else '' }}" oninput="fetchKeywordSuggestions()" placeholder="Начните вводить...">
+            <div id="keywordSuggestions" class="tag-cloud" style="margin-top:5px; background:#f8f9fa; padding:5px; border-radius:4px; display:none;"></div>
+            <small class="form-text text-muted">По этим словам пользователи будут находить этот шаблон в каталоге.</small>
+        </div>
+
+        <!-- Скрытое поле для JSON блоков -->
+        <input type="hidden" name="blocks" id="blocksInput" value="{{ template.blocks if template else '[]' }}">
+
+        <div class="form-group">
+            <label><b>Блоки задач:</b></label>
+            <div id="blocks-container">
+                <!-- Блоки добавляются динамически -->
+            </div>
+
+            <div class="add-block-section" style="text-align:center; margin: 15px 0;">
+                <button type="button" class="btn btn-secondary" onclick="addBlock()">
+                    + Добавить блок
+                </button>
+            </div>
+        </div>
+
+        <button type="submit" class="btn btn-success">Сохранить шаблон</button>
+    </form>
+
+    <!-- Блок-шаблон (скрыт) -->
+    <template id="block-template">
+    <div class="block-card" data-block-id="">
+        <div class="block-header">
+            <span class="block-title">Блок <span class="block-number"></span></span>
+            <button type="button" class="btn-remove-block" onclick="removeBlock(this)">✕</button>
+        </div>
+        <div class="block-content">
+            <div class="block-row">
+                <div class="block-field">
+                    <label>Количество:</label>
+                    <input type="number" class="block-count form-control" min="1" max="50" value="1">
+                </div>
+                <div class="block-field block-keywords-field">
+                    <label>Ключевые слова задач:</label>
+                    <input type="text" class="block-keywords form-control" placeholder="ЕГЭ, задание 1, уравнения...">
+                    <div class="keyword-suggestions"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+    </template>
+
+    <script>
+    var blockCounter = 0;
+    var allTaskKeywords = [];
+
+    // Загрузка ключевых слов ЗАДАЧ для блоков
+    document.addEventListener('DOMContentLoaded', function() {
+        fetch('/api/task_keywords')
+            .then(function(response) { return response.json(); })
+            .then(function(data) {
+                allTaskKeywords = data.keywords || [];
+            })
+            .catch(function(err) { console.error('Failed to load task keywords:', err); });
+
+        // Инициализация блоков из данных формы
+        var blocksInput = document.getElementById('blocksInput');
+        if (blocksInput && blocksInput.value && blocksInput.value !== '[]') {
+            try {
+                var blocks = JSON.parse(blocksInput.value);
+                blocks.forEach(function(b) {
+                    addBlock(b.count, b.keywords);
+                });
+            } catch(e) {
+                console.error('Error parsing blocks:', e);
+                addBlock();
+            }
+        } else {
+            addBlock();
+        }
+    });
+
+    // Автокомплит для КЛЮЧЕВЫХ СЛОВ ЗАДАЧ (внутри блоков)
+    function showBlockKeywordSuggestions(input) {
+        var val = input.value;
+        var parts = val.split(',');
+        var currentWord = parts[parts.length - 1].trim().toLowerCase();
+        var container = input.parentElement.querySelector('.keyword-suggestions');
+
+        if (currentWord.length < 1) {
+            container.style.display = 'none';
+            return;
+        }
+
+        var filtered = allTaskKeywords.filter(function(kw) {
+            return kw.indexOf(currentWord) !== -1;
+        });
+
+        container.innerHTML = '';
+
+        if (filtered.length > 0) {
+            container.style.display = 'block';
+            filtered.slice(0, 8).forEach(function(kw) {
+                var span = document.createElement('span');
+                span.className = 'tag-pill';
+                span.textContent = kw;
+                span.onclick = function() {
+                    parts[parts.length - 1] = kw;
+                    input.value = parts.join(', ') + ', ';
+                    container.style.display = 'none';
+                    input.focus();
+                };
+                container.appendChild(span);
+            });
+        } else {
+            container.style.display = 'none';
+        }
+    }
+
+    // Автокомплит для КЛЮЧЕВЫХ СЛОВ ШАБЛОНА (вверху формы)
+    async function fetchKeywordSuggestions() {
+        var input = document.getElementById('keywordsInput');
+        var val = input.value;
+        var parts = val.split(',');
+        var currentWord = parts[parts.length - 1].trim().toLowerCase();
+        var container = document.getElementById('keywordSuggestions');
+
+        if (currentWord.length < 1) { container.style.display = 'none'; return; }
+
+        try {
+            let response = await fetch('/api/catalog_template_keywords?q=' + encodeURIComponent(currentWord));
+            let data = await response.json();
+            container.innerHTML = '';
+            if (data.keywords.length > 0) {
+                container.style.display = 'block';
+                data.keywords.forEach(function(kw) {
+                    var span = document.createElement('span');
+                    span.className = 'tag-pill';
+                    span.innerText = kw;
+                    span.onclick = function() {
+                        parts[parts.length - 1] = kw;
+                        input.value = parts.join(', ') + ', ';
+                        container.style.display = 'none';
+                    };
+                    container.appendChild(span);
+                });
+            } else { container.style.display = 'none'; }
+        } catch(e) { console.error(e); }
+    }
+
+    function addBlock(count, keywords) {
+        var template = document.getElementById('block-template');
+        var container = document.getElementById('blocks-container');
+
+        var clone = template.content.cloneNode(true);
+        var block = clone.querySelector('.block-card');
+
+        blockCounter++;
+        block.dataset.blockId = blockCounter;
+        block.querySelector('.block-number').textContent = blockCounter;
+
+        if (count) {
+            block.querySelector('.block-count').value = count;
+        }
+
+        var keywordsInput = block.querySelector('.block-keywords');
+        if (keywords) {
+            keywordsInput.value = keywords;
+        }
+
+        // Привязываем автокомплит задач к полю ключевых слов блока
+        keywordsInput.addEventListener('input', function() {
+            showBlockKeywordSuggestions(this);
+        });
+
+        container.appendChild(clone);
+        updateBlockNumbers();
+    }
+
+    function removeBlock(btn) {
+        var block = btn.closest('.block-card');
+        var blocks = document.querySelectorAll('.block-card');
+
+        if (blocks.length <= 1) {
+            alert('Должен остаться хотя бы один блок');
+            return;
+        }
+
+        block.remove();
+        updateBlockNumbers();
+    }
+
+    function updateBlockNumbers() {
+        var blocks = document.querySelectorAll('.block-card');
+        blocks.forEach(function(block, index) {
+            block.querySelector('.block-number').textContent = index + 1;
+        });
+    }
+
+    // Перед отправкой формы собираем блоки в JSON
+    document.getElementById('templateForm').addEventListener('submit', function(e) {
+        var blocks = [];
+        document.querySelectorAll('.block-card').forEach(function(block) {
+            var count = parseInt(block.querySelector('.block-count').value) || 1;
+            var keywords = block.querySelector('.block-keywords').value.trim();
+
+            blocks.push({
+                count: count,
+                keywords: keywords
+            });
+        });
+
+        document.getElementById('blocksInput').value = JSON.stringify(blocks);
+    });
+    </script>
+
+    <style>
+    .block-card {
+        border: 2px solid var(--primary-green);
+        border-radius: 8px;
+        padding: 15px;
+        background: #fafafa;
+        margin-bottom: 15px;
+    }
+
+    .block-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 10px;
+    }
+
+    .block-title {
+        font-weight: bold;
+        color: var(--primary-green);
+    }
+
+    .btn-remove-block {
+        background: none;
+        border: 1px solid #dc3545;
+        color: #dc3545;
+        padding: 3px 8px;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 0.9em;
+    }
+
+    .btn-remove-block:hover {
+        background: #dc3545;
+        color: white;
+    }
+
+    .block-row {
+        display: flex;
+        gap: 15px;
+        align-items: flex-end;
+    }
+
+    .block-field {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .block-field label {
+        font-size: 0.9em;
+        color: #666;
+        margin-bottom: 5px;
+    }
+
+    .block-count {
+        width: 80px;
+    }
+
+    .block-keywords-field {
+        flex: 1;
+        position: relative;
+    }
+
+    .keyword-suggestions {
+        position: absolute;
+        top: 100%;
+        left: 0;
+        right: 0;
+        background: white;
+        border: 1px solid #ddd;
+        border-radius: 4px;
+        padding: 10px;
+        margin-top: 5px;
+        z-index: 100;
+        display: none;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+
+    @media (max-width: 600px) {
+        .block-row {
+            flex-direction: column;
+            align-items: stretch;
+        }
+        .block-count {
+            width: 100%;
+        }
+    }
+    </style>
+{% endblock %}

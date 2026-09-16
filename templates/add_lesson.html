@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Новое занятие — АРЕТЕ{% endblock %}
+
+{% block content %}
+<h2>Новое занятие</h2>
+
+<form method="post" class="form-container">
+    <div class="form-group">
+        <label>Ученик *</label>
+        <select name="student_id" class="form-control" required>
+            <option value="">— Выберите ученика —</option>
+            {% for s in students %}
+            <option value="{{ s.id }}" {% if preselected_student == s.id|string %}selected{% endif %}>
+                {{ s.name }}{% if s.grade %}, {{ s.grade }} класс{% endif %}
+                {% if s.subject %} ({{ s.subject }}){% endif %}
+            </option>
+            {% endfor %}
+        </select>
+    </div>
+
+    <div class="form-row">
+        <div class="form-group">
+            <label>Дата *</label>
+            <input type="date" name="date" class="form-control" required
+                   value="{{ today }}" id="lesson-date">
+        </div>
+
+        <div class="form-group">
+            <label>Время</label>
+            <input type="time" name="time" class="form-control" id="lesson-time">
+        </div>
+
+        <div class="form-group">
+            <label>Длительность (мин)</label>
+            <select name="duration" class="form-control">
+                <option value="30">30 мин</option>
+                <option value="45">45 мин</option>
+                <option value="60" selected>60 мин</option>
+                <option value="90">90 мин</option>
+                <option value="120">120 мин</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="form-group">
+        <label>Тема / Краткое описание</label>
+        <input type="text" name="topic" class="form-control"
+               placeholder="Подобные треугольники, задача №234...">
+    </div>
+
+    <div class="form-group">
+        <label>Стоимость (₽)</label>
+        <input type="number" name="price" class="form-control" placeholder="Оставьте пустым для ставки по умолчанию">
+    </div>
+
+    <div class="form-group">
+        <label>Подробное описание</label>
+        <div class="editor-wrapper">
+            <div class="editor-tabs">
+                <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'lesson', 'code')">Редактирование</button>
+                <button type="button" class="tab-btn" onclick="openEditorTab(event, 'lesson', 'preview')">Просмотр</button>
+            </div>
+            <div class="editor-content-area">
+                <div id="pane-lesson-code" class="tab-pane active">
+                    <textarea name="content" id="input-lesson"
+                              placeholder="Что делали, что прошли, заметки..."
+                              oninput="renderEditorPreview('lesson')"></textarea>
+                </div>
+                <div id="pane-lesson-preview" class="tab-pane"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="action-bar">
+        <a href="javascript:history.back()" class="btn btn-secondary">Отмена</a>
+        <button type="submit" class="btn btn-success">Сохранить</button>
+    </div>
+</form>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Устанавливаем сегодняшнюю дату
+    var today = new Date().toISOString().split('T')[0];
+    document.getElementById('lesson-date').value = today;
+});
+</script>
+
+
+{% endblock %}

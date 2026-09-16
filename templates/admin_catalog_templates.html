@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Шаблоны каталога (Админ){% endblock %}
+{% block content %}
+    <h2>Управление шаблонами каталога</h2>
+    <div style="display:flex; justify-content:space-between; margin-bottom:20px;" class="no-print">
+        <input type="text" id="adminSearch" class="form-control" style="max-width:300px;" placeholder="Поиск по названию..." oninput="filterAdmin()">
+        <a href="/admin/catalog/templates/add" class="btn btn-success">Добавить шаблон</a>
+    </div>
+
+    <table class="table" id="adminTable">
+        <thead><tr><th>ID</th><th>Название</th><th>Ключевые слова</th><th>Блоков</th><th>Действия</th></tr></thead>
+        <tbody>
+            {% for t in templates %}
+            <tr data-search="{{ t.title }} {{ t.keywords }}">
+                <td>{{ t.id }}</td>
+                <td>{{ t.title or 'Без названия' }}</td>
+                <td>{{ t.keywords }}</td>
+                <td>{{ t.block_count }}</td>
+                <td>
+                    <a href="/admin/catalog/templates/edit/{{ t.id }}" class="btn btn-sm btn-secondary">✎</a>
+                    <a href="/admin/catalog/templates/delete/{{ t.id }}" class="btn btn-sm btn-secondary" style="color:red;" onclick="return confirm('Удалить?')">✕</a>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <script>
+        function filterAdmin() {
+            var input = document.getElementById('adminSearch').value.toLowerCase();
+            var rows = document.getElementById('adminTable').getElementsByTagName('tr');
+            for (var i = 1; i < rows.length; i++) {
+                var text = rows[i].getAttribute('data-search').toLowerCase();
+                if (text.includes(input)) rows[i].style.display = "";
+                else rows[i].style.display = "none";
+            }
+        }
+    </script>
+{% endblock %}

@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block title %}Банк тестовых вопросов{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h2>🧪 Банк тестовых вопросов</h2>
+    <a href="/admin/quiz-questions/add" class="btn btn-success">+ Добавить вопрос</a>
+</div>
+
+<!-- Поиск -->
+<div class="search-section">
+    <form method="get" action="/admin/quiz-questions" class="search-form">
+        <input type="text" name="q" value="{{ query or '' }}" placeholder="Поиск по тексту или ключевым словам..." class="form-control">
+        <button type="submit" class="btn btn-primary">Найти</button>
+        {% if query %}
+        <a href="/admin/quiz-questions" class="btn btn-secondary">Сбросить</a>
+        {% endif %}
+    </form>
+</div>
+
+<!-- Статистика -->
+<div class="stats-bar">
+    <span>Всего вопросов: <strong>{{ total }}</strong></span>
+</div>
+
+<!-- Список вопросов -->
+{% if questions %}
+<div class="tasks-grid">
+    {% for q in questions %}
+    <div class="task-card" onclick="toggleQuestionDetails({{ loop.index }})">
+        <div class="task-card-header">
+            <span class="task-id">#{{ q.id }}</span>
+            <span class="task-date">{{ q.created_at[:10] if q.created_at else '' }}</span>
+            <span class="quiz-type-badge {% if q.type == 'multiple_choice' %}type-mc{% else %}type-sc{% endif %}">
+                {% if q.type == 'multiple_choice' %}Выбор{% else %}Строка{% endif %}
+            </span>
+        </div>
+
+        <div class="task-card-condition">
+            {{ q.question[:150] }}{% if q.question|length > 150 %}...{% endif %}
+        </div>
+
+        {% if q.keywords %}
+        <div class="task-card-keywords">
+            {% for kw in q.keywords.split(',')[:4] %}
+            <span class="keyword-tag">{{ kw.strip() }}</span>
+            {% endfor %}
+            {% if q.keywords.split(',')|length > 4 %}
+            <span class="keyword-more">+{{ q.keywords.split(',')|length - 4 }}</span>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <div class="task-card-actions" onclick="event.stopPropagation()">
+            <a href="/admin/quiz-questions/edit/{{ q.id }}" class="btn btn-sm btn-primary">Редактировать</a>
+            <form method="post" action="/admin/quiz-questions/delete/{{ q.id }}" style="display: inline;" onsubmit="return confirm('Удалить вопрос?');">
+                <button type="submit" class="btn btn-sm btn-danger">Удалить</button>
+            </form>
+        </div>
+
+        <!-- Расширенный просмотр -->
+        <div class="task-details" id="details-{{ loop.index }}" style="display: none;">
+            {% if q.type == 'multiple_choice' %}
+            <div class="task-details-section">
+                <strong>Варианты ответа:</strong>
+                <div class="task-details-content">
+                    {% for opt in q.options %}
+                    <div>{{ loop.index }}. {{ opt }}</div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% elif q.type == 'string_check' %}
+            <div class="task-details-section">
+                <strong>Правильный ответ:</strong>
+                <div class="task-details-content">{{ q.correct_answer }}</div>
+            </div>
+            {% endif %}
+            {% if q.explanation %}
+            <div class="task-details-section">
+                <strong>Пояснение:</strong>
+                <div class="task-details-content">{{ q.explanation }}</div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<!-- Пагинация -->
+{% if total_pages > 1 %}
+<div class="pagination">
+    {% if page > 1 %}
+    <a href="/admin/quiz-questions?page={{ page - 1 }}{% if query %}&q={{ query }}{% endif %}" class="btn btn-sm btn-secondary">← Назад</a>
+    {% endif %}
+
+    <span class="page-info">Страница {{ page }} из {{ total_pages }}</span>
+
+    {% if page < total_pages %}
+    <a href="/admin/quiz-questions?page={{ page + 1 }}{% if query %}&q={{ query }}{% endif %}" class="btn btn-sm btn-secondary">Вперёд →</a>
+    {% endif %}
+</div>
+{% endif %}
+
+{% else %}
+<div class="empty-state">
+    <p>Тестовые вопросы не найдены.</p>
+    {% if query %}
+    <a href="/admin/quiz-questions">Сбросить поиск</a>
+    {% else %}
+    <a href="/admin/quiz-questions/add">Добавить первый вопрос</a>
+    {% endif %}
+</div>
+{% endif %}
+
+<a href="/admin" class="btn btn-secondary" style="margin-top: 20px;">← Админка</a>
+
+<script>
+function toggleQuestionDetails(index) {
+    var details = document.getElementById('details-' + index);
+    if (details.style.display === 'none') {
+        details.style.display = 'block';
+    } else {
+        details.style.display = 'none';
+    }
+}
+</script>
+
+<style>
+.quiz-type-badge {
+    padding: 2px 10px;
+    border-radius: 10px;
+    font-size: 0.75em;
+    font-weight: 500;
+}
+
+.type-mc {
+    background: #e7f3ff;
+    color: #0066cc;
+}
+
+.type-sc {
+    background: #e7ffe7;
+    color: #2d7d2d;
+}
+</style>
+{% endblock %}

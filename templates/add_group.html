@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Создание группы — АРЕТЕ{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <a href="/my/groups" class="back-link">← К списку групп</a>
+</div>
+
+<h2>Создание группы</h2>
+
+<form method="post" class="form-page">
+    <div class="form-group">
+        <label>Название группы *</label>
+        <input type="text" name="name" class="form-control" required placeholder="Например: ЕГЭ математика, группа А">
+    </div>
+
+    <div class="form-group">
+        <label>Предмет</label>
+        <input type="text" name="subject" class="form-control" placeholder="Математика">
+    </div>
+
+    <div class="form-group">
+        <label>Базовая ставка (₽/час)</label>
+        <input type="number" name="hourly_rate" class="form-control" placeholder="1000">
+        <small class="text-muted">Можно переопределить для каждого ученика</small>
+    </div>
+
+    <div class="form-group">
+        <label>Заметки</label>
+        <textarea name="notes" class="form-control" rows="3" placeholder="Дополнительная информация о группе"></textarea>
+    </div>
+
+    <div class="form-actions">
+        <a href="/my/groups" class="btn btn-secondary">Отмена</a>
+        <button type="submit" class="btn btn-success">Создать группу</button>
+    </div>
+</form>
+{% endblock %}

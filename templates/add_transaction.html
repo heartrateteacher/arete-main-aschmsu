@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Внести оплату — АРЕТЕ{% endblock %}
+
+{% block content %}
+<h2>Внести оплату</h2>
+
+<div class="student-info">
+    <p><strong>Ученик:</strong> {{ student.name }}</p>
+    <p><strong>Текущий баланс:</strong>
+        <span class="{% if balance < 0 %}negative{% elif balance > 0 %}positive{% endif %}">
+            {{ balance }} ₽
+        </span>
+    </p>
+</div>
+
+<form method="post" class="form-container">
+    <div class="form-group">
+        <label>Тип</label>
+        <select name="trans_type" class="form-control" id="trans_type">
+            <option value="payment">Оплата от ученика</option>
+            <option value="lesson">Стоимость занятия</option>
+            <option value="adjustment">Корректировка баланса</option>
+        </select>
+    </div>
+
+    <div class="form-group">
+        <label>Сумма (₽) *</label>
+        <input type="number" name="amount" class="form-control" required
+               placeholder="Введите сумму">
+    </div>
+
+    <div class="form-group" id="description_group">
+        <label>Комментарий</label>
+        <input type="text" name="description" class="form-control"
+               placeholder="За что оплата / комментарий">
+    </div>
+
+    <div class="action-bar">
+        <a href="/my/students/{{ student.id }}" class="btn btn-secondary">Отмена</a>
+        <button type="submit" class="btn btn-success">Сохранить</button>
+    </div>
+</form>
+
+<script>
+document.getElementById('trans_type').addEventListener('change', function() {
+    var descGroup = document.getElementById('description_group');
+    if (this.value === 'payment') {
+        descGroup.style.display = 'block';
+    } else {
+        descGroup.style.display = 'none';
+    }
+});
+</script>
+
+<style>
+.student-info {
+    background: #f8f9fa;
+    padding: 15px;
+    border-radius: 8px;
+    margin-bottom: 20px;
+}
+
+.student-info p {
+    margin: 5px 0;
+}
+
+.negative { color: #dc3545; }
+.positive { color: #28a745; }
+</style>
+{% endblock %}

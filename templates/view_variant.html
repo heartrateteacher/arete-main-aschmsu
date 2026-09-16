@@ -1,0 +1,423 @@
+{% extends "base.html" %}
+{% block title %}{{ variant.title or 'Вариант' }}{% endblock %}
+
+{% block content %}
+<div class="variant-header">
+    <div class="variant-title-section">
+        <h2 id="variantTitleDisplay">{{ variant.title or 'Вариант без названия' }}</h2>
+        <button onclick="showEditTitle()" class="btn btn-sm btn-secondary" id="editTitleBtn">✏️ Изменить</button>
+    </div>
+
+    <form id="editTitleForm" method="post" action="/my/variants/{{ variant.id }}/title" style="display: none; gap: 10px; align-items: center;">
+        <input type="text" name="title" value="{{ variant.title or '' }}" class="form-control" style="max-width: 300px;">
+        <button type="submit" class="btn btn-sm btn-success">Сохранить</button>
+        <button type="button" onclick="hideEditTitle()" class="btn btn-sm btn-secondary">Отмена</button>
+    </form>
+
+    <div class="variant-meta">
+        <span>{{ variant.created_at[:10] if variant.created_at else '' }}</span>
+        <span>{{ variant.tasks|length }} задач</span>
+    </div>
+</div>
+
+<div class="variant-controls">
+    <div class="control-group">
+        <span class="control-label">Показать:</span>
+        <button onclick="toggleAll('hint', true)" class="btn btn-sm btn-outline">Все подсказки</button>
+        <button onclick="toggleAll('hint', false)" class="btn btn-sm btn-outline">Скрыть подсказки</button>
+        <button onclick="toggleAll('solution', true)" class="btn btn-sm btn-outline">Все решения</button>
+        <button onclick="toggleAll('solution', false)" class="btn btn-sm btn-outline">Скрыть решения</button>
+        <button onclick="toggleAll('answer', true)" class="btn btn-sm btn-outline">Все ответы</button>
+        <button onclick="toggleAll('answer', false)" class="btn btn-sm btn-outline">Скрыть ответы</button>
+    </div>
+    <div class="control-group">
+        <button onclick="window.print()" class="btn btn-info">🖨 Печать</button>
+        <button onclick="openAssignModal('variant', {{ variant.id }}, '{{ (variant.title or "Подборка")|e }}')" class="btn btn-success">📤 Отправить ученику</button>
+    </div>
+</div>
+
+<div class="tasks-list">
+{% for task in variant.tasks %}
+<div class="task-item" data-task-id="{{ task.task_id }}">
+    <div class="task-header">
+        <div class="task-header-left">
+            <span class="task-number">Задание {{ loop.index }}</span>
+            <span class="task-id-badge">ID: {{ task.task_id }}</span>
+        </div>
+        <div class="task-actions no-print">
+            <button class="btn-favorite {% if task.task_id in favorite_ids %}active{% endif %}"
+                    onclick="toggleFavorite({{ task.task_id }}, this)"
+                    title="Добавить в избранное">
+                <span>{% if task.task_id in favorite_ids %}★{% else %}☆{% endif %}</span> Избранное
+            </button>
+        </div>
+    </div>
+
+    {% if task.keywords %}
+    <div class="task-keywords">
+        <small>Ключевые слова: {{ task.keywords }}</small>
+    </div>
+    {% endif %}
+
+    <div class="task-condition editor-content" id="vt-cond-{{ loop.index0 }}"></div>
+
+    {% if task.hint %}
+    <div class="task-field" data-field="hint">
+        <span class="field-badge" onclick="toggleField(this)">📄 Подсказка</span>
+        <div class="field-content" style="display: none;" id="vt-hint-{{ loop.index0 }}"></div>
+    </div>
+    {% endif %}
+
+    {% if task.solution %}
+    <div class="task-field" data-field="solution">
+        <span class="field-badge" onclick="toggleField(this)">📝 Решение</span>
+        <div class="field-content" style="display: none;" id="vt-sol-{{ loop.index0 }}"></div>
+    </div>
+    {% endif %}
+
+    {% if task.answer %}
+    <div class="task-field" data-field="answer">
+        <span class="field-badge" onclick="toggleField(this)">✓ Ответ</span>
+        <div class="field-content" style="display: none;" id="vt-ans-{{ loop.index0 }}"></div>
+    </div>
+    {% endif %}
+</div>
+{% endfor %}
+</div>
+
+<div class="bottom-actions no-print">
+    <a href="/my/variants" class="btn btn-secondary">← Мои варианты</a>
+</div>
+
+<!-- МОДАЛЬНОЕ ОКНО ОТПРАВКИ -->
+<div id="assignModal" class="modal-overlay" onclick="closeAssignModal(event)">
+    <div class="modal-card" onclick="event.stopPropagation()" style="max-width:600px; max-height:85vh; overflow-y:auto;">
+        <div class="modal-header">
+            <span>📤 Отправить <span id="assignTypeLabel">подборку</span></span>
+            <span class="modal-close" onclick="closeAssignModal()">&times;</span>
+        </div>
+        <div class="modal-body">
+            <p class="assign-modal-title" id="assignModalTitle"></p>
+            <div class="assign-section">
+                <h4>Ученики</h4>
+                <div id="assignStudentsList" class="assign-recipients"></div>
+            </div>
+            <div class="assign-section">
+                <h4>Группы</h4>
+                <div id="assignGroupsList" class="assign-recipients"></div>
+            </div>
+            <div class="assign-section">
+                <label class="assign-label">Название (необязательно):</label>
+                <input type="text" id="assignTitle" class="form-control" placeholder="Оставьте пустым для использования названия подборки">
+            </div>
+            <div class="assign-section visibility-section" id="visibilitySection">
+                <h4>Настройка видимости</h4>
+                <div class="visibility-bulk">
+                    <label class="visibility-bulk-item"><input type="checkbox" id="bulkShowHint" onchange="bulkToggle('hint', this.checked)"><span>Показать все подсказки</span></label>
+                    <label class="visibility-bulk-item"><input type="checkbox" id="bulkShowSolution" onchange="bulkToggle('solution', this.checked)"><span>Показать все решения</span></label>
+                    <label class="visibility-bulk-item"><input type="checkbox" id="bulkShowAnswer" onchange="bulkToggle('answer', this.checked)"><span>Показать все ответы</span></label>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline" onclick="toggleFineTuning()" id="fineTuningToggle">▸ Точная настройка для каждой задачи</button>
+                <div id="fineTuningBlock" style="display:none; margin-top:10px;">
+                    <table class="visibility-table" id="visibilityTable">
+                        <thead><tr><th>Задача</th><th>Показать</th><th>Подсказка</th><th>Решение</th><th>Ответ</th></tr></thead>
+                        <tbody id="visibilityTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button onclick="closeAssignModal()" class="btn btn-secondary">Отмена</button>
+            <button onclick="submitAssign()" class="btn btn-success">Отправить</button>
+        </div>
+    </div>
+</div>
+
+<script>
+var favoriteIds = {{ favorite_ids|tojson|safe }};
+var assignType = '';
+var assignId = 0;
+var assignTasks = [];
+
+// Данные для рендеринга
+var variantTasksRaw = [
+    {% for task in variant.tasks %}
+    {
+        condition: {{ task.condition|tojson|safe }},
+        hint: {{ task.hint|tojson|safe if task.hint else 'null' }},
+        solution: {{ task.solution|tojson|safe if task.solution else 'null' }},
+        answer: {{ task.answer|tojson|safe if task.answer else 'null' }}
+    }{% if not loop.last %},{% endif %}
+    {% endfor %}
+];
+
+document.addEventListener('DOMContentLoaded', function() {
+    // Рендерим контент через safeMarkdown
+    variantTasksRaw.forEach(function(item, i) {
+        var condEl = document.getElementById('vt-cond-' + i);
+        if (condEl) condEl.innerHTML = safeMarkdown(item.condition);
+
+        if (item.hint) {
+            var hintEl = document.getElementById('vt-hint-' + i);
+            if (hintEl) hintEl.innerHTML = safeMarkdown(item.hint);
+        }
+        if (item.solution) {
+            var solEl = document.getElementById('vt-sol-' + i);
+            if (solEl) solEl.innerHTML = safeMarkdown(item.solution);
+        }
+        if (item.answer) {
+            var ansEl = document.getElementById('vt-ans-' + i);
+            if (ansEl) ansEl.innerHTML = safeMarkdown(item.answer);
+        }
+    });
+
+    // Рендерим MathJax
+    if (window.MathJax && window.MathJax.typesetPromise) {
+        MathJax.typesetPromise();
+    }
+});
+
+function toggleFavorite(taskId, btn) {
+    fetch('/favorites/toggle/' + taskId, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'}
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+        if (data.error) { alert('Ошибка: ' + data.error); return; }
+        var icon = btn.querySelector('span');
+        if (data.in_favorites) {
+            icon.textContent = '★';
+            btn.classList.add('active');
+            favoriteIds.push(taskId);
+        } else {
+            icon.textContent = '☆';
+            btn.classList.remove('active');
+            favoriteIds = favoriteIds.filter(function(id) { return id !== taskId; });
+        }
+    })
+    .catch(function(err) { alert('Ошибка соединения'); });
+}
+
+function toggleField(badge) {
+    var content = badge.nextElementSibling;
+    if (content.style.display === 'none' || !content.style.display) {
+        content.style.display = 'block';
+        badge.classList.add('active');
+        if (window.MathJax) MathJax.typesetPromise([content]);
+    } else {
+        content.style.display = 'none';
+        badge.classList.remove('active');
+    }
+}
+
+function toggleAll(fieldType, show) {
+    document.querySelectorAll('.task-field[data-field="' + fieldType + '"]').forEach(function(field) {
+        var badge = field.querySelector('.field-badge');
+        var content = field.querySelector('.field-content');
+        if (show) {
+            content.style.display = 'block';
+            badge.classList.add('active');
+        } else {
+            content.style.display = 'none';
+            badge.classList.remove('active');
+        }
+    });
+    if (show && window.MathJax) MathJax.typesetPromise();
+}
+
+function showEditTitle() {
+    document.getElementById('variantTitleDisplay').style.display = 'none';
+    document.getElementById('editTitleBtn').style.display = 'none';
+    document.getElementById('editTitleForm').style.display = 'flex';
+}
+
+function hideEditTitle() {
+    document.getElementById('variantTitleDisplay').style.display = 'block';
+    document.getElementById('editTitleBtn').style.display = 'inline-block';
+    document.getElementById('editTitleForm').style.display = 'none';
+}
+
+function openAssignModal(type, id, title) {
+    assignType = type;
+    assignId = id;
+    if (type === 'variant') {
+        document.getElementById('assignTypeLabel').textContent = 'подборку';
+        document.getElementById('visibilitySection').style.display = 'block';
+        assignTasks = [];
+        document.querySelectorAll('.task-item').forEach(function(item, idx) {
+            var taskId = item.getAttribute('data-task-id');
+            var taskEl = item.querySelector('.task-number');
+            var taskName = taskEl ? taskEl.textContent : 'Задача ' + (idx + 1);
+            assignTasks.push({position: idx + 1, id: taskId, name: taskName});
+        });
+        buildVisibilityTable('variant');
+    } else {
+        document.getElementById('assignTypeLabel').textContent = 'материал';
+        document.getElementById('visibilitySection').style.display = 'none';
+    }
+    document.getElementById('assignModalTitle').textContent = title;
+    document.getElementById('assignTitle').value = '';
+    document.getElementById('bulkShowHint').checked = false;
+    document.getElementById('bulkShowSolution').checked = false;
+    document.getElementById('bulkShowAnswer').checked = false;
+    document.getElementById('fineTuningBlock').style.display = 'none';
+    document.getElementById('fineTuningToggle').textContent = '▸ Точная настройка для каждой задачи';
+    fetch('/my/assign-modal-data')
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            var studentsHtml = '';
+            data.students.forEach(function(s) {
+                studentsHtml += '<label class="assign-recipient-item"><input type="checkbox" name="student_ids" value="' + s.id + '"><span>' + s.name + (s.grade ? ' (' + s.grade + ' класс)' : '') + '</span></label>';
+            });
+            document.getElementById('assignStudentsList').innerHTML = studentsHtml || '<p class="empty-hint">Нет учеников</p>';
+            var groupsHtml = '';
+            data.groups.forEach(function(g) {
+                groupsHtml += '<label class="assign-recipient-item"><input type="checkbox" name="group_ids" value="' + g.id + '"><span>' + g.name + ' (' + g.student_count + ' чел.)</span></label>';
+            });
+            document.getElementById('assignGroupsList').innerHTML = groupsHtml || '<p class="empty-hint">Нет групп</p>';
+        });
+    document.getElementById('assignModal').style.display = 'flex';
+}
+
+function closeAssignModal(event) {
+    if (event && event.target !== document.getElementById('assignModal')) return;
+    document.getElementById('assignModal').style.display = 'none';
+}
+
+function buildVisibilityTable(type) {
+    var tbody = document.getElementById('visibilityTableBody');
+    tbody.innerHTML = '';
+    assignTasks.forEach(function(task, idx) {
+        var row = document.createElement('tr');
+        row.innerHTML = '<td class="vis-task-name">' + task.name + '</td>' +
+            '<td class="vis-checkbox"><input type="checkbox" checked class="vis-cb vis-cb-show" data-position="' + task.position + '" data-field="show_task"></td>' +
+            '<td class="vis-checkbox"><input type="checkbox" class="vis-cb vis-cb-hint" data-position="' + task.position + '" data-field="show_hint"></td>' +
+            '<td class="vis-checkbox"><input type="checkbox" class="vis-cb vis-cb-solution" data-position="' + task.position + '" data-field="show_solution"></td>' +
+            '<td class="vis-checkbox"><input type="checkbox" class="vis-cb vis-cb-answer" data-position="' + task.position + '" data-field="show_answer"></td>';
+        tbody.appendChild(row);
+    });
+}
+
+function toggleFineTuning() {
+    var block = document.getElementById('fineTuningBlock');
+    var btn = document.getElementById('fineTuningToggle');
+    if (block.style.display === 'none') {
+        block.style.display = 'block';
+        btn.textContent = '▾ Точная настройка для каждой задачи';
+    } else {
+        block.style.display = 'none';
+        btn.textContent = '▸ Точная настройка для каждой задачи';
+    }
+}
+
+function bulkToggle(field, checked) {
+    document.querySelectorAll('.vis-cb-' + field).forEach(function(cb) { cb.checked = checked; });
+}
+
+function getVisibilitySettings() {
+    var settings = [];
+    var positionMap = {};
+    document.querySelectorAll('.vis-cb').forEach(function(cb) {
+        var pos = cb.getAttribute('data-position');
+        var field = cb.getAttribute('data-field');
+        if (!positionMap[pos]) positionMap[pos] = {position: parseInt(pos), show_task: 1, show_hint: 0, show_solution: 0, show_answer: 0};
+        positionMap[pos][field] = cb.checked ? 1 : 0;
+    });
+    for (var pos in positionMap) settings.push(positionMap[pos]);
+    return settings;
+}
+
+function submitAssign() {
+    var studentIds = [], groupIds = [];
+    document.querySelectorAll('#assignStudentsList input[type="checkbox"]:checked').forEach(function(cb) { studentIds.push(cb.value); });
+    document.querySelectorAll('#assignGroupsList input[type="checkbox"]:checked').forEach(function(cb) { groupIds.push(cb.value); });
+    if (studentIds.length === 0 && groupIds.length === 0) { alert('Выберите хотя бы одного ученика или группу'); return; }
+    var title = document.getElementById('assignTitle').value;
+    var visibilitySettings = getVisibilitySettings();
+    var formData = new FormData();
+    studentIds.forEach(function(id) { formData.append('student_ids', id); });
+    groupIds.forEach(function(id) { formData.append('group_ids', id); });
+    formData.append('title', title);
+    formData.append('visibility', JSON.stringify(visibilitySettings));
+    var url = '';
+    if (assignType === 'variant') {
+        formData.append('variant_id', assignId);
+        url = '/assign-variant';
+    } else {
+        formData.append('collection_id', assignId);
+        url = '/assign-collection';
+    }
+    fetch(url, { method: 'POST', body: formData })
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            if (data.success) { alert('Успешно отправлено!'); document.getElementById('assignModal').style.display = 'none'; }
+            else { alert('Ошибка: ' + (data.message || 'Не удалось отправить')); }
+        })
+        .catch(function(err) { alert('Ошибка соединения'); });
+}
+</script>
+
+<style>
+.variant-header { margin-bottom: 15px; }
+.variant-title-section { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.variant-title-section h2 { margin: 0; font-size: 1.3em; }
+#editTitleForm { display: none; gap: 10px; align-items: center; }
+.variant-meta { display: flex; gap: 15px; font-size: 0.85em; color: #888; }
+.variant-controls { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 15px; padding: 10px; background: #f8f8f8; border-radius: 6px; }
+.control-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.control-label { font-weight: 500; color: #666; font-size: 0.85em; }
+.btn-outline { background: white; border: 1px solid #ddd; color: #666; padding: 4px 10px; font-size: 0.8em; }
+.btn-outline:hover { background: #f0f0f0; }
+.tasks-list { display: flex; flex-direction: column; gap: 12px; }
+.task-item { border: 1px solid #ddd; border-radius: 6px; padding: 12px; background: white; }
+.task-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid #eee; }
+.task-header-left { display: flex; align-items: center; gap: 10px; }
+.task-number { font-weight: 600; color: #333; }
+.task-id-badge { background: #f0f0f0; color: #666; padding: 2px 8px; border-radius: 10px; font-size: 0.75em; }
+.task-actions { display: flex; gap: 6px; }
+.task-keywords { color: #888; font-size: 0.8em; margin-bottom: 8px; }
+.task-condition { line-height: 1.5; margin-bottom: 10px; }
+.task-field { margin-bottom: 8px; }
+.field-badge { display: inline-block; padding: 3px 12px; background: #f5f5f5; border-radius: 15px; cursor: pointer; font-size: 0.8em; color: #666; }
+.field-badge:hover { background: #e8e8e8; }
+.field-badge.active { background: #333; color: white; }
+.field-content { padding: 10px; background: #fafafa; border-radius: 4px; margin-top: 6px; border-left: 2px solid #333; font-size: 0.9em; line-height: 1.5; }
+.editor-content { white-space: normal; }
+.bottom-actions { display: flex; justify-content: center; gap: 15px; margin-top: 20px; }
+.btn-favorite { background: none; border: 1px solid #ddd; color: #888; padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 0.8em; transition: all 0.2s; }
+.btn-favorite:hover { background: #fff8e6; border-color: #ffc107; color: #856404; }
+.btn-favorite.active { background: #ffc107; border-color: #ffc107; color: white; }
+.assign-section { margin-bottom: 15px; }
+.assign-section h4 { margin: 0 0 8px 0; font-size: 0.95em; color: #555; }
+.assign-recipients { max-height: 200px; overflow-y: auto; border: 1px solid #ddd; border-radius: 4px; padding: 8px; }
+.assign-recipient-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 4px; cursor: pointer; }
+.assign-recipient-item:hover { background: #f5f5f5; }
+.assign-recipient-item input[type="checkbox"] { margin: 0; }
+.assign-label { font-weight: 500; margin-bottom: 5px; display: block; }
+.assign-modal-title { font-weight: 500; margin-bottom: 10px; }
+.empty-hint { color: #888; font-size: 0.9em; text-align: center; padding: 10px; }
+.visibility-section { margin-top: 10px; border-top: 1px solid #eee; padding-top: 10px; }
+.visibility-section h4 { margin: 0 0 10px 0; font-size: 1em; }
+.visibility-bulk { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.visibility-bulk-item { display: flex; align-items: center; gap: 8px; font-size: 0.9em; cursor: pointer; }
+.visibility-bulk-item input[type="checkbox"] { margin: 0; }
+.visibility-table { width: 100%; border-collapse: collapse; font-size: 0.85em; }
+.visibility-table th { background: #f5f5f5; padding: 6px 8px; text-align: left; border-bottom: 1px solid #ddd; font-weight: 500; }
+.visibility-table td { padding: 4px 8px; border-bottom: 1px solid #eee; }
+.vis-task-name { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vis-checkbox { text-align: center; }
+.vis-cb { width: 16px; height: 16px; cursor: pointer; }
+@media (max-width: 600px) {
+    .variant-controls { flex-direction: column; align-items: flex-start; }
+    .control-group { width: 100%; }
+    .task-header { flex-direction: column; align-items: flex-start; gap: 8px; }
+    .task-actions { width: 100%; flex-wrap: wrap; }
+}
+@media print {
+    .variant-controls, .task-actions, .bottom-actions, #editTitleBtn { display: none !important; }
+    .task-item { break-inside: avoid; border: none; padding: 10px 0; }
+    .field-content { display: block !important; background: white; border: none; padding: 5px 0; }
+}
+</style>
+{% endblock %}

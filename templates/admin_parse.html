@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}Парсер задач{% endblock %}
+
+{% block content %}
+<h2>🤖 Парсер задач</h2>
+<a href="/admin">← Админка</a>
+
+{% if error %}
+<div style="margin: 20px 0; padding: 15px; background: #f8d7da; border: 1px solid #f5c6cb; border-radius: 4px; color: #721c24;">
+    <strong>Ошибка:</strong> {{ error }}
+</div>
+{% endif %}
+
+<form method="post" style="margin-top: 20px;">
+    <!-- Выбор режима парсинга -->
+    <div class="spec-bar">
+        <label>Режим парсинга:</label>
+        <select name="parse_profile">
+            {% for p in prompts %}
+            <option value="{{ p.id }}" {% if p.id|string == default_id %}selected{% endif %}>{{ p.name }}</option>
+            {% endfor %}
+        </select>
+    </div>
+
+    <!-- Поле ввода -->
+    <div class="form-group">
+        <div class="editor-wrapper" id="container-raw">
+            <div class="editor-tabs">
+                <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'raw', 'editor')">Редактор</button>
+                <button type="button" class="tab-btn" onclick="openEditorTab(event, 'raw', 'preview')">Просмотр</button>
+            </div>
+            <div class="editor-content-area">
+                <div id="pane-raw-editor" class="tab-pane active">
+                    <textarea name="raw_text" id="input-raw" rows="20" placeholder="Вставьте текст с задачами...">{{ raw_text or '' }}</textarea>
+                </div>
+                <div id="pane-raw-preview" class="tab-pane"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="action-bar">
+        <button type="submit" class="btn btn-success btn-main">🤖 Рассортировать</button>
+    </div>
+</form>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    var textarea = document.getElementById('input-raw');
+    if (textarea && textarea.value.trim()) {
+        renderEditorPreview('raw');
+    }
+});
+</script>
+
+<style>
+.spec-bar {
+    background-color: var(--primary-green);
+    color: white;
+    padding: 10px 20px;
+    border-radius: 5px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 20px;
+    font-size: 15px;
+}
+.spec-bar label {
+    margin: 0;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.spec-bar select {
+    background-color: white;
+    color: var(--text-main);
+    border: none;
+    padding: 8px 15px;
+    border-radius: 4px;
+    margin-left: 15px;
+    cursor: pointer;
+    flex-grow: 1;
+    max-width: 400px;
+}
+
+.action-bar {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    margin-top: 20px;
+    max-width: 100%;
+}
+
+.btn-main {
+    min-width: 200px;
+}
+</style>
+{% endblock %}

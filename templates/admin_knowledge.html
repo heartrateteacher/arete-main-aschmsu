@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}База знаний{% endblock %}
+{% block content %}
+    <h2>📚 База знаний</h2>
+    <a href="/admin">← Админка</a>
+    <p>Здесь хранятся статьи, которые ИИ использует для улучшения ответов.</p>
+
+    <a href="/admin/knowledge/add" class="btn btn-success" style="margin:10px 0;">+ Добавить статью</a>
+
+    <table class="table table-bordered">
+        <thead><tr><th>Заголовок</th><th>Ключевые слова</th><th>Действия</th></tr></thead>
+        <tbody>
+            {% for a in articles %}
+            <tr>
+                <td>{{ a.title }}</td>
+                <td><small>{{ a.keywords }}</small></td>
+                <td>
+                    <a href="/admin/knowledge/edit/{{ a.id }}" class="btn btn-sm btn-primary">✏️</a>
+                    <a href="/admin/knowledge/delete/{{ a.id }}" class="btn btn-sm btn-danger" onclick="return confirm('Удалить?')">❌</a>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}

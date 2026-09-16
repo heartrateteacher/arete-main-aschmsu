@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block title %}Шаблоны тестов{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h2>Шаблоны тестов</h2>
+    <div class="page-header-actions">
+        <a href="/quiz-constructor" class="btn btn-success">+ Создать в конструкторе</a>
+    </div>
+</div>
+
+<p style="color: #777; margin-bottom: 20px;">
+    Шаблоны — это сохранённые конфигурации блоков вопросов. Вы можете использовать их для быстрого создания новых тестов.
+</p>
+
+{% if templates %}
+<div class="templates-list">
+    {% for template in templates %}
+    <div class="template-card">
+        <div class="template-info">
+            <h3>{{ template.title or 'Шаблон без названия' }}</h3>
+            <div class="template-meta">
+                <span>{{ template.created_at[:10] if template.created_at else '' }}</span>
+                <span>{{ template.block_count }} блоков</span>
+            </div>
+        </div>
+        <div class="template-actions">
+            <a href="/my/quiz-templates/{{ template.id }}/use" class="btn btn-sm btn-primary">Использовать</a>
+            <form method="post" action="/my/quiz-templates/{{ template.id }}/delete" style="display: inline;" onsubmit="return confirm('Удалить шаблон?');">
+                <button type="submit" class="btn btn-sm btn-danger">✕ Удалить</button>
+            </form>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+    <p>У вас пока нет сохранённых шаблонов тестов.</p>
+    <p style="color: #777;">Создайте конфигурацию в <a href="/quiz-constructor">конструкторе тестов</a> и нажмите «Сохранить шаблон».</p>
+</div>
+{% endif %}
+
+<a href="/quiz-constructor" class="btn btn-secondary" style="margin-top: 20px;">← Конструктор тестов</a>
+
+<style>
+.page-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 25px;
+}
+
+.page-header-actions {
+    display: flex;
+    gap: 10px;
+}
+
+.templates-list {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+}
+
+.template-card {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 20px;
+    background: white;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    transition: box-shadow 0.2s;
+}
+
+.template-card:hover {
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+
+.template-info h3 {
+    margin: 0 0 5px 0;
+    font-size: 1.1em;
+}
+
+.template-meta {
+    display: flex;
+    gap: 15px;
+    font-size: 0.9em;
+    color: #777;
+}
+
+.template-actions {
+    display: flex;
+    gap: 10px;
+}
+
+.btn-sm {
+    padding: 6px 14px;
+    font-size: 0.9em;
+}
+
+.empty-state {
+    text-align: center;
+    padding: 60px 20px;
+    color: #777;
+}
+
+.empty-state p {
+    margin-bottom: 10px;
+}
+
+@media (max-width: 600px) {
+    .page-header {
+        flex-direction: column;
+        gap: 15px;
+    }
+
+    .template-card {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 15px;
+    }
+
+    .template-actions {
+        width: 100%;
+    }
+
+    .template-actions .btn {
+        flex: 1;
+    }
+}
+</style>
+{% endblock %}

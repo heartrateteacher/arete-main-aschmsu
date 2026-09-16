@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% block title %}Мои варианты{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h2>Мои варианты</h2>
+    <a href="/constructor" class="btn btn-success">+ Создать вариант</a>
+</div>
+
+{% if variants %}
+<div class="variants-list">
+    {% for variant in variants %}
+    <div class="variant-card">
+        <div class="variant-info">
+            <h3>
+                <a href="/my/variants/{{ variant.id }}">{{ variant.title or 'Вариант без названия' }}</a>
+            </h3>
+            <div class="variant-meta">
+                <span class="variant-date">{{ variant.created_at[:10] if variant.created_at else '' }}</span>
+                <span class="variant-count">{{ variant.task_count }} задач</span>
+            </div>
+        </div>
+        <div class="variant-actions">
+            <a href="/my/variants/{{ variant.id }}" class="btn btn-sm btn-primary">Открыть</a>
+            <form method="post" action="/my/variants/{{ variant.id }}/delete" style="display: inline;" onsubmit="return confirm('Удалить вариант?');">
+                <button type="submit" class="btn btn-sm btn-danger">Удалить</button>
+            </form>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+    <p>У вас пока нет сохранённых вариантов.</p>
+    <a href="/constructor" class="btn btn-success">Создать первый вариант</a>
+</div>
+{% endif %}
+
+<a href="/" class="btn btn-secondary" style="margin-top: 20px;">← На главную</a>
+
+<style>
+.page-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 25px;
+}
+
+.variants-list {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+}
+
+.variant-card {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 20px;
+    background: white;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    transition: box-shadow 0.2s;
+}
+
+.variant-card:hover {
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+
+.variant-info h3 {
+    margin: 0 0 5px 0;
+    font-size: 1.1em;
+}
+
+.variant-info h3 a {
+    color: var(--primary-green);
+    text-decoration: none;
+}
+
+.variant-info h3 a:hover {
+    text-decoration: underline;
+}
+
+.variant-meta {
+    display: flex;
+    gap: 15px;
+    font-size: 0.9em;
+    color: #666;
+}
+
+.variant-date {
+    color: #999;
+}
+
+.variant-count {
+    background: #e7f3ff;
+    color: #0066cc;
+    padding: 2px 10px;
+    border-radius: 10px;
+}
+
+.variant-actions {
+    display: flex;
+    gap: 10px;
+}
+
+.btn-sm {
+    padding: 6px 14px;
+    font-size: 0.9em;
+}
+
+.empty-state {
+    text-align: center;
+    padding: 60px 20px;
+    color: #666;
+}
+
+.empty-state p {
+    margin-bottom: 20px;
+    font-size: 1.1em;
+}
+
+@media (max-width: 600px) {
+    .page-header {
+        flex-direction: column;
+        gap: 15px;
+    }
+
+    .variant-card {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 15px;
+    }
+
+    .variant-actions {
+        width: 100%;
+    }
+
+    .variant-actions .btn {
+        flex: 1;
+    }
+}
+</style>
+{% endblock %}

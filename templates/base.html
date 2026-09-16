@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, shrink-to-fit=no">
+    <title>АРЕТЕ</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+
+    <!-- JSXGraph для интерактивных чертежей -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/jsxgraph@1.8.0/distrib/jsxgraph.css">
+    <script src="https://cdn.jsdelivr.net/npm/jsxgraph@1.8.0/distrib/jsxgraphcore.js"></script>
+
+    <!-- jQuery -->
+    <script src="https://code.jquery.com/jquery-3.5.1.slim.min.js"></script>
+    <!-- Marked.js -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+    <!-- MathJax с поддержкой TikZ -->
+    <script>
+        window.MathJax = {
+            tex: {
+                inlineMath: [['$', '$'], ['\\(', '\\)']],
+                displayMath: [['$$', '$$'], ['\\[', '\\]']],
+                packages: {'[+]': ['base', 'tikz', 'xcolor']}
+            },
+            options: {
+                skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre']
+            },
+            startup: {
+                ready: function() {
+                    MathJax.startup.defaultReady();
+                }
+            }
+        };
+    </script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg-full.js"></script>
+</head>
+<body>
+
+    <!-- ШАПКА -->
+    <header class="main-header no-print">
+        <div class="header-left">
+            <a href="/" class="header-btn {% if request.path == '/' %}active{% endif %}">Панель управления</a>
+            <a href="/catalog" class="header-btn {% if request.path == '/catalog' %}active{% endif %}">Каталог</a>
+            <span class="menu-toggle" onclick="openNav('leftSidenav')">&#9776;</span>
+        </div>
+        <a href="/" class="header-logo">АРЕТ<span>Е</span></a>
+        <div class="header-right">
+            {% if current_user.is_authenticated %}
+            <div class="dropdown-wrapper">
+                <a href="javascript:void(0);" class="header-btn" onclick="event.stopPropagation(); toggleDesktopMenu();">Кабинет</a>
+                <div id="desktopMenu" class="dropdown-menu-custom">
+                    <div class="mode-switch">
+                        <span class="mode-label">Режим:</span>
+                        <a href="/switch_mode/teacher" class="{% if current_mode == 'teacher' %}active{% endif %}">Учитель</a>
+                        <a href="/switch_mode/student" class="{% if current_mode == 'student' %}active{% endif %}">Ученик</a>
+                    </div>
+                    <div class="menu-divider"></div>
+
+
+
+                    <div class="menu-section">
+                        <div class="menu-section-title" onclick="toggleMenuSection(this)">Генератор</div>
+                        <div class="menu-section-content">
+                            <a href="/generate">Создать материал</a>
+                            <a href="/my/collections">Мои материалы</a>
+                            <a href="/my/favorites" class="menu-flat-link">Избранные запросы</a>
+                        </div>
+                    </div>
+
+                    {% if current_user.role == 'admin' %}
+                    <div class="menu-section">
+                        <div class="menu-section-title" onclick="toggleMenuSection(this)">Подборки</div>
+                        <div class="menu-section-content">
+                            <a href="/constructor">Конструктор</a>
+                            <a href="/my/variants">Мои подборки</a>
+                            <a href="/my/templates">Мои шаблоны</a>
+                            <a href="/my/favorites-tasks">Избранные задачи</a>
+                        </div>
+                    </div>
+
+                    <div class="menu-section">
+                        <div class="menu-section-title" onclick="toggleMenuSection(this)">Тесты</div>
+                        <div class="menu-section-content">
+                            <a href="/quiz-constructor">Конструктор тестов</a>
+                            <a href="/my/quizzes">Мои тесты</a>
+                            <a href="/my/templates">Мои шаблоны</a>
+                            <a href="/my/favorite-questions">Избранные вопросы</a>
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    {% if current_mode == 'teacher' %}
+                    <div class="menu-section">
+                        <div class="menu-section-title" onclick="toggleMenuSection(this)">Ученики</div>
+                        <div class="menu-section-content">
+                            <a href="/my/students">Мои ученики</a>
+                            <a href="/my/groups">Мои группы</a>
+                        </div>
+                    </div>
+                    {% else %}
+                    <a href="/my/teachers" class="menu-flat-link">Мои учителя</a>
+                    <a href="/my/student/groups" class="menu-flat-link">Мои группы</a>
+                    <a href="/my/student/assigned" class="menu-flat-link">📬 Присланное</a>
+                    {% endif %}
+
+
+
+                    {% if current_user.role == 'admin' %}
+                    <a href="/admin" class="menu-flat-link">Админ-панель</a>
+                    {% endif %}
+                    <div class="menu-divider"></div>
+                    <a href="#" class="menu-flat-link menu-email">{{ current_user.email }}</a>
+                    <a href="/logout" class="menu-flat-link menu-logout">Выход</a>
+                </div>
+            </div>
+            {% else %}
+                <a href="/login" class="header-btn">Вход</a>
+            {% endif %}
+            <span class="menu-toggle" onclick="openNav('rightSidenav')">
+                <svg class="icon-user" viewBox="0 0 24 24">
+                    <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/>
+                </svg>
+            </span>
+        </div>
+    </header>
+
+    <!-- МОБИЛЬНЫЕ МЕНЮ -->
+    <div id="leftSidenav" class="sidenav sidenav-left">
+        <a href="javascript:void(0)" class="closebtn" onclick="closeNav('leftSidenav')">&times;</a>
+        <a href="/">Панель управления</a>
+        <a href="/catalog">Каталог</a>
+        <a href="/generate">Генератор</a>
+        {% if current_user.role == 'admin' %}
+            <a href="/constructor">Конструктор подборок</a>
+            <a href="/quiz-constructor">Тесты</a>
+            <a href="/admin">Админ-панель</a>
+        {% endif %}
+    </div>
+
+    <div id="rightSidenav" class="sidenav sidenav-right">
+        <a href="javascript:void(0)" class="closebtn" onclick="closeNav('rightSidenav')">&times;</a>
+        {% if current_user.is_authenticated %}
+            <div style="padding:10px 25px; color:#888; font-size:14px;">Вы вошли как:<br><b>{{ current_user.email }}</b></div>
+            <div class="mode-switch-mobile">
+                <a href="/switch_mode/teacher" class="{% if current_mode == 'teacher' %}active{% endif %}">Учитель</a>
+                <a href="/switch_mode/student" class="{% if current_mode == 'student' %}active{% endif %}">Ученик</a>
+            </div>
+
+
+            <div class="menu-section">
+                <div class="menu-section-title" onclick="toggleMenuSection(this)">Генератор</div>
+                <div class="menu-section-content">
+                    <a href="/generate">Создать материал</a>
+                    <a href="/my/collections">Мои материалы</a>
+                    <a href="/my/favorites">Избранные запросы</a>
+                </div>
+            </div>
+            {% if current_user.role == 'admin' %}
+            <div class="menu-section">
+                <div class="menu-section-title" onclick="toggleMenuSection(this)">Подборки</div>
+                <div class="menu-section-content">
+                    <a href="/constructor">Конструктор</a>
+                    <a href="/my/variants">Мои подборки</a>
+                    <a href="/my/templates">Мои шаблоны</a>
+                    <a href="/my/favorites-tasks">Избранные задачи</a>
+                </div>
+            </div>
+            <div class="menu-section">
+                <div class="menu-section-title" onclick="toggleMenuSection(this)">Тесты</div>
+                <div class="menu-section-content">
+                    <a href="/quiz-constructor">Конструктор тестов</a>
+                    <a href="/my/quizzes">Мои тесты</a>
+                    <a href="/my/templates">Мои шаблоны</a>
+                    <a href="/my/favorite-questions">Избранные вопросы</a>
+                </div>
+            </div>
+            {% endif %}
+            {% if current_mode == 'teacher' %}
+            <div class="menu-section">
+                <div class="menu-section-title" onclick="toggleMenuSection(this)">Ученики</div>
+                <div class="menu-section-content">
+                    <a href="/my/students">Мои ученики</a>
+                    <a href="/my/groups">Мои группы</a>
+                </div>
+            </div>
+            {% else %}
+            <a href="/my/teachers">Мои учителя</a>
+            <a href="/my/student/groups">Мои группы</a>
+            <a href="/my/student/assigned">📬 Присланное</a>
+            {% endif %}
+
+            {% if current_user.role == 'admin' %}
+            <a href="/admin">Админ-панель</a>
+            {% endif %}
+
+            <div style="border-top:1px solid #eee; margin-top:5px;"></div>
+            <a href="/logout" style="color:#d9534f;">Выход</a>
+        {% else %}
+            <a href="/login">Вход</a>
+        {% endif %}
+    </div>
+
+    <!-- КОНТЕНТ -->
+    <main class="container">
+        {% if tooltips and tooltips.generator_info %}
+        <div id="tooltip-data-generator" style="display:none;">{{ tooltips.generator_info }}</div>
+        {% endif %}
+        {% if tooltips and tooltips.catalog_info %}
+        <div id="tooltip-data-catalog" style="display:none;">{{ tooltips.catalog_info }}</div>
+        {% endif %}
+        {% if tooltips and tooltips.draw_info %}
+        <div id="tooltip-data-draw" style="display:none;">{{ tooltips.draw_info }}</div>
+        {% endif %}
+
+        {% block content %}{% endblock %}
+    </main>
+
+    <!-- МОДАЛЬНЫЕ ОКНА -->
+    <div id="infoModal" class="modal-overlay" onclick="closeInfoModal(event)">
+        <div class="modal-card" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <span>Справка</span>
+                <span class="modal-close" onclick="closeInfoModal()">&times;</span>
+            </div>
+            <div class="modal-body" id="infoModalBody"></div>
+        </div>
+    </div>
+
+    <div id="promptModal" class="modal-overlay" onclick="closePromptModal(event)">
+        <div class="modal-card" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <span>Просмотр запроса</span>
+                <span class="modal-close" onclick="closePromptModal()">&times;</span>
+            </div>
+            <div class="modal-body" id="promptModalBody"></div>
+            <div class="modal-footer">
+                <button onclick="saveFavoriteFromModal()" class="btn btn-secondary" style="float:left;">В избранные</button>
+                <button onclick="generateFromModal()" class="btn btn-success">Генерировать</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='scripts.js') }}"></script>
+    <!-- TikZJax для рендеринга TikZ -->
+    <script src="https://tikzjax.com/v1/tikzjax.js"></script>
+
+    <style>
+    .tikzjax-container {
+        display: inline-block;
+        margin: 10px 0;
+    }
+    svg.tikzjax {
+        max-width: 100%;
+        height: auto;
+    }
+    .mode-switch {
+        display: flex;
+        align-items: center;
+        padding: 5px 15px;
+        gap: 10px;
+    }
+    .mode-label {
+        color: #888;
+        font-size: 0.85em;
+    }
+    .mode-switch a {
+        padding: 3px 10px;
+        border-radius: 12px;
+        font-size: 0.85em;
+        color: #666;
+        text-decoration: none;
+    }
+    .mode-switch a:hover {
+        background: #f0f0f0;
+    }
+    .mode-switch a.active {
+        background: var(--primary-green, #4CAF50);
+        color: white;
+    }
+    .menu-divider {
+        border-top: 1px solid #eee;
+        margin: 5px 0;
+    }
+    .mode-switch-mobile {
+        display: flex;
+        padding: 10px 25px;
+        gap: 10px;
+        border-bottom: 1px solid #eee;
+    }
+    .mode-switch-mobile a {
+        flex: 1;
+        text-align: center;
+        padding: 8px;
+        border-radius: 5px;
+        color: #666;
+        text-decoration: none;
+    }
+    .mode-switch-mobile a:hover {
+        background: #f0f0f0;
+    }
+    .mode-switch-mobile a.active {
+        background: var(--primary-green, #4CAF50);
+        color: white;
+    }
+
+    /* === ВЫПАДАЮЩЕЕ МЕНЮ (ДЕСКТОП) === */
+    .dropdown-wrapper {
+        position: relative;
+        display: inline-block;
+    }
+    .dropdown-menu-custom {
+        display: none;
+        position: absolute;
+        right: 0;
+        top: 100%;
+        background: white;
+        border: 1px solid #ddd;
+        border-radius: 8px;
+        box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+        min-width: 240px;
+        z-index: 1000;
+        padding: 0;
+        margin-top: 5px;
+    }
+    .dropdown-menu-custom.show {
+        display: block;
+    }
+
+    /* Плоские ссылки в меню */
+    .menu-flat-link {
+        display: block;
+        padding: 10px 15px;
+        color: #333;
+        text-decoration: none;
+        font-size: 0.95em;
+        border-bottom: 1px solid #f5f5f5;
+    }
+    .menu-flat-link:hover {
+        background: #f8f9fa;
+        text-decoration: none;
+    }
+    .menu-email {
+        color: #888 !important;
+        font-size: 0.85em !important;
+        pointer-events: none;
+    }
+    .menu-logout {
+        color: #d9534f !important;
+    }
+
+    /* Раскрывающиеся разделы меню */
+    .menu-section {
+        border-bottom: 1px solid #f0f0f0;
+    }
+    .menu-section-title {
+        padding: 10px 15px;
+        cursor: pointer;
+        font-weight: 500;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        transition: background 0.15s;
+        user-select: none;
+        font-size: 0.95em;
+        color: #333;
+    }
+    .menu-section-title:hover {
+        background: #f8f9fa;
+    }
+    .menu-section-title::after {
+        content: '▸';
+        font-size: 0.75em;
+        color: #999;
+        transition: transform 0.2s;
+    }
+    .menu-section.open .menu-section-title::after {
+        content: '▾';
+    }
+    .menu-section-content {
+        display: none;
+        background: #fafafa;
+    }
+    .menu-section.open .menu-section-content {
+        display: block;
+    }
+    .menu-section-content a {
+        display: block;
+        padding: 8px 15px 8px 30px;
+        color: #555;
+        font-size: 0.9em;
+        text-decoration: none;
+        border-bottom: 1px solid #f5f5f5;
+    }
+    .menu-section-content a:hover {
+        background: #f0f0f0;
+        color: #333;
+    }
+    .menu-section-content a:last-child {
+        border-bottom: none;
+    }
+    </style>
+
+    <script>
+    // === УПРАВЛЕНИЕ ВЫПАДАЮЩИМ МЕНЮ (ДЕСКТОП) ===
+    function toggleDesktopMenu() {
+        var menu = document.getElementById('desktopMenu');
+        if (menu) {
+            menu.classList.toggle('show');
+        }
+    }
+
+    // Закрытие меню только при клике ВНЕ меню
+    document.addEventListener('click', function(e) {
+        var menu = document.getElementById('desktopMenu');
+        var wrapper = document.querySelector('.dropdown-wrapper');
+        if (menu && wrapper && !wrapper.contains(e.target)) {
+            menu.classList.remove('show');
+        }
+    });
+
+    // Остановка всплытия кликов внутри меню — чтобы клики по пунктам не закрывали меню
+    var desktopMenu = document.getElementById('desktopMenu');
+    if (desktopMenu) {
+        desktopMenu.addEventListener('click', function(e) {
+            e.stopPropagation();
+        });
+    }
+
+    // === АККОРДЕОН РАЗДЕЛОВ МЕНЮ ===
+    function toggleMenuSection(titleElement) {
+        var section = titleElement.parentElement;
+        var isOpen = section.classList.contains('open');
+        var container = section.parentElement;
+
+        // Закрываем все разделы в этом контейнере
+        var allSections = container.querySelectorAll('.menu-section');
+        for (var i = 0; i < allSections.length; i++) {
+            allSections[i].classList.remove('open');
+        }
+
+        // Открываем текущий, если он был закрыт
+        if (!isOpen) {
+            section.classList.add('open');
+        }
+    }
+    </script>
+</body>
+</html>

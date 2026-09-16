@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Редактировать ученика — АРЕТЕ{% endblock %}
+
+{% block content %}
+<h2>Редактировать ученика</h2>
+
+<form method="post" class="form-container">
+    <div class="form-group">
+        <label>Имя ученика *</label>
+        <input type="text" name="name" class="form-control" value="{{ student.name }}" required>
+    </div>
+
+    <div class="form-row">
+        <div class="form-group">
+            <label>Класс</label>
+            <select name="grade" class="form-control">
+                <option value="">—</option>
+                {% for g in range(1, 12) %}
+                <option value="{{ g }}" {% if student.grade == g %}selected{% endif %}>{{ g }} класс</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label>Предмет</label>
+            <select name="subject" class="form-control">
+                <option value="">—</option>
+                <option value="Математика" {% if student.subject == 'Математика' %}selected{% endif %}>Математика</option>
+                <option value="Алгебра" {% if student.subject == 'Алгебра' %}selected{% endif %}>Алгебра</option>
+                <option value="Геометрия" {% if student.subject == 'Геометрия' %}selected{% endif %}>Геометрия</option>
+                <option value="Физика" {% if student.subject == 'Физика' %}selected{% endif %}>Физика</option>
+                <option value="Информатика" {% if student.subject == 'Информатика' %}selected{% endif %}>Информатика</option>
+                <option value="Другой" {% if student.subject == 'Другой' %}selected{% endif %}>Другой</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label>Ставка (₽/час)</label>
+            <input type="number" name="hourly_rate" class="form-control" value="{{ student.teacher_rate }}">
+        </div>
+    </div>
+
+    <div class="form-group">
+        <label>Школа</label>
+        <input type="text" name="school" class="form-control" value="{{ student.school or '' }}">
+    </div>
+
+    <div class="form-group">
+        <label>Контакты родителей</label>
+        <input type="text" name="parent_contact" class="form-control" value="{{ student.parent_contact or '' }}">
+    </div>
+
+    <div class="form-group">
+        <label>Контакты ученика</label>
+        <input type="text" name="student_contact" class="form-control" value="{{ student.student_contact or '' }}">
+    </div>
+
+    <div class="form-group">
+        <label>Цели обучения</label>
+        <textarea name="goals" class="form-control" rows="3">{{ student.goals or '' }}</textarea>
+    </div>
+
+    <div class="form-group">
+        <label>Статус</label>
+        <select name="status" class="form-control">
+            <option value="active" {% if student.status == 'active' %}selected{% endif %}>Активен</option>
+            <option value="archived" {% if student.status == 'archived' %}selected{% endif %}>Архив</option>
+        </select>
+    </div>
+
+    <div class="action-bar">
+        <a href="/my/students/{{ student.id }}" class="btn btn-secondary">Отмена</a>
+        <button type="submit" class="btn btn-success">Сохранить</button>
+    </div>
+</form>
+{% endblock %}

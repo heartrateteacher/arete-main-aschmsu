@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Редактирование запроса{% endblock %}
+{% block content %}
+    <h2>Редактирование запроса</h2>
+    <a href="/my/favorites">← Назад</a>
+
+    <form method="post" style="margin-top:20px;">
+
+        <div class="form-group">
+            <label>Текст запроса:</label>
+            <div class="editor-wrapper">
+                <div class="editor-tabs">
+                    <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'fav', 'code')">✏️ Редактор</button>
+                    <button type="button" class="tab-btn" onclick="openEditorTab(event, 'fav', 'preview')">👁 Просмотр</button>
+                </div>
+
+                <div class="editor-content-area">
+                    <div id="pane-fav-code" class="tab-pane active">
+                        <textarea name="content" id="input-fav" oninput="renderEditorPreview('fav')" required>{{ prompt.content if prompt else '' }}</textarea>
+                    </div>
+                    <div id="pane-fav-preview" class="tab-pane"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label>Ключевые слова:</label>
+            <input type="text" name="keywords" class="form-control" value="{{ prompt.keywords if prompt else '' }}">
+        </div>
+
+        <button type="submit" class="btn btn-success">Сохранить</button>
+    </form>
+{% endblock %}
