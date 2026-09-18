@@ -9,7 +9,7 @@ def get_assigned_materials_by_student(student_profile_id, teacher_id):
         SELECT am.*, sc.title as collection_title, sc.content, sc.query_text
         FROM assigned_materials am
         JOIN saved_collections sc ON am.collection_id = sc.id
-        WHERE am.student_profile_id = ? AND am.teacher_user_id = ?
+        WHERE am.student_profile_id = %s AND am.teacher_user_id = %s
         ORDER BY am.assigned_date DESC
     ''', (student_profile_id, teacher_id))
     rows = cursor.fetchall()
@@ -23,7 +23,7 @@ def get_assigned_materials_by_group(group_id):
         SELECT agm.*, sc.title as collection_title, sc.content, sc.query_text
         FROM assigned_group_materials agm
         JOIN saved_collections sc ON agm.collection_id = sc.id
-        WHERE agm.group_id = ?
+        WHERE agm.group_id = %s
         ORDER BY agm.assigned_date DESC
     ''', (group_id,))
     rows = cursor.fetchall()
@@ -33,14 +33,14 @@ def get_assigned_materials_by_group(group_id):
 def delete_assigned_material(assignment_id, teacher_id):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('DELETE FROM assigned_materials WHERE id = ? AND teacher_user_id = ?', (assignment_id, teacher_id))
+    cursor.execute('DELETE FROM assigned_materials WHERE id = %s AND teacher_user_id = %s', (assignment_id, teacher_id))
     conn.commit()
     conn.close()
 
 def delete_assigned_group_material(assignment_id, teacher_id):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('DELETE FROM assigned_group_materials WHERE id = ? AND teacher_user_id = ?', (assignment_id, teacher_id))
+    cursor.execute('DELETE FROM assigned_group_materials WHERE id = %s AND teacher_user_id = %s', (assignment_id, teacher_id))
     conn.commit()
     conn.close()
 
@@ -50,31 +50,33 @@ def assign_variant_to_student(variant_id, teacher_id, student_profile_id, title=
     conn = get_db()
     cursor = conn.cursor()
     if not title:
-        cursor.execute('SELECT title FROM exam_variants WHERE id = ?', (variant_id,))
+        cursor.execute('SELECT title FROM exam_variants WHERE id = %s', (variant_id,))
         v = cursor.fetchone()
         title = v['title'] if v else 'Подборка'
     cursor.execute('''
         INSERT INTO assigned_variants (variant_id, teacher_user_id, student_profile_id, title)
-        VALUES (?, ?, ?, ?)
+        VALUES (%s, %s, %s, %s) RETURNING id
     ''', (variant_id, teacher_id, student_profile_id, title))
+    new_id = cursor.fetchone()['id']
     conn.commit()
     conn.close()
-    return cursor.lastrowid
+    return new_id
 
 def assign_variant_to_group(variant_id, teacher_id, group_id, title=None):
     conn = get_db()
     cursor = conn.cursor()
     if not title:
-        cursor.execute('SELECT title FROM exam_variants WHERE id = ?', (variant_id,))
+        cursor.execute('SELECT title FROM exam_variants WHERE id = %s', (variant_id,))
         v = cursor.fetchone()
         title = v['title'] if v else 'Подборка'
     cursor.execute('''
         INSERT INTO assigned_group_variants (variant_id, teacher_user_id, group_id, title)
-        VALUES (?, ?, ?, ?)
+        VALUES (%s, %s, %s, %s) RETURNING id
     ''', (variant_id, teacher_id, group_id, title))
+    new_id = cursor.fetchone()['id']
     conn.commit()
     conn.close()
-    return cursor.lastrowid
+    return new_id
 
 def get_assigned_variants_by_student(student_profile_id, teacher_id):
     conn = get_db()
@@ -83,7 +85,7 @@ def get_assigned_variants_by_student(student_profile_id, teacher_id):
         SELECT av.*, ev.title as variant_title
         FROM assigned_variants av
         JOIN exam_variants ev ON av.variant_id = ev.id
-        WHERE av.student_profile_id = ? AND av.teacher_user_id = ?
+        WHERE av.student_profile_id = %s AND av.teacher_user_id = %s
         ORDER BY av.assigned_date DESC
     ''', (student_profile_id, teacher_id))
     rows = cursor.fetchall()
@@ -98,7 +100,7 @@ def get_assigned_variants_by_group(group_id):
         FROM assigned_group_variants agv
         JOIN exam_variants ev ON agv.variant_id = ev.id
         JOIN groups g ON agv.group_id = g.id
-        WHERE agv.group_id = ?
+        WHERE agv.group_id = %s
         ORDER BY agv.assigned_date DESC
     ''', (group_id,))
     rows = cursor.fetchall()
@@ -112,46 +114,30 @@ def get_assigned_variant(assignment_id):
         SELECT av.*, ev.title as variant_title
         FROM assigned_variants av
         JOIN exam_variants ev ON av.variant_id = ev.id
-        WHERE av.id = ?
+        WHERE av.id = %s
     ''', (assignment_id,))
     row = cursor.fetchone()
     conn.close()
     return row
-
-"""
-def get_assigned_group_variant(assignment_id):
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute('''
-        SELECT agv.*, ev.title as variant_title, g.name as group_name
-        FROM assigned_group_variants agv
-        JOIN exam_variants ev ON agv.variant_id = ev.id
-        JOIN groups g ON agv.group_id = g.id
-        WHERE agv.id = ?
-    ''', (assignment_id,))
-    row = cursor.fetchone()
-    conn.close()
-    return row
-"""
 
 def delete_assigned_variant(assignment_id, teacher_id):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('DELETE FROM assigned_variants WHERE id = ? AND teacher_user_id = ?', (assignment_id, teacher_id))
+    cursor.execute('DELETE FROM assigned_variants WHERE id = %s AND teacher_user_id = %s', (assignment_id, teacher_id))
     conn.commit()
     conn.close()
 
 def delete_assigned_group_variant(assignment_id, teacher_id):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('DELETE FROM assigned_group_variants WHERE id = ? AND teacher_user_id = ?', (assignment_id, teacher_id))
+    cursor.execute('DELETE FROM assigned_group_variants WHERE id = %s AND teacher_user_id = %s', (assignment_id, teacher_id))
     conn.commit()
     conn.close()
 
 def mark_variant_viewed(assignment_id, student_profile_id):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('UPDATE assigned_variants SET status = ? WHERE id = ? AND student_profile_id = ?', ('viewed', assignment_id, student_profile_id))
+    cursor.execute('UPDATE assigned_variants SET status = %s WHERE id = %s AND student_profile_id = %s', ('viewed', assignment_id, student_profile_id))
     conn.commit()
     conn.close()
 
@@ -161,31 +147,33 @@ def assign_quiz_to_student(quiz_variant_id, teacher_id, student_profile_id, titl
     conn = get_db()
     cursor = conn.cursor()
     if not title:
-        cursor.execute('SELECT title FROM quiz_variants WHERE id = ?', (quiz_variant_id,))
+        cursor.execute('SELECT title FROM quiz_variants WHERE id = %s', (quiz_variant_id,))
         v = cursor.fetchone()
         title = v['title'] if v else 'Тест'
     cursor.execute('''
         INSERT INTO assigned_quizzes (quiz_variant_id, teacher_user_id, student_profile_id, title)
-        VALUES (?, ?, ?, ?)
+        VALUES (%s, %s, %s, %s) RETURNING id
     ''', (quiz_variant_id, teacher_id, student_profile_id, title))
+    new_id = cursor.fetchone()['id']
     conn.commit()
     conn.close()
-    return cursor.lastrowid
+    return new_id
 
 def assign_quiz_to_group(quiz_variant_id, teacher_id, group_id, title=None):
     conn = get_db()
     cursor = conn.cursor()
     if not title:
-        cursor.execute('SELECT title FROM quiz_variants WHERE id = ?', (quiz_variant_id,))
+        cursor.execute('SELECT title FROM quiz_variants WHERE id = %s', (quiz_variant_id,))
         v = cursor.fetchone()
         title = v['title'] if v else 'Тест'
     cursor.execute('''
         INSERT INTO assigned_group_quizzes (quiz_variant_id, teacher_user_id, group_id, title)
-        VALUES (?, ?, ?, ?)
+        VALUES (%s, %s, %s, %s) RETURNING id
     ''', (quiz_variant_id, teacher_id, group_id, title))
+    new_id = cursor.fetchone()['id']
     conn.commit()
     conn.close()
-    return cursor.lastrowid
+    return new_id
 
 def get_assigned_quizzes_by_student(student_profile_id, teacher_id):
     conn = get_db()
@@ -194,7 +182,7 @@ def get_assigned_quizzes_by_student(student_profile_id, teacher_id):
         SELECT aq.*, qv.title as quiz_title
         FROM assigned_quizzes aq
         JOIN quiz_variants qv ON aq.quiz_variant_id = qv.id
-        WHERE aq.student_profile_id = ? AND aq.teacher_user_id = ?
+        WHERE aq.student_profile_id = %s AND aq.teacher_user_id = %s
         ORDER BY aq.assigned_date DESC
     ''', (student_profile_id, teacher_id))
     rows = cursor.fetchall()
@@ -209,7 +197,7 @@ def get_assigned_quizzes_by_group(group_id):
         FROM assigned_group_quizzes agq
         JOIN quiz_variants qv ON agq.quiz_variant_id = qv.id
         JOIN groups g ON agq.group_id = g.id
-        WHERE agq.group_id = ?
+        WHERE agq.group_id = %s
         ORDER BY agq.assigned_date DESC
     ''', (group_id,))
     rows = cursor.fetchall()
@@ -223,7 +211,7 @@ def get_assigned_quiz(assignment_id):
         SELECT aq.*, qv.title as quiz_title
         FROM assigned_quizzes aq
         JOIN quiz_variants qv ON aq.quiz_variant_id = qv.id
-        WHERE aq.id = ?
+        WHERE aq.id = %s
     ''', (assignment_id,))
     row = cursor.fetchone()
     conn.close()
@@ -237,7 +225,7 @@ def get_assigned_group_quiz(assignment_id):
         FROM assigned_group_quizzes agq
         JOIN quiz_variants qv ON agq.quiz_variant_id = qv.id
         JOIN groups g ON agq.group_id = g.id
-        WHERE agq.id = ?
+        WHERE agq.id = %s
     ''', (assignment_id,))
     row = cursor.fetchone()
     conn.close()
@@ -246,21 +234,21 @@ def get_assigned_group_quiz(assignment_id):
 def delete_assigned_quiz(assignment_id, teacher_id):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('DELETE FROM assigned_quizzes WHERE id = ? AND teacher_user_id = ?', (assignment_id, teacher_id))
+    cursor.execute('DELETE FROM assigned_quizzes WHERE id = %s AND teacher_user_id = %s', (assignment_id, teacher_id))
     conn.commit()
     conn.close()
 
 def delete_assigned_group_quiz(assignment_id, teacher_id):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('DELETE FROM assigned_group_quizzes WHERE id = ? AND teacher_user_id = ?', (assignment_id, teacher_id))
+    cursor.execute('DELETE FROM assigned_group_quizzes WHERE id = %s AND teacher_user_id = %s', (assignment_id, teacher_id))
     conn.commit()
     conn.close()
 
 def mark_quiz_viewed(assignment_id, student_profile_id):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('UPDATE assigned_quizzes SET status = ? WHERE id = ? AND student_profile_id = ?', ('viewed', assignment_id, student_profile_id))
+    cursor.execute('UPDATE assigned_quizzes SET status = %s WHERE id = %s AND student_profile_id = %s', ('viewed', assignment_id, student_profile_id))
     conn.commit()
     conn.close()
 
@@ -274,9 +262,9 @@ def save_quiz_result_detailed(variant_id, user_id, student_profile_id, answers, 
         answers = json.dumps(answers, ensure_ascii=False)
     cursor.execute('''
         INSERT INTO quiz_results (variant_id, user_id, student_profile_id, answers, score, total, assigned_quiz_id, assignment_type)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id
     ''', (variant_id, user_id, student_profile_id, answers, score, total, assigned_quiz_id, assignment_type))
-    result_id = cursor.lastrowid
+    result_id = cursor.fetchone()['id']
     conn.commit()
     conn.close()
     return result_id
@@ -288,7 +276,7 @@ def get_quiz_results_for_assignment(assigned_quiz_id, assignment_type='individua
         SELECT qr.*, sp.name as student_name
         FROM quiz_results qr
         LEFT JOIN student_profiles sp ON qr.student_profile_id = sp.id
-        WHERE qr.assigned_quiz_id = ? AND qr.assignment_type = ?
+        WHERE qr.assigned_quiz_id = %s AND qr.assignment_type = %s
         ORDER BY qr.created_at DESC
     ''', (assigned_quiz_id, assignment_type))
     rows = cursor.fetchall()
@@ -298,7 +286,7 @@ def get_quiz_results_for_assignment(assigned_quiz_id, assignment_type='individua
 def get_quiz_result(result_id):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('SELECT * FROM quiz_results WHERE id = ?', (result_id,))
+    cursor.execute('SELECT * FROM quiz_results WHERE id = %s', (result_id,))
     row = cursor.fetchone()
     conn.close()
     return row
@@ -310,37 +298,34 @@ def get_all_assigned_to_student(student_profile_id):
     conn = get_db()
     cursor = conn.cursor()
 
-    # Материалы от учителей
     cursor.execute('''
         SELECT am.*, u.email as teacher_email, ts.display_name as teacher_name
         FROM assigned_materials am
         JOIN users u ON am.teacher_user_id = u.id
-        LEFT JOIN teacher_students ts ON ts.teacher_user_id = u.id AND ts.student_profile_id = ?
-        WHERE am.student_profile_id = ?
+        LEFT JOIN teacher_students ts ON ts.teacher_user_id = u.id AND ts.student_profile_id = %s
+        WHERE am.student_profile_id = %s
         ORDER BY am.assigned_date DESC
     ''', (student_profile_id, student_profile_id))
     materials = cursor.fetchall()
 
-    # Подборки от учителей
     cursor.execute('''
         SELECT av.*, ev.title as variant_title, u.email as teacher_email, ts.display_name as teacher_name
         FROM assigned_variants av
         JOIN exam_variants ev ON av.variant_id = ev.id
         JOIN users u ON av.teacher_user_id = u.id
-        LEFT JOIN teacher_students ts ON ts.teacher_user_id = u.id AND ts.student_profile_id = ?
-        WHERE av.student_profile_id = ?
+        LEFT JOIN teacher_students ts ON ts.teacher_user_id = u.id AND ts.student_profile_id = %s
+        WHERE av.student_profile_id = %s
         ORDER BY av.assigned_date DESC
     ''', (student_profile_id, student_profile_id))
     variants = cursor.fetchall()
 
-    # Тесты от учителей
     cursor.execute('''
         SELECT aq.*, qv.title as quiz_title, u.email as teacher_email, ts.display_name as teacher_name
         FROM assigned_quizzes aq
         JOIN quiz_variants qv ON aq.quiz_variant_id = qv.id
         JOIN users u ON aq.teacher_user_id = u.id
-        LEFT JOIN teacher_students ts ON ts.teacher_user_id = u.id AND ts.student_profile_id = ?
-        WHERE aq.student_profile_id = ?
+        LEFT JOIN teacher_students ts ON ts.teacher_user_id = u.id AND ts.student_profile_id = %s
+        WHERE aq.student_profile_id = %s
         ORDER BY aq.assigned_date DESC
     ''', (student_profile_id, student_profile_id))
     quizzes = cursor.fetchall()
@@ -353,35 +338,32 @@ def get_all_assigned_to_group(group_id):
     conn = get_db()
     cursor = conn.cursor()
 
-    # Материалы группы
     cursor.execute('''
         SELECT agm.*, sc.title as collection_title, g.name as group_name
         FROM assigned_group_materials agm
         JOIN saved_collections sc ON agm.collection_id = sc.id
         JOIN groups g ON agm.group_id = g.id
-        WHERE agm.group_id = ?
+        WHERE agm.group_id = %s
         ORDER BY agm.assigned_date DESC
     ''', (group_id,))
     materials = cursor.fetchall()
 
-    # Подборки группы
     cursor.execute('''
         SELECT agv.*, ev.title as variant_title, g.name as group_name
         FROM assigned_group_variants agv
         JOIN exam_variants ev ON agv.variant_id = ev.id
         JOIN groups g ON agv.group_id = g.id
-        WHERE agv.group_id = ?
+        WHERE agv.group_id = %s
         ORDER BY agv.assigned_date DESC
     ''', (group_id,))
     variants = cursor.fetchall()
 
-    # Тесты группы
     cursor.execute('''
         SELECT agq.*, qv.title as quiz_title, g.name as group_name
         FROM assigned_group_quizzes agq
         JOIN quiz_variants qv ON agq.quiz_variant_id = qv.id
         JOIN groups g ON agq.group_id = g.id
-        WHERE agq.group_id = ?
+        WHERE agq.group_id = %s
         ORDER BY agq.assigned_date DESC
     ''', (group_id,))
     quizzes = cursor.fetchall()
@@ -397,7 +379,7 @@ def get_assigned_group_variant(assignment_id):
         FROM assigned_group_variants agv
         JOIN exam_variants ev ON agv.variant_id = ev.id
         JOIN groups g ON agv.group_id = g.id
-        WHERE agv.id = ?
+        WHERE agv.id = %s
     ''', (assignment_id,))
     row = cursor.fetchone()
     conn.close()
@@ -406,14 +388,14 @@ def get_assigned_group_variant(assignment_id):
 def mark_group_variant_viewed(assignment_id):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('UPDATE assigned_group_variants SET status = ? WHERE id = ?', ('viewed', assignment_id))
+    cursor.execute('UPDATE assigned_group_variants SET status = %s WHERE id = %s', ('viewed', assignment_id))
     conn.commit()
     conn.close()
 
 def mark_group_quiz_viewed(assignment_id):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('UPDATE assigned_group_quizzes SET status = ? WHERE id = ?', ('viewed', assignment_id))
+    cursor.execute('UPDATE assigned_group_quizzes SET status = %s WHERE id = %s', ('viewed', assignment_id))
     conn.commit()
     conn.close()
 
@@ -425,7 +407,7 @@ def get_quiz_results_for_group_assignment(assigned_group_quiz_id):
         FROM quiz_results qr
         LEFT JOIN student_profiles sp ON qr.student_profile_id = sp.id
         LEFT JOIN teacher_students ts ON ts.student_profile_id = sp.id
-        WHERE qr.assigned_quiz_id = ? AND qr.assignment_type = 'group'
+        WHERE qr.assigned_quiz_id = %s AND qr.assignment_type = 'group'
         ORDER BY qr.created_at DESC
     ''', (assigned_group_quiz_id,))
     rows = cursor.fetchall()
@@ -440,7 +422,7 @@ def get_students_in_group(group_id):
         FROM group_students gs
         JOIN student_profiles sp ON gs.student_profile_id = sp.id
         LEFT JOIN teacher_students ts ON ts.student_profile_id = sp.id
-        WHERE gs.group_id = ?
+        WHERE gs.group_id = %s
     ''', (group_id,))
     rows = cursor.fetchall()
     conn.close()
@@ -457,14 +439,13 @@ def save_field_visibility(assignment_type, assignment_id, visibility_settings):
     conn = get_db()
     cursor = conn.cursor()
 
-    # Удаляем старые настройки
-    cursor.execute('DELETE FROM assignment_field_visibility WHERE assignment_type = ? AND assignment_id = ?',
+    cursor.execute('DELETE FROM assignment_field_visibility WHERE assignment_type = %s AND assignment_id = %s',
                    (assignment_type, assignment_id))
 
     for setting in visibility_settings:
         cursor.execute('''INSERT INTO assignment_field_visibility
                           (assignment_type, assignment_id, task_position, show_task, show_hint, show_solution, show_answer, show_explanation)
-                          VALUES (?, ?, ?, ?, ?, ?, ?, ?)''',
+                          VALUES (%s, %s, %s, %s, %s, %s, %s, %s)''',
                        (assignment_type, assignment_id, setting['position'],
                         setting.get('show_task', 1), setting.get('show_hint', 0),
                         setting.get('show_solution', 0), setting.get('show_answer', 0),
@@ -484,7 +465,7 @@ def get_field_visibility(assignment_type, assignment_id):
     cursor = conn.cursor()
     cursor.execute('''SELECT task_position, show_task, show_hint, show_solution, show_answer, show_explanation
                       FROM assignment_field_visibility
-                      WHERE assignment_type = ? AND assignment_id = ?
+                      WHERE assignment_type = %s AND assignment_id = %s
                       ORDER BY task_position''',
                    (assignment_type, assignment_id))
     rows = cursor.fetchall()
