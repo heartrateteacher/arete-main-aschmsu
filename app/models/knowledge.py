@@ -13,7 +13,7 @@ def get_all_knowledge():
 def get_knowledge_by_id(k_id):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT id, title, content, keywords FROM knowledge_base WHERE id=?", (k_id,))
+    cursor.execute("SELECT id, title, content, keywords FROM knowledge_base WHERE id=%s", (k_id,))
     row = cursor.fetchone()
     conn.close()
     return row
@@ -25,7 +25,7 @@ def add_knowledge(title, content, keywords):
     embedding = get_embedding(f"{title}. {content}")
     if embedding:
         embedding_json = json.dumps(embedding)
-    cursor.execute("INSERT INTO knowledge_base (title, content, keywords, embedding) VALUES (?, ?, ?, ?)", (title, content, keywords, embedding_json))
+    cursor.execute("INSERT INTO knowledge_base (title, content, keywords, embedding) VALUES (%s, %s, %s, %s)", (title, content, keywords, embedding_json))
     conn.commit()
     conn.close()
 
@@ -36,14 +36,14 @@ def update_knowledge(k_id, title, content, keywords):
     embedding = get_embedding(f"{title}. {content}")
     if embedding:
         embedding_json = json.dumps(embedding)
-    cursor.execute("UPDATE knowledge_base SET title=?, content=?, keywords=?, embedding=? WHERE id=?", (title, content, keywords, embedding_json, k_id))
+    cursor.execute("UPDATE knowledge_base SET title=%s, content=%s, keywords=%s, embedding=%s WHERE id=%s", (title, content, keywords, embedding_json, k_id))
     conn.commit()
     conn.close()
 
 def delete_knowledge(k_id):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("DELETE FROM knowledge_base WHERE id=?", (k_id,))
+    cursor.execute("DELETE FROM knowledge_base WHERE id=%s", (k_id,))
     conn.commit()
     conn.close()
 
@@ -58,7 +58,7 @@ def search_knowledge_advanced(query_text, config):
     sql = "SELECT id, title, content, embedding FROM knowledge_base WHERE embedding IS NOT NULL"
     params = []
     if tags:
-        tag_conditions = " OR ".join(["tags LIKE ?" for _ in tags])
+        tag_conditions = " OR ".join(["keywords ILIKE %s" for _ in tags])
         sql += f" AND ({tag_conditions})"
         params = [f"%{tag}%" for tag in tags]
     cursor.execute(sql, params)
@@ -100,13 +100,13 @@ def search_knowledge(query):
     like_parts = []
     params = []
     for kw in keywords:
-        like_parts.append("title LIKE ?")
+        like_parts.append("title ILIKE %s")
         params.append(f"%{kw}%")
     for kw in keywords:
-        like_parts.append("keywords LIKE ?")
+        like_parts.append("keywords ILIKE %s")
         params.append(f"%{kw}%")
     for kw in keywords:
-        like_parts.append("content LIKE ?")
+        like_parts.append("content ILIKE %s")
         params.append(f"%{kw}%")
     sql_query = "SELECT title, content FROM knowledge_base WHERE " + " OR ".join(like_parts) + " LIMIT 3"
     cursor.execute(sql_query, params)
@@ -126,7 +126,7 @@ def vectorize_all_knowledge():
         embedding = get_embedding(text_to_embed)
         if embedding:
             embedding_json = json.dumps(embedding)
-            cursor.execute("UPDATE knowledge_base SET embedding=? WHERE id=?", (embedding_json, row['id']))
+            cursor.execute("UPDATE knowledge_base SET embedding=%s WHERE id=%s", (embedding_json, row['id']))
             updated_count += 1
     conn.commit()
     conn.close()
