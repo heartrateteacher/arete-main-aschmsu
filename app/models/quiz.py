@@ -1,4 +1,3 @@
-import sqlite3
 import json
 import random
 from app.db import get_db
@@ -34,7 +33,7 @@ def get_all_quiz_questions(limit=50, offset=0):
                       FROM quiz_questions q
                       LEFT JOIN users u ON q.user_id = u.id
                       ORDER BY q.created_at DESC
-                      LIMIT ? OFFSET ?''', (limit, offset))
+                      LIMIT %s OFFSET %s''', (limit, offset))
     rows = cursor.fetchall()
     cursor.execute('SELECT COUNT(*) as cnt FROM quiz_questions')
     total = cursor.fetchone()['cnt']
@@ -51,7 +50,7 @@ def get_quiz_question_by_id(q_id):
                              u.email as author
                       FROM quiz_questions q
                       LEFT JOIN users u ON q.user_id = u.id
-                      WHERE q.id = ?''', (q_id,))
+                      WHERE q.id = %s''', (q_id,))
     row = cursor.fetchone()
     conn.close()
     return row
@@ -63,7 +62,6 @@ def create_quiz_question(type, question, options=None, allow_multiple=0,
                          keywords=None, user_id=None):
     conn = get_db()
     cursor = conn.cursor()
-    # Сериализуем JSON-поля
     if options and isinstance(options, list):
         options = json.dumps(options, ensure_ascii=False)
     if acceptable_answers and isinstance(acceptable_answers, list):
@@ -72,10 +70,10 @@ def create_quiz_question(type, question, options=None, allow_multiple=0,
     cursor.execute('''INSERT INTO quiz_questions
         (type, question, options, allow_multiple, correct_answer,
          case_sensitive, acceptable_answers, explanation, keywords, user_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id''',
         (type, question, options, allow_multiple, correct_answer,
          case_sensitive, acceptable_answers, explanation, keywords, user_id))
-    q_id = cursor.lastrowid
+    q_id = cursor.fetchone()['id']
     conn.commit()
     conn.close()
     return q_id
@@ -85,7 +83,6 @@ def update_quiz_question(q_id, **kwargs):
     conn = get_db()
     cursor = conn.cursor()
 
-    # Сериализуем JSON-поля если они списки
     if 'options' in kwargs and isinstance(kwargs['options'], list):
         kwargs['options'] = json.dumps(kwargs['options'], ensure_ascii=False)
     if 'acceptable_answers' in kwargs and isinstance(kwargs['acceptable_answers'], list):
@@ -99,12 +96,12 @@ def update_quiz_question(q_id, **kwargs):
     values = []
     for field, value in kwargs.items():
         if field in allowed_fields:
-            updates.append(f"{field} = ?")
+            updates.append(f"{field} = %s")
             values.append(value)
 
     if updates:
         values.append(q_id)
-        sql = f"UPDATE quiz_questions SET {', '.join(updates)} WHERE id = ?"
+        sql = f"UPDATE quiz_questions SET {', '.join(updates)} WHERE id = %s"
         cursor.execute(sql, values)
         conn.commit()
 
@@ -114,9 +111,8 @@ def update_quiz_question(q_id, **kwargs):
 def delete_quiz_question(q_id):
     conn = get_db()
     cursor = conn.cursor()
-    # Удаляем из вариантов
-    cursor.execute('DELETE FROM quiz_variant_questions WHERE question_id = ?', (q_id,))
-    cursor.execute('DELETE FROM quiz_questions WHERE id = ?', (q_id,))
+    cursor.execute('DELETE FROM quiz_variant_questions WHERE question_id = %s', (q_id,))
+    cursor.execute('DELETE FROM quiz_questions WHERE id = %s', (q_id,))
     conn.commit()
     conn.close()
 
@@ -147,8 +143,8 @@ def search_quiz_questions(query, limit=20):
     cursor = conn.cursor()
     search_pattern = f"%{query}%"
     cursor.execute('''SELECT id, type, question, keywords FROM quiz_questions
-                      WHERE question LIKE ? OR keywords LIKE ?
-                      ORDER BY created_at DESC LIMIT ?''',
+                      WHERE question ILIKE %s OR keywords ILIKE %s
+                      ORDER BY created_at DESC LIMIT %s''',
                    (search_pattern, search_pattern, limit))
     rows = cursor.fetchall()
     conn.close()
@@ -170,7 +166,7 @@ def search_quiz_questions_by_keywords(keywords, exclude_ids=None, limit=50, ques
     params = []
 
     if exclude_ids:
-        placeholders = ','.join(['?' for _ in exclude_ids])
+        placeholders = ','.join(['%s' for _ in exclude_ids])
         conditions.append(f"id NOT IN ({placeholders})")
         params.extend(exclude_ids)
 
@@ -185,7 +181,6 @@ def search_quiz_questions_by_keywords(keywords, exclude_ids=None, limit=50, ques
     for row in rows:
         question = dict(row)
 
-        # Фильтрация по типу вопроса
         if question_type and question.get('type') != question_type:
             continue
 
@@ -212,9 +207,9 @@ def search_quiz_questions_by_keywords(keywords, exclude_ids=None, limit=50, ques
 def create_quiz_variant(user_id, title=None):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("INSERT INTO quiz_variants (user_id, title) VALUES (?, ?)",
+    cursor.execute("INSERT INTO quiz_variants (user_id, title) VALUES (%s, %s) RETURNING id",
                    (user_id, title))
-    variant_id = cursor.lastrowid
+    variant_id = cursor.fetchone()['id']
     conn.commit()
     conn.close()
     return variant_id
@@ -224,7 +219,7 @@ def add_question_to_quiz_variant(variant_id, question_id, position, keywords):
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute('''INSERT INTO quiz_variant_questions
-                      (variant_id, question_id, position, keywords) VALUES (?, ?, ?, ?)''',
+                      (variant_id, question_id, position, keywords) VALUES (%s, %s, %s, %s)''',
                    (variant_id, question_id, position, keywords))
     conn.commit()
     conn.close()
@@ -234,7 +229,7 @@ def get_quiz_variant(variant_id):
     conn = get_db()
     cursor = conn.cursor()
 
-    cursor.execute("SELECT * FROM quiz_variants WHERE id = ?", (variant_id,))
+    cursor.execute("SELECT * FROM quiz_variants WHERE id = %s", (variant_id,))
     variant = cursor.fetchone()
     if not variant:
         conn.close()
@@ -246,13 +241,12 @@ def get_quiz_variant(variant_id):
                              q.explanation, q.keywords as question_keywords
                       FROM quiz_variant_questions vq
                       JOIN quiz_questions q ON vq.question_id = q.id
-                      WHERE vq.variant_id = ?
+                      WHERE vq.variant_id = %s
                       ORDER BY vq.position''', (variant_id,))
 
     questions = []
     for row in cursor.fetchall():
         q = dict(row)
-        # Десериализуем JSON-поля
         if q.get('options'):
             try:
                 q['options'] = json.loads(q['options'])
@@ -269,7 +263,6 @@ def get_quiz_variant(variant_id):
         else:
             q['acceptable_answers'] = []
 
-        # Десериализуем correct_answer для multiple_choice
         if q.get('type') == 'multiple_choice' and q.get('correct_answer'):
             try:
                 q['correct_indices'] = json.loads(q['correct_answer'])
@@ -297,7 +290,7 @@ def get_user_quiz_variants(user_id):
     cursor.execute('''SELECT v.id, v.title, v.created_at,
                              (SELECT COUNT(*) FROM quiz_variant_questions WHERE variant_id = v.id) as question_count
                       FROM quiz_variants v
-                      WHERE v.user_id = ?
+                      WHERE v.user_id = %s
                       ORDER BY v.created_at DESC''', (user_id,))
     rows = cursor.fetchall()
     conn.close()
@@ -307,13 +300,13 @@ def get_user_quiz_variants(user_id):
 def delete_quiz_variant(variant_id, user_id):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT id FROM quiz_variants WHERE id = ? AND user_id = ?", (variant_id, user_id))
+    cursor.execute("SELECT id FROM quiz_variants WHERE id = %s AND user_id = %s", (variant_id, user_id))
     if not cursor.fetchone():
         conn.close()
         return False
 
-    cursor.execute("DELETE FROM quiz_variant_questions WHERE variant_id = ?", (variant_id,))
-    cursor.execute("DELETE FROM quiz_variants WHERE id = ?", (variant_id,))
+    cursor.execute("DELETE FROM quiz_variant_questions WHERE variant_id = %s", (variant_id,))
+    cursor.execute("DELETE FROM quiz_variants WHERE id = %s", (variant_id,))
     conn.commit()
     conn.close()
     return True
@@ -322,7 +315,7 @@ def delete_quiz_variant(variant_id, user_id):
 def remove_question_from_quiz_variant(variant_id, vq_id):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("DELETE FROM quiz_variant_questions WHERE id = ? AND variant_id = ?", (vq_id, variant_id))
+    cursor.execute("DELETE FROM quiz_variant_questions WHERE id = %s AND variant_id = %s", (vq_id, variant_id))
     conn.commit()
     conn.close()
 
@@ -330,7 +323,7 @@ def remove_question_from_quiz_variant(variant_id, vq_id):
 def update_quiz_variant_title(variant_id, title):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("UPDATE quiz_variants SET title = ? WHERE id = ?", (title, variant_id))
+    cursor.execute("UPDATE quiz_variants SET title = %s WHERE id = %s", (title, variant_id))
     conn.commit()
     conn.close()
 
@@ -345,11 +338,12 @@ def save_quiz_result(variant_id, user_id, answers, score, total):
         answers = json.dumps(answers, ensure_ascii=False)
     cursor.execute('''INSERT INTO quiz_results
         (variant_id, user_id, answers, score, total)
-        VALUES (?, ?, ?, ?, ?)''',
+        VALUES (%s, %s, %s, %s, %s) RETURNING id''',
         (variant_id, user_id, answers, score, total))
+    result_id = cursor.fetchone()['id']
     conn.commit()
     conn.close()
-    return cursor.lastrowid
+    return result_id
 
 # === ИЗБРАННЫЕ ВОПРОСЫ ===
 
@@ -357,11 +351,12 @@ def add_question_to_favorites(user_id, question_id):
     conn = get_db()
     cursor = conn.cursor()
     try:
-        cursor.execute('''INSERT INTO favorite_questions (user_id, question_id) VALUES (?, ?)''',
+        cursor.execute('''INSERT INTO favorite_questions (user_id, question_id) VALUES (%s, %s)''',
                        (user_id, question_id))
         conn.commit()
         return True
     except Exception:
+        conn.rollback()
         return False
     finally:
         conn.close()
@@ -370,7 +365,7 @@ def add_question_to_favorites(user_id, question_id):
 def remove_question_from_favorites(user_id, question_id):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('''DELETE FROM favorite_questions WHERE user_id = ? AND question_id = ?''',
+    cursor.execute('''DELETE FROM favorite_questions WHERE user_id = %s AND question_id = %s''',
                    (user_id, question_id))
     conn.commit()
     conn.close()
@@ -380,7 +375,7 @@ def remove_question_from_favorites(user_id, question_id):
 def is_question_in_favorites(user_id, question_id):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('''SELECT id FROM favorite_questions WHERE user_id = ? AND question_id = ?''',
+    cursor.execute('''SELECT id FROM favorite_questions WHERE user_id = %s AND question_id = %s''',
                    (user_id, question_id))
     result = cursor.fetchone()
     conn.close()
@@ -390,7 +385,7 @@ def is_question_in_favorites(user_id, question_id):
 def get_favorite_question_ids(user_id):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('SELECT question_id FROM favorite_questions WHERE user_id = ?', (user_id,))
+    cursor.execute('SELECT question_id FROM favorite_questions WHERE user_id = %s', (user_id,))
     ids = [row['question_id'] for row in cursor.fetchall()]
     conn.close()
     return ids
@@ -405,11 +400,11 @@ def get_user_favorite_questions(user_id, limit=100, offset=0):
                              q.explanation, q.keywords
                       FROM favorite_questions f
                       JOIN quiz_questions q ON f.question_id = q.id
-                      WHERE f.user_id = ?
+                      WHERE f.user_id = %s
                       ORDER BY f.created_at DESC
-                      LIMIT ? OFFSET ?''', (user_id, limit, offset))
+                      LIMIT %s OFFSET %s''', (user_id, limit, offset))
     rows = cursor.fetchall()
-    cursor.execute('SELECT COUNT(*) as cnt FROM favorite_questions WHERE user_id = ?', (user_id,))
+    cursor.execute('SELECT COUNT(*) as cnt FROM favorite_questions WHERE user_id = %s', (user_id,))
     total = cursor.fetchone()['cnt']
     conn.close()
 
@@ -429,7 +424,7 @@ def get_user_favorite_questions(user_id, limit=100, offset=0):
             except:
                 q['acceptable_answers'] = []
         else:
-                q['acceptable_answers'] = []
+            q['acceptable_answers'] = []
         if q.get('type') == 'multiple_choice' and q.get('correct_answer'):
             try:
                 q['correct_indices'] = json.loads(q['correct_answer'])
@@ -451,8 +446,8 @@ def search_favorite_questions(user_id, query, limit=50):
                              q.explanation, q.keywords
                       FROM favorite_questions f
                       JOIN quiz_questions q ON f.question_id = q.id
-                      WHERE f.user_id = ? AND (LOWER(q.question) LIKE ? OR LOWER(q.keywords) LIKE ?)
-                      ORDER BY f.created_at DESC LIMIT ?''',
+                      WHERE f.user_id = %s AND (LOWER(q.question) LIKE %s OR LOWER(q.keywords) LIKE %s)
+                      ORDER BY f.created_at DESC LIMIT %s''',
                    (user_id, search_pattern, search_pattern, limit))
     rows = cursor.fetchall()
     conn.close()
@@ -483,8 +478,8 @@ def search_favorite_questions(user_id, query, limit=50):
 def create_quiz_template(user_id, title):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("INSERT INTO quiz_templates (user_id, title) VALUES (?, ?)", (user_id, title))
-    template_id = cursor.lastrowid
+    cursor.execute("INSERT INTO quiz_templates (user_id, title) VALUES (%s, %s) RETURNING id", (user_id, title))
+    template_id = cursor.fetchone()['id']
     conn.commit()
     conn.close()
     return template_id
@@ -494,7 +489,7 @@ def add_block_to_quiz_template(template_id, position, count, keywords, question_
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute('''INSERT INTO quiz_template_blocks
-                      (template_id, position, count, keywords, question_type) VALUES (?, ?, ?, ?, ?)''',
+                      (template_id, position, count, keywords, question_type) VALUES (%s, %s, %s, %s, %s)''',
                    (template_id, position, count, keywords, question_type))
     conn.commit()
     conn.close()
@@ -506,7 +501,7 @@ def get_user_quiz_templates(user_id):
     cursor.execute('''SELECT t.id, t.title, t.created_at,
                              (SELECT COUNT(*) FROM quiz_template_blocks WHERE template_id = t.id) as block_count
                       FROM quiz_templates t
-                      WHERE t.user_id = ?
+                      WHERE t.user_id = %s
                       ORDER BY t.created_at DESC''', (user_id,))
     rows = cursor.fetchall()
     conn.close()
@@ -516,12 +511,12 @@ def get_user_quiz_templates(user_id):
 def get_quiz_template(template_id):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT * FROM quiz_templates WHERE id = ?", (template_id,))
+    cursor.execute("SELECT * FROM quiz_templates WHERE id = %s", (template_id,))
     template = cursor.fetchone()
     if not template:
         conn.close()
         return None
-    cursor.execute('''SELECT * FROM quiz_template_blocks WHERE template_id = ? ORDER BY position''',
+    cursor.execute('''SELECT * FROM quiz_template_blocks WHERE template_id = %s ORDER BY position''',
                    (template_id,))
     blocks = [dict(row) for row in cursor.fetchall()]
     conn.close()
@@ -535,13 +530,13 @@ def get_quiz_template(template_id):
 def delete_quiz_template(template_id, user_id):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT id FROM quiz_templates WHERE id = ? AND user_id = ?",
+    cursor.execute("SELECT id FROM quiz_templates WHERE id = %s AND user_id = %s",
                    (template_id, user_id))
     if not cursor.fetchone():
         conn.close()
         return False
-    cursor.execute("DELETE FROM quiz_template_blocks WHERE template_id = ?", (template_id,))
-    cursor.execute("DELETE FROM quiz_templates WHERE id = ?", (template_id,))
+    cursor.execute("DELETE FROM quiz_template_blocks WHERE template_id = %s", (template_id,))
+    cursor.execute("DELETE FROM quiz_templates WHERE id = %s", (template_id,))
     conn.commit()
     conn.close()
     return True
@@ -550,7 +545,7 @@ def delete_quiz_template(template_id, user_id):
 def update_quiz_template_title(template_id, title):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("UPDATE quiz_templates SET title = ? WHERE id = ?", (title, template_id))
+    cursor.execute("UPDATE quiz_templates SET title = %s WHERE id = %s", (title, template_id))
     conn.commit()
     conn.close()
 
@@ -577,7 +572,7 @@ def get_catalog_quiz_templates():
 def get_catalog_quiz_template_by_id(t_id):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT id, title, keywords, blocks, created_at FROM catalog_quiz_templates WHERE id=?", (t_id,))
+    cursor.execute("SELECT id, title, keywords, blocks, created_at FROM catalog_quiz_templates WHERE id=%s", (t_id,))
     row = cursor.fetchone()
     conn.close()
     return row
@@ -592,7 +587,7 @@ def get_catalog_quiz_template_keywords():
     keywords = set()
     for row in rows:
         if row['keywords']:
-            parts = [k.strip().lower() for k in row['keywords'].split(',') if k.strip()]
+            parts = [k.strip().lower() for k in row['keywords'].split(',') if k.strip]
             keywords.update(parts)
     return sorted(list(keywords))
 
@@ -603,18 +598,18 @@ def assign_quiz_to_student(quiz_variant_id, teacher_id, student_profile_id, titl
     conn = get_db()
     cursor = conn.cursor()
     if not title:
-        cursor.execute('SELECT title FROM quiz_variants WHERE id = ?', (quiz_variant_id,))
+        cursor.execute('SELECT title FROM quiz_variants WHERE id = %s', (quiz_variant_id,))
         q = cursor.fetchone()
         title = q['title'] if q else 'Тест'
     cursor.execute('''SELECT id FROM assigned_quizzes
-                      WHERE quiz_variant_id = ? AND student_profile_id = ? AND teacher_user_id = ?''',
+                      WHERE quiz_variant_id = %s AND student_profile_id = %s AND teacher_user_id = %s''',
                    (quiz_variant_id, student_profile_id, teacher_id))
     if cursor.fetchone():
         conn.close()
         return None
     cursor.execute('''INSERT INTO assigned_quizzes (quiz_variant_id, teacher_user_id, student_profile_id, title)
-                      VALUES (?, ?, ?, ?)''', (quiz_variant_id, teacher_id, student_profile_id, title))
-    new_id = cursor.lastrowid
+                      VALUES (%s, %s, %s, %s) RETURNING id''', (quiz_variant_id, teacher_id, student_profile_id, title))
+    new_id = cursor.fetchone()['id']
     conn.commit()
     conn.close()
     return new_id
@@ -625,18 +620,18 @@ def assign_quiz_to_group(quiz_variant_id, teacher_id, group_id, title=None):
     conn = get_db()
     cursor = conn.cursor()
     if not title:
-        cursor.execute('SELECT title FROM quiz_variants WHERE id = ?', (quiz_variant_id,))
+        cursor.execute('SELECT title FROM quiz_variants WHERE id = %s', (quiz_variant_id,))
         q = cursor.fetchone()
         title = q['title'] if q else 'Тест'
     cursor.execute('''SELECT id FROM assigned_group_quizzes
-                      WHERE quiz_variant_id = ? AND group_id = ? AND teacher_user_id = ?''',
+                      WHERE quiz_variant_id = %s AND group_id = %s AND teacher_user_id = %s''',
                    (quiz_variant_id, group_id, teacher_id))
     if cursor.fetchone():
         conn.close()
         return None
     cursor.execute('''INSERT INTO assigned_group_quizzes (quiz_variant_id, teacher_user_id, group_id, title)
-                      VALUES (?, ?, ?, ?)''', (quiz_variant_id, teacher_id, group_id, title))
-    new_id = cursor.lastrowid
+                      VALUES (%s, %s, %s, %s) RETURNING id''', (quiz_variant_id, teacher_id, group_id, title))
+    new_id = cursor.fetchone()['id']
     conn.commit()
     conn.close()
     return new_id
@@ -650,7 +645,7 @@ def get_assigned_quizzes_for_student(student_profile_id, teacher_id):
                              qv.title as quiz_title, qv.created_at as quiz_created
                       FROM assigned_quizzes aq
                       JOIN quiz_variants qv ON aq.quiz_variant_id = qv.id
-                      WHERE aq.student_profile_id = ? AND aq.teacher_user_id = ?
+                      WHERE aq.student_profile_id = %s AND aq.teacher_user_id = %s
                       ORDER BY aq.assigned_date DESC''', (student_profile_id, teacher_id))
     rows = cursor.fetchall()
     conn.close()
@@ -665,7 +660,7 @@ def get_assigned_group_quizzes(group_id, teacher_id):
                              qv.title as quiz_title, qv.created_at as quiz_created
                       FROM assigned_group_quizzes agq
                       JOIN quiz_variants qv ON agq.quiz_variant_id = qv.id
-                      WHERE agq.group_id = ? AND agq.teacher_user_id = ?
+                      WHERE agq.group_id = %s AND agq.teacher_user_id = %s
                       ORDER BY agq.assigned_date DESC''', (group_id, teacher_id))
     rows = cursor.fetchall()
     conn.close()
@@ -681,9 +676,9 @@ def get_all_assigned_quizzes(teacher_id):
                              ts.display_name as student_name,
                              qv.title as quiz_title
                       FROM assigned_quizzes aq
-                      JOIN teacher_students ts ON aq.student_profile_id = ts.student_profile_id AND ts.teacher_user_id = ?
+                      JOIN teacher_students ts ON aq.student_profile_id = ts.student_profile_id AND ts.teacher_user_id = %s
                       JOIN quiz_variants qv ON aq.quiz_variant_id = qv.id
-                      WHERE aq.teacher_user_id = ?
+                      WHERE aq.teacher_user_id = %s
                       ORDER BY aq.assigned_date DESC''', (teacher_id, teacher_id))
     student_quizzes = cursor.fetchall()
 
@@ -694,7 +689,7 @@ def get_all_assigned_quizzes(teacher_id):
                       FROM assigned_group_quizzes agq
                       JOIN groups g ON agq.group_id = g.id
                       JOIN quiz_variants qv ON agq.quiz_variant_id = qv.id
-                      WHERE agq.teacher_user_id = ?
+                      WHERE agq.teacher_user_id = %s
                       ORDER BY agq.assigned_date DESC''', (teacher_id,))
     group_quizzes = cursor.fetchall()
     conn.close()
@@ -707,7 +702,7 @@ def update_assigned_quiz_edited(assignment_id, teacher_id):
     conn = get_db()
     cursor = conn.cursor()
     now = datetime.now().strftime('%Y-%m-%d %H:%M')
-    cursor.execute('''UPDATE assigned_quizzes SET edited_at = ? WHERE id = ? AND teacher_user_id = ?''',
+    cursor.execute('''UPDATE assigned_quizzes SET edited_at = %s WHERE id = %s AND teacher_user_id = %s''',
                    (now, assignment_id, teacher_id))
     conn.commit()
     conn.close()
@@ -719,7 +714,7 @@ def update_assigned_group_quiz_edited(assignment_id, teacher_id):
     conn = get_db()
     cursor = conn.cursor()
     now = datetime.now().strftime('%Y-%m-%d %H:%M')
-    cursor.execute('''UPDATE assigned_group_quizzes SET edited_at = ? WHERE id = ? AND teacher_user_id = ?''',
+    cursor.execute('''UPDATE assigned_group_quizzes SET edited_at = %s WHERE id = %s AND teacher_user_id = %s''',
                    (now, assignment_id, teacher_id))
     conn.commit()
     conn.close()
@@ -729,7 +724,7 @@ def delete_assigned_quiz(assignment_id, teacher_id):
     """Удалить назначение теста ученику"""
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('''DELETE FROM assigned_quizzes WHERE id = ? AND teacher_user_id = ?''',
+    cursor.execute('''DELETE FROM assigned_quizzes WHERE id = %s AND teacher_user_id = %s''',
                    (assignment_id, teacher_id))
     conn.commit()
     conn.close()
@@ -739,7 +734,7 @@ def delete_assigned_group_quiz(assignment_id, teacher_id):
     """Удалить назначение теста группе"""
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('''DELETE FROM assigned_group_quizzes WHERE id = ? AND teacher_user_id = ?''',
+    cursor.execute('''DELETE FROM assigned_group_quizzes WHERE id = %s AND teacher_user_id = %s''',
                    (assignment_id, teacher_id))
     conn.commit()
     conn.close()
@@ -758,7 +753,7 @@ def get_student_assigned_quizzes(student_profile_id):
                       JOIN quiz_variants qv ON aq.quiz_variant_id = qv.id
                       JOIN users u ON aq.teacher_user_id = u.id
                       LEFT JOIN teacher_profiles tp ON aq.teacher_user_id = tp.user_id
-                      WHERE aq.student_profile_id = ?
+                      WHERE aq.student_profile_id = %s
                       ORDER BY aq.assigned_date DESC''', (student_profile_id,))
     rows = cursor.fetchall()
     conn.close()
@@ -776,7 +771,7 @@ def get_group_assigned_quizzes_for_student(group_id):
                       FROM assigned_group_quizzes agq
                       JOIN quiz_variants qv ON agq.quiz_variant_id = qv.id
                       JOIN groups g ON agq.group_id = g.id
-                      WHERE agq.group_id = ?
+                      WHERE agq.group_id = %s
                       ORDER BY agq.assigned_date DESC''', (group_id,))
     rows = cursor.fetchall()
     conn.close()
@@ -790,41 +785,12 @@ def save_quiz_result_extended(variant_id, user_id, student_profile_id, assigned_
     conn = get_db()
     cursor = conn.cursor()
     if isinstance(answers, dict):
-        import json
         answers = json.dumps(answers, ensure_ascii=False)
     cursor.execute('''INSERT INTO quiz_results
         (variant_id, user_id, student_profile_id, assigned_quiz_id, answers, score, total)
-        VALUES (?, ?, ?, ?, ?, ?, ?)''',
+        VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id''',
         (variant_id, user_id, student_profile_id, assigned_quiz_id, answers, score, total))
-    result_id = cursor.lastrowid
+    result_id = cursor.fetchone()['id']
     conn.commit()
     conn.close()
     return result_id
-
-"""
-def get_quiz_results_for_assigned(assigned_quiz_id):
-    #Получить все результаты для конкретного назначения теста
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute('''SELECT qr.*, sp.name as student_name
-                      FROM quiz_results qr
-                      LEFT JOIN student_profiles sp ON qr.student_profile_id = sp.id
-                      WHERE qr.assigned_quiz_id = ?
-                      ORDER BY qr.created_at DESC''', (assigned_quiz_id,))
-    rows = cursor.fetchall()
-    conn.close()
-    return rows
-
-
-def get_quiz_result_detail(result_id):
-    #Получить детальный результат тестирования
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute('''SELECT qr.*, sp.name as student_name
-                      FROM quiz_results qr
-                      LEFT JOIN student_profiles sp ON qr.student_profile_id = sp.id
-                      WHERE qr.id = ?''', (result_id,))
-    row = cursor.fetchone()
-    conn.close()
-    return row
-"""
