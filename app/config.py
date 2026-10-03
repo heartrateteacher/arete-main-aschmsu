@@ -5,6 +5,9 @@ class Config:
 
     # Supabase PostgreSQL
     DATABASE_URL = os.environ.get('DATABASE_URL', '')
+    # Нормализуем postgres:// → postgresql://
+    if DATABASE_URL.startswith('postgres://'):
+        DATABASE_URL = DATABASE_URL.replace('postgres://', 'postgresql://', 1)
 
     # Настройки Venice.ai
     API_KEY = os.environ.get('VENICE_API_KEY', '')
