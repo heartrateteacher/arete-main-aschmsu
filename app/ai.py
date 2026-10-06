@@ -8,7 +8,7 @@ def query_ai(messages):
 
     try:
         print(f"[DEBUG] Запрос к API: {Config.API_URL}")
-        response = requests.post(Config.API_URL, headers=headers, json=data, timeout=120)
+        response = requests.post(Config.API_URL, headers=headers, json=data, timeout=300)
         print(f"[DEBUG] Статус ответа: {response.status_code}")
 
         if response.status_code == 200:
