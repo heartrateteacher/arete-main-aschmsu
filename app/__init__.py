@@ -69,12 +69,10 @@ def load_user(user_id):
     user_data = get_user_by_id(user_id)
     if not user_data:
         return None
-    current_mode = 'teacher'
-    if len(user_data) > 3 and user_data[4]:
-        current_mode = user_data[4]
+    current_mode = user_data.get('current_mode') or 'teacher'
     return User(
-        id=user_data[0],
-        email=user_data[1],
-        role=user_data[3],
+        id=user_data['id'],
+        email=user_data['email'],
+        role=user_data['role'],
         current_mode=current_mode
     )
