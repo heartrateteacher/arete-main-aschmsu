@@ -20,6 +20,6 @@ class Config:
     # Настройки Venice.ai
     API_KEY = os.environ.get('VENICE_API_KEY', '')
     API_URL = "https://api.venice.ai/api/v1/chat/completions"
-    MODEL_NAME = "zai-org-glm-4.7"
+    MODEL_NAME = "openai-gpt-6-luna"
     EMBEDDING_URL = "https://api.venice.ai/api/v1/embeddings"
     EMBEDDING_MODEL = "text-embedding-bge-m3"
