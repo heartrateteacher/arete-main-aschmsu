@@ -268,7 +268,7 @@ def switch_mode(mode):
         return "Неверный режим", 400
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("UPDATE users SET current_mode = ? WHERE id = ?", (mode, current_user.id))
+    cursor.execute("UPDATE users SET current_mode = %s WHERE id = %s", (mode, current_user.id))
     conn.commit()
     conn.close()
     referrer = request.referrer
@@ -335,16 +335,18 @@ def assign_collection():
     for sid in student_ids:
         try:
             student_id = int(sid)
-            cursor.execute('''INSERT INTO assigned_materials (collection_id, teacher_user_id, student_profile_id, title, status) VALUES (?, ?, ?, ?, 'assigned')''', (collection_id, current_user.id, student_id, title))
-        except:
-            pass
+            cursor.execute('''INSERT INTO assigned_materials (collection_id, teacher_user_id, student_profile_id, title, status) VALUES (%s, %s, %s, %s, 'assigned')''', (collection_id, current_user.id, student_id, title))
+        except Exception:
+            conn.rollback()
+            continue
 
     for gid in group_ids:
         try:
             group_id = int(gid)
-            cursor.execute('''INSERT INTO assigned_group_materials (collection_id, teacher_user_id, group_id, title, status) VALUES (?, ?, ?, ?, 'assigned')''', (collection_id, current_user.id, group_id, title))
-        except:
-            pass
+            cursor.execute('''INSERT INTO assigned_group_materials (collection_id, teacher_user_id, group_id, title, status) VALUES (%s, %s, %s, %s, 'assigned')''', (collection_id, current_user.id, group_id, title))
+        except Exception:
+            conn.rollback()
+            continue
 
     conn.commit()
     conn.close()
