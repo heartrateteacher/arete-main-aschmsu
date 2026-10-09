@@ -177,7 +177,7 @@ def group_assignments(group_id):
 def view_group_assignment(assignment_id):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('''SELECT agm.*, sc.content, g.name as group_name, g.id as group_id FROM assigned_group_materials agm JOIN saved_collections sc ON agm.collection_id = sc.id JOIN groups g ON agm.group_id = g.id WHERE agm.id = ? AND agm.teacher_user_id = ?''', (assignment_id, current_user.id))
+    cursor.execute('''SELECT agm.*, sc.content, g.name as group_name, g.id as group_id FROM assigned_group_materials agm JOIN saved_collections sc ON agm.collection_id = sc.id JOIN groups g ON agm.group_id = g.id WHERE agm.id = %s AND agm.teacher_user_id = %s''', (assignment_id, current_user.id))
     assignment = cursor.fetchone()
     conn.close()
     if not assignment: return "Подборка не найдена", 404
@@ -211,7 +211,7 @@ def delete_group_assigned_quiz_route(group_id, assignment_id):
 def delete_group_assigned_material_route(group_id, assignment_id):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('''DELETE FROM assigned_group_materials WHERE id = ? AND teacher_user_id = ?''', (assignment_id, current_user.id))
+    cursor.execute('''DELETE FROM assigned_group_materials WHERE id = %s AND teacher_user_id = %s''', (assignment_id, current_user.id))
     conn.commit()
     conn.close()
     return redirect(f'/my/groups/{group_id}?tab=assigned')
