@@ -1,262 +1,589 @@
 import json
-from flask import Blueprint, render_template, redirect, request, session
+from app.models.catalog import get_generation_prompts, get_all_prompts, get_parse_prompts
+from flask import Blueprint, render_template, redirect, request
 from flask_login import login_required, current_user
-from app.models.variants import (create_variant, add_task_to_variant, get_variant, get_user_variants,
-                                 delete_variant, remove_task_from_variant, update_variant_title,
-                                 create_template, add_block_to_template, get_user_templates,
-                                 get_template, delete_template)
-from app.models.tasks import search_tasks_by_keywords, get_task_keywords, get_favorite_task_ids
+from app.auth import admin_required
+from app.models.users import get_all_users, delete_user, update_user_role
+from app.models.catalog import (get_all_prompts, get_prompt_by_id, add_prompt, update_prompt, delete_prompt,
+                                get_public_prompts, get_public_prompt_by_id, add_public_prompt, update_public_prompt, delete_public_prompt,
+                                get_catalog_templates, get_catalog_template_by_id, add_catalog_template, update_catalog_template, delete_catalog_template,
+                                get_parse_prompts, add_user_prompt)
+from app.models.knowledge import get_all_knowledge, get_knowledge_by_id, add_knowledge, update_knowledge, delete_knowledge, search_knowledge_advanced
+from app.models.tasks import get_all_tasks, get_task_by_id, create_task, update_task, delete_task, search_tasks, get_task_keywords
+from app.models.knowledge import vectorize_all_knowledge
+from app.ai import ask_ai_chat
 from app.db import get_db
+import os
+import uuid
+from werkzeug.utils import secure_filename
 
-from app.models.quiz import get_user_quiz_templates
+admin_bp = Blueprint('admin', __name__, url_prefix='/admin')
 
-constructor_bp = Blueprint('constructor', __name__)
-
-@constructor_bp.route('/constructor')
+@admin_bp.route('')
 @login_required
-def constructor():
-    templates = get_user_templates(current_user.id)
-    return render_template('constructor.html', templates=templates)
+@admin_required
+def admin_dashboard():
+    return render_template('admin_dashboard.html')
 
-@constructor_bp.route('/constructor/generate', methods=['POST'])
+@admin_bp.route('/users')
 @login_required
-def constructor_generate():
-    try:
-        data = request.get_json()
-        blocks = data.get('blocks', []) if data else []
-        if not blocks: return {'error': 'Нет блоков'}, 400
-        all_tasks = []
-        warnings = []
-        position = 1
-        used_task_ids = set()
-        for block in blocks:
-            count = int(block.get('count', 1))
-            keywords = block.get('keywords', '')
-            if not keywords: continue
-            tasks = search_tasks_by_keywords(keywords, exclude_ids=list(used_task_ids), limit=count)
-            if len(tasks) < count:
-                warnings.append({'keywords': keywords, 'requested': count, 'found': len(tasks)})
-            for task in tasks[:count]:
-                all_tasks.append({'id': task['id'], 'position': position, 'keywords': keywords})
-                used_task_ids.add(task['id'])
-                position += 1
-        session['preview_task_ids'] = [t['id'] for t in all_tasks]
-        session['preview_keywords'] = {t['id']: t['keywords'] for t in all_tasks}
-        session['preview_warnings'] = warnings
-        return {'success': True, 'task_count': len(all_tasks), 'warnings': warnings}
-    except Exception as e:
-        return {'error': str(e)}, 500
+@admin_required
+def admin_users():
+    return render_template('admin_users.html', users=get_all_users())
 
-@constructor_bp.route('/constructor/preview')
+@admin_bp.route('/users/delete/<int:user_id>')
 @login_required
-def constructor_preview():
-    task_ids = session.get('preview_task_ids', [])
-    keywords_map = session.get('preview_keywords', {})
-    warnings = session.get('preview_warnings', [])
-    if not task_ids: return redirect('/constructor')
-    conn = get_db()
-    cursor = conn.cursor()
-    placeholders = ','.join(['%s' for _ in task_ids])
-    cursor.execute(f'SELECT id, condition, hint, solution, answer, keywords FROM tasks WHERE id IN ({placeholders})', task_ids)
-    rows = cursor.fetchall()
-    conn.close()
-    tasks = []
-    for task_id in task_ids:
-        for row in rows:
-            if row['id'] == task_id:
-                tasks.append({'id': row['id'], 'condition': row['condition'], 'hint': row['hint'], 'solution': row['solution'], 'answer': row['answer'], 'keywords': keywords_map.get(task_id, row['keywords'])})
-                break
-    all_keywords = get_task_keywords()
-    favorite_ids = get_favorite_task_ids(current_user.id)
-    return render_template('constructor_preview.html', tasks=tasks, warnings=warnings, all_keywords_json=json.dumps(all_keywords), favorite_ids_json=json.dumps(favorite_ids))
+@admin_required
+def delete_user_route(user_id):
+    if user_id == current_user.id:
+        return "Нельзя удалить самого себя", 403
+    delete_user(user_id)
+    return redirect(url_for('admin.admin_users'))
 
-@constructor_bp.route('/constructor/save', methods=['POST'])
+@admin_bp.route('/users/role/<int:user_id>/<role>')
 @login_required
-def constructor_save():
-    title = request.form.get('title', 'Вариант без названия')
-    task_ids = session.get('preview_task_ids', [])
-    keywords_map = session.get('preview_keywords', {})
-    if not task_ids: return redirect('/constructor')
-    variant_id = create_variant(current_user.id, title)
-    for position, task_id in enumerate(task_ids, 1):
-        keywords = keywords_map.get(task_id, '')
-        add_task_to_variant(variant_id, task_id, position, keywords)
-    session.pop('preview_task_ids', None)
-    session.pop('preview_keywords', None)
-    session.pop('preview_warnings', None)
-    return redirect(f'/my/variants/{variant_id}')
+@admin_required
+def change_role(user_id, role):
+    update_user_role(user_id, role)
+    return redirect(url_for('admin.admin_users'))
 
-@constructor_bp.route('/constructor/remove-task', methods=['POST'])
+@admin_bp.route('/test-query', methods=['GET', 'POST'])
 @login_required
-def constructor_remove_task():
-    try:
-        data = request.get_json()
-        index = data.get('index', 0)
-        task_ids = session.get('preview_task_ids', [])
-        keywords_map = session.get('preview_keywords', {})
-        if index < len(task_ids):
-            task_id = task_ids[index]
-            task_ids.pop(index)
-            if task_id in keywords_map: del keywords_map[task_id]
-            session['preview_task_ids'] = task_ids
-            session['preview_keywords'] = keywords_map
-        return {'success': True}
-    except Exception as e:
-        return {'error': str(e)}, 500
+@admin_required
+def admin_test_query():
+    prompts = get_generation_prompts()
+    results = None
+    full_prompt = None
+    selected_id = None
+    user_text = None
 
-@constructor_bp.route('/constructor/replace-task', methods=['POST'])
-@login_required
-def constructor_replace_task():
-    try:
-        data = request.get_json()
-        index = data.get('index', 0)
-        task_ids = session.get('preview_task_ids', [])
-        keywords_map = session.get('preview_keywords', {})
-        if index >= len(task_ids): return {'error': 'Индекс вне диапазона'}, 400
-        task_id = task_ids[index]
-        keywords = keywords_map.get(task_id, '')
-        tasks = search_tasks_by_keywords(keywords, exclude_ids=task_ids, limit=1)
-        if not tasks: return {'error': 'Нет других задач с такими ключевыми словами'}, 400
-        new_task = tasks[0]
-        task_ids[index] = new_task['id']
-        keywords_map[new_task['id']] = keywords
-        session['preview_task_ids'] = task_ids
-        session['preview_keywords'] = keywords_map
-        return {'success': True}
-    except Exception as e:
-        return {'error': str(e)}, 500
+    if request.method == 'POST':
+        user_text = request.form.get('user_request', '')
+        selected_id = request.form.get('prompt_profile')
 
-@constructor_bp.route('/constructor/save-template', methods=['POST'])
-@login_required
-def constructor_save_template():
-    blocks_data = request.form.get('blocks')
-    title = request.form.get('title', 'Шаблон без названия')
-    try:
-        blocks = json.loads(blocks_data) if blocks_data else []
-    except json.JSONDecodeError:
-        return {'error': 'Ошибка данных'}, 400
-    template_id = create_template(current_user.id, title)
-    for pos, block in enumerate(blocks, 1):
-        add_block_to_template(template_id, pos, block.get('count', 1), block.get('keywords', ''))
-    return {'success': True, 'template_id': template_id}
+        if user_text.strip() and selected_id:
+            p_data = get_prompt_by_id(selected_id)
+            if p_data:
+                system_prompt = p_data['text']
+                search_config = {}
+                if p_data['search_config']:
+                    try:
+                        search_config = json.loads(p_data['search_config'])
+                    except:
+                        search_config = {}
+                if not search_config:
+                    search_config = {'mode': 'vector', 'limit': 3, 'threshold': 0.5}
 
-@constructor_bp.route('/my/variants')
-@login_required
-def my_variants():
-    variants = get_user_variants(current_user.id)
-    return render_template('my_variants.html', variants=variants)
+                found_knowledge = search_knowledge_advanced(user_text, search_config)
+                results = []
+                for article in found_knowledge:
+                    results.append({
+                        'id': article['id'], 'title': article['title'],
+                        'content': article['content'][:200] + '...' if len(article['content']) > 200 else article['content'],
+                        'score': round(article['score'] * 100, 1),
+                        'score_color': 'green' if article['score'] > 0.7 else ('orange' if article['score'] > 0.5 else 'red')
+                    })
 
-@constructor_bp.route('/my/variants/<int:variant_id>')
-@login_required
-def view_variant(variant_id):
-    variant = get_variant(variant_id)
-    if not variant: return "Вариант не найден", 404
-    if variant['user_id'] != current_user.id: return "Нет доступа", 403
-    all_keywords = get_task_keywords()
-    favorite_ids = get_favorite_task_ids(current_user.id)
-    return render_template('view_variant.html', variant=variant, all_keywords_json=json.dumps(all_keywords), favorite_ids=favorite_ids)
+                if found_knowledge:
+                    context_str = "\n\n### Важная информация из Базы Знаний:\n"
+                    for article in found_knowledge:
+                        context_str += f"--- Статья: {article['title']} ---\n{article['content']}\n\n"
+                    full_prompt = system_prompt + context_str
+                else:
+                    full_prompt = system_prompt
 
-@constructor_bp.route('/my/variants/<int:variant_id>/delete', methods=['POST'])
-@login_required
-def delete_variant_route(variant_id):
-    if delete_variant(variant_id, current_user.id): return redirect('/my/variants')
-    return "Нет доступа", 403
+                prompt_tokens = len(full_prompt.split())
+                full_prompt = f"[Токенов: ~{prompt_tokens}]\n\n{full_prompt}"
 
-@constructor_bp.route('/my/variants/<int:variant_id>/remove-task/<int:vt_id>', methods=['POST'])
-@login_required
-def variant_remove_task(variant_id, vt_id):
-    remove_task_from_variant(variant_id, vt_id)
-    return redirect(f'/my/variants/{variant_id}')
+    return render_template('admin_test_query.html', prompts=prompts, results=results, full_prompt=full_prompt, selected_id=selected_id, user_text=user_text)
 
-@constructor_bp.route('/my/variants/<int:variant_id>/replace-task/<int:vt_id>', methods=['POST'])
+# --- ПРОМПТЫ ---
+@admin_bp.route('/prompts')
 @login_required
-def variant_replace_task(variant_id, vt_id):
-    variant = get_variant(variant_id)
-    if not variant or variant['user_id'] != current_user.id: return "Нет доступа", 403
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT keywords FROM exam_variant_tasks WHERE id = %s", (vt_id,))
-    row = cursor.fetchone()
-    conn.close()
-    if not row: return redirect(f'/my/variants/{variant_id}')
-    keywords = row['keywords']
-    used_ids = [t['task_id'] for t in variant['tasks']]
-    new_tasks = search_tasks_by_keywords(keywords, exclude_ids=used_ids, limit=1)
-    if new_tasks:
-        conn = get_db()
-        cursor = conn.cursor()
-        cursor.execute("UPDATE exam_variant_tasks SET task_id = %s WHERE id = %s", (new_tasks[0]['id'], vt_id))
-        conn.commit()
-        conn.close()
-    return redirect(f'/my/variants/{variant_id}')
+@admin_required
+def admin_prompts():
+    return render_template('admin_prompts.html', prompts=get_all_prompts())
 
-@constructor_bp.route('/my/variants/<int:variant_id>/title', methods=['POST'])
+@admin_bp.route('/prompts/add', methods=['GET', 'POST'])
 @login_required
-def variant_update_title(variant_id):
-    title = request.form.get('title', 'Вариант без названия')
-    update_variant_title(variant_id, title)
-    return redirect(f'/my/variants/{variant_id}')
+@admin_required
+def add_prompt_route():
+    if request.method == 'POST':
+        name = request.form.get('name')
+        key = request.form.get('key')
+        text = request.form.get('text')
+        p_type = request.form.get('type')
+        search_config = request.form.get('search_config')
+        if add_prompt(name, key, text, p_type, search_config):
+            return redirect('/admin/prompts')
+        else:
+            return "Ошибка: Ключ или название должны быть уникальными"
+    return render_template('edit_prompt.html', prompt=None)
 
-@constructor_bp.route('/my/templates')
+@admin_bp.route('/prompts/edit/<int:p_id>', methods=['GET', 'POST'])
 @login_required
-def my_templates():
-    from app.models.quiz import get_user_quiz_templates
-    variant_templates = get_user_templates(current_user.id)
-    quiz_templates = get_user_quiz_templates(current_user.id)
-    active_tab = request.args.get('tab', 'variants')
-    return render_template('my_templates.html',
-                          variant_templates=variant_templates,
-                          quiz_templates=quiz_templates,
-                          active_tab=active_tab)
+@admin_required
+def edit_prompt_route(p_id):
+    prompt = get_prompt_by_id(p_id)
+    if not prompt: return "Не найдено", 404
+    if request.method == 'POST':
+        name = request.form.get('name')
+        key = request.form.get('key')
+        text = request.form.get('text')
+        p_type = request.form.get('type')
+        search_config = request.form.get('search_config')
+        update_prompt(p_id, name, key, text, p_type, search_config)
+        return redirect('/admin/prompts')
+    return render_template('edit_prompt.html', prompt=prompt)
 
-@constructor_bp.route('/my/templates/<int:template_id>/delete', methods=['POST'])
+@admin_bp.route('/prompts/delete/<int:p_id>')
 @login_required
-def delete_template_route(template_id):
-    if delete_template(template_id, current_user.id): return redirect('/my/templates')
-    return "Нет доступа", 403
+@admin_required
+def delete_prompt_route(p_id):
+    delete_prompt(p_id)
+    return redirect('/admin/prompts')
 
-@constructor_bp.route('/my/templates/<int:template_id>/use')
+# --- БАЗА ЗНАНИЙ ---
+@admin_bp.route('/knowledge')
 @login_required
-def use_template(template_id):
-    template = get_template(template_id)
-    if not template or template['user_id'] != current_user.id: return "Шаблон не найден", 404
-    blocks = [{'count': b['count'], 'keywords': b['keywords']} for b in template['blocks']]
-    return render_template('constructor.html', templates=get_user_templates(current_user.id),
-                          template_id=template_id, template_title=template['title'], template_blocks=json.dumps(blocks))
+@admin_required
+def admin_knowledge():
+    return render_template('admin_knowledge.html', articles=get_all_knowledge())
 
-@constructor_bp.route('/my/templates/<int:template_id>/edit', methods=['GET', 'POST'])
+@admin_bp.route('/knowledge/add', methods=['GET', 'POST'])
 @login_required
-def edit_my_template(template_id):
-    template = get_template(template_id)
-    if not template or template['user_id'] != current_user.id: return "Нет доступа", 403
+@admin_required
+def add_knowledge_route():
     if request.method == 'POST':
         title = request.form.get('title')
-        blocks_json = request.form.get('blocks')
-        conn = get_db()
-        cursor = conn.cursor()
-        cursor.execute("UPDATE exam_templates SET title=%s WHERE id=%s", (title, template_id))
-        cursor.execute("DELETE FROM exam_template_blocks WHERE template_id=%s", (template_id,))
-        try:
-            blocks = json.loads(blocks_json)
-            for pos, block in enumerate(blocks, 1):
-                cursor.execute("INSERT INTO exam_template_blocks (template_id, position, count, keywords) VALUES (%s, %s, %s, %s)", (template_id, pos, block.get('count', 1), block.get('keywords', '')))
-        except Exception as e: pass
-        conn.commit()
-        conn.close()
-        return redirect('/my/templates')
-    blocks_json = json.dumps(template['blocks'])
-    return render_template('edit_my_template.html', template=template, blocks_json=blocks_json)
+        content = request.form.get('content')
+        keywords = request.form.get('keywords')
+        add_knowledge(title, content, keywords)
+        return redirect('/admin/knowledge')
+    return render_template('edit_knowledge.html', article=None)
 
-@constructor_bp.route('/api/search-tasks')
+@admin_bp.route('/knowledge/edit/<int:k_id>', methods=['GET', 'POST'])
 @login_required
-def api_search_tasks():
-    keywords = request.args.get('q', '')
-    limit = int(request.args.get('limit', 20))
-    exclude = request.args.get('exclude', '')
-    exclude_ids = [int(x) for x in exclude.split(',') if x.strip().isdigit()] if exclude else []
-    tasks = search_tasks_by_keywords(keywords, exclude_ids=exclude_ids, limit=limit)
-    return {'tasks': [{'id': t['id'], 'condition': t['condition'][:200] + ('...' if len(t['condition']) > 200 else ''), 'keywords': t.get('keywords', '')} for t in tasks]}
+@admin_required
+def edit_knowledge_route(k_id):
+    article = get_knowledge_by_id(k_id)
+    if not article: return "Не найдено", 404
+    if request.method == 'POST':
+        title = request.form.get('title')
+        content = request.form.get('content')
+        keywords = request.form.get('keywords')
+        update_knowledge(k_id, title, content, keywords)
+        return redirect('/admin/knowledge')
+    return render_template('edit_knowledge.html', article=article)
 
-@constructor_bp.route('/test-tooltips')
-def test_tooltips():
-    return render_template('test_tooltips.html')
+@admin_bp.route('/knowledge/delete/<int:k_id>')
+@login_required
+@admin_required
+def delete_knowledge_route(k_id):
+    delete_knowledge(k_id)
+    return redirect('/admin/knowledge')
+
+@admin_bp.route('/vectorize')
+@login_required
+@admin_required
+def admin_vectorize():
+    result = vectorize_all_knowledge()
+    return result
+
+# --- КАТАЛОГ ЗАПРОСОВ ---
+@admin_bp.route('/catalog')
+@login_required
+@admin_required
+def admin_catalog():
+    prompts = get_public_prompts()
+    return render_template('admin_catalog.html', prompts=prompts)
+
+@admin_bp.route('/catalog/add', methods=['GET', 'POST'])
+@login_required
+@admin_required
+def add_catalog_route():
+    if request.method == 'POST':
+        content = request.form.get('content')
+        keywords = request.form.get('keywords')
+        add_public_prompt(content, keywords)
+        return redirect('/admin/catalog')
+    return render_template('edit_catalog.html', prompt=None)
+
+@admin_bp.route('/catalog/edit/<int:p_id>', methods=['GET', 'POST'])
+@login_required
+@admin_required
+def edit_catalog_route(p_id):
+    prompt = get_public_prompt_by_id(p_id)
+    if not prompt: return "Не найдено", 404
+    if request.method == 'POST':
+        content = request.form.get('content')
+        keywords = request.form.get('keywords')
+        update_public_prompt(p_id, content, keywords)
+        return redirect('/admin/catalog')
+    return render_template('edit_catalog.html', prompt=prompt)
+
+@admin_bp.route('/catalog/delete/<int:p_id>')
+@login_required
+@admin_required
+def delete_catalog_route(p_id):
+    delete_public_prompt(p_id)
+    return redirect('/admin/catalog')
+
+@admin_bp.route('/api/keywords')
+@login_required
+@admin_required
+def api_keywords():
+    query = request.args.get('q', '').lower()
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("SELECT keywords FROM public_prompts WHERE keywords IS NOT NULL")
+    rows = cursor.fetchall()
+    all_keywords = set()
+    for r in rows:
+        if r['keywords']:
+            parts = [k.strip().lower() for k in r['keywords'].split(',') if k.strip()]
+            all_keywords.update(parts)
+    conn.close()
+    if query:
+        filtered = [k for k in list(all_keywords) if k.startswith(query)]
+    else:
+        filtered = list(all_keywords)
+    return {"keywords": filtered}
+
+@admin_bp.route('/api/knowledge_keywords')
+@login_required
+def api_knowledge_keywords():
+    query = request.args.get('q', '').lower()
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("SELECT keywords FROM knowledge_base WHERE keywords IS NOT NULL")
+    rows = cursor.fetchall()
+    all_keywords = set()
+    for r in rows:
+        if r['keywords']:
+            parts = [k.strip().lower() for k in r['keywords'].split(',') if k.strip()]
+            all_keywords.update(parts)
+    conn.close()
+    if query:
+        filtered = [k for k in list(all_keywords) if query in k]
+    else:
+        filtered = list(all_keywords)
+    return {"keywords": filtered}
+
+# --- КАТАЛОГ ШАБЛОНОВ ---
+@admin_bp.route('/catalog/templates')
+@login_required
+@admin_required
+def admin_catalog_templates():
+    templates = get_catalog_templates()
+    return render_template('admin_catalog_templates.html', templates=templates)
+
+@admin_bp.route('/catalog/templates/add', methods=['GET', 'POST'])
+@login_required
+@admin_required
+def add_catalog_template_route():
+    if request.method == 'POST':
+        title = request.form.get('title')
+        keywords = request.form.get('keywords')
+        blocks = request.form.get('blocks')
+        add_catalog_template(title, keywords, blocks)
+        return redirect('/admin/catalog/templates')
+    return render_template('edit_catalog_template.html', template=None)
+
+@admin_bp.route('/catalog/templates/edit/<int:t_id>', methods=['GET', 'POST'])
+@login_required
+@admin_required
+def edit_catalog_template_route(t_id):
+    template = get_catalog_template_by_id(t_id)
+    if not template: return "Не найдено", 404
+    if request.method == 'POST':
+        title = request.form.get('title')
+        keywords = request.form.get('keywords')
+        blocks = request.form.get('blocks')
+        update_catalog_template(t_id, title, keywords, blocks)
+        return redirect('/admin/catalog/templates')
+    return render_template('edit_catalog_template.html', template=template)
+
+@admin_bp.route('/catalog/templates/delete/<int:t_id>')
+@login_required
+@admin_required
+def delete_catalog_template_route(t_id):
+    delete_catalog_template(t_id)
+    return redirect('/admin/catalog/templates')
+
+# --- БАНК ЗАДАЧ ---
+@admin_bp.route('/tasks')
+@login_required
+@admin_required
+def admin_tasks():
+    page = request.args.get('page', 1, type=int)
+    query = request.args.get('q', '')
+    per_page = 20
+
+    conn = get_db()
+    cursor = conn.cursor()
+    if query:
+        count_sql = "SELECT COUNT(*) as cnt FROM tasks WHERE LOWER(condition) LIKE %s OR LOWER(keywords) LIKE %s"
+        cursor.execute(count_sql, (f'%{query.lower()}%', f'%{query.lower()}%'))
+    else:
+        cursor.execute("SELECT COUNT(*) as cnt FROM tasks")
+    total = cursor.fetchone()['cnt']
+
+    offset = (page - 1) * per_page
+    if query:
+        sql = '''SELECT id, condition, hint, solution, answer, keywords, created_at FROM tasks WHERE LOWER(condition) LIKE %s OR LOWER(keywords) LIKE %s ORDER BY created_at DESC LIMIT %s OFFSET %s'''
+        cursor.execute(sql, (f'%{query.lower()}%', f'%{query.lower()}%', per_page, offset))
+    else:
+        sql = '''SELECT id, condition, hint, solution, answer, keywords, created_at FROM tasks ORDER BY created_at DESC LIMIT %s OFFSET %s'''
+        cursor.execute(sql, (per_page, offset))
+
+    tasks = [dict(row) for row in cursor.fetchall()]
+    conn.close()
+    total_pages = (total + per_page - 1) // per_page
+
+    return render_template('admin_tasks.html', tasks=tasks, total=total, page=page, total_pages=total_pages, query=query)
+
+@admin_bp.route('/tasks/search')
+@login_required
+@admin_required
+def admin_tasks_search():
+    query = request.args.get('q', '')
+    page = request.args.get('page', 1, type=int)
+    per_page = 30
+    if query:
+        tasks = search_tasks(query, limit=per_page)
+    else:
+        tasks, _ = get_all_tasks(limit=per_page)
+    return render_template('admin_tasks.html', tasks=tasks, query=query, page=page, total_pages=1, total=len(tasks))
+
+@admin_bp.route('/tasks/add', methods=['GET', 'POST'])
+@login_required
+@admin_required
+def add_task_route():
+    if request.method == 'POST':
+        condition = request.form.get('condition')
+        hint = request.form.get('hint')
+        solution = request.form.get('solution')
+        answer = request.form.get('answer')
+        keywords = request.form.get('keywords')
+        if not condition: return "Ошибка: условие обязательно", 400
+        if keywords:
+            keywords = ', '.join([k.strip() for k in keywords.split(',') if k.strip()])
+        create_task(condition=condition, hint=hint if hint else None, solution=solution if solution else None, answer=answer if answer else None, keywords=keywords if keywords else None, user_id=current_user.id)
+        return redirect('/admin/tasks')
+    return render_template('edit_task.html', task=None)
+
+@admin_bp.route('/tasks/edit/<int:task_id>', methods=['GET', 'POST'])
+@login_required
+@admin_required
+def edit_task_route(task_id):
+    task = get_task_by_id(task_id)
+    if not task: return "Задача не найдена", 404
+    if request.method == 'POST':
+        condition = request.form.get('condition')
+        hint = request.form.get('hint')
+        solution = request.form.get('solution')
+        answer = request.form.get('answer')
+        keywords = request.form.get('keywords')
+        if not condition: return "Ошибка: условие обязательно", 400
+        if keywords:
+            keywords = ', '.join([k.strip() for k in keywords.split(',') if k.strip()])
+        update_task(task_id=task_id, condition=condition, hint=hint if hint else None, solution=solution if solution else None, answer=answer if answer else None, keywords=keywords if keywords else None)
+        return redirect('/admin/tasks')
+    return render_template('edit_task.html', task=task)
+
+@admin_bp.route('/tasks/delete/<int:task_id>', methods=['POST'])
+@login_required
+@admin_required
+def delete_task_route(task_id):
+    delete_task(task_id)
+    return redirect('/admin/tasks')
+
+# --- ПАРСЕР ЗАДАЧ ---
+@admin_bp.route('/parse')
+@login_required
+@admin_required
+def admin_parse():
+    prompts = get_parse_prompts()
+    default_id = "1"
+    for p in prompts:
+        if p['key'] and p['key'].startswith('parse'):
+            default_id = str(p['id'])
+            break
+    return render_template('admin_parse.html', prompts=prompts, default_id=default_id)
+
+@admin_bp.route('/parse', methods=['POST'])
+@login_required
+@admin_required
+def admin_parse_process():
+    raw_text = request.form.get('raw_text')
+    selected_id = request.form.get('parse_profile')
+
+    if not raw_text or not raw_text.strip():
+        prompts = get_parse_prompts()
+        return render_template('admin_parse.html', prompts=prompts, error="Введите текст для разбора", raw_text=raw_text or '')
+
+    p_data = get_prompt_by_id(selected_id)
+    system_prompt = "Ты помощник методиста. Разбей текст на отдельные задачи. Каждая задача должна содержать условие, подсказку (если есть), решение и ответ. Верни результат в формате JSON-массива: [{\"condition\": \"...\", \"hint\": \"...\", \"solution\": \"...\", \"answer\": \"...\"}]. Если подсказки нет, укажи null или пропусти поле."
+    if p_data and p_data['text']:
+        system_prompt = p_data['text']
+
+    messages = [{"role": "system", "content": system_prompt}, {"role": "user", "content": f"Разбери текст на задачи:\n\n{raw_text}"}]
+    response = ask_ai_chat(f"Разбери текст на задачи:\n\n{raw_text}", system_prompt)
+    #response = ask_ai_chat(messages[1]['content'], messages[0]['content']) # Исправлено для корректной передачи
+
+    if response.startswith("Ошибка"):
+        prompts = get_parse_prompts()
+        return render_template('admin_parse.html', prompts=prompts, error=response, raw_text=raw_text)
+
+    try:
+        json_text = response
+        if "```json" in json_text:
+            json_text = json_text.split("```json")[1].split("```")[0]
+        elif "```" in json_text:
+            parts = json_text.split("```")
+            if len(parts) >= 2:
+                json_text = parts[1]
+        tasks = json.loads(json_text.strip())
+        if isinstance(tasks, dict):
+            tasks = [tasks]
+        normalized_tasks = []
+        for t in tasks:
+            normalized_tasks.append({
+                'condition': t.get('condition', t.get('условие', '')),
+                'hint': t.get('hint', t.get('подсказка', None)),
+                'solution': t.get('solution', t.get('решение', '')),
+                'answer': t.get('answer', t.get('ответ', ''))
+            })
+        tasks = normalized_tasks
+    except json.JSONDecodeError as e:
+        prompts = get_parse_prompts()
+        return render_template('admin_parse.html', prompts=prompts, error=f"Ошибка разбора JSON: {str(e)}", raw_text=raw_text)
+
+    all_keywords = get_task_keywords()
+    return render_template('parse_preview.html', tasks=tasks, all_keywords_json=json.dumps(all_keywords))
+
+@admin_bp.route('/parse/confirm', methods=['POST'])
+@login_required
+@admin_required
+def admin_parse_confirm():
+    count = int(request.form.get('count', 0))
+    saved_count = 0
+    for i in range(count):
+        if request.form.get(f'delete_{i}'):
+            continue
+        condition = request.form.get(f'condition_{i}')
+        hint = request.form.get(f'hint_{i}')
+        solution = request.form.get(f'solution_{i}')
+        answer = request.form.get(f'answer_{i}')
+        keywords = request.form.get(f'keywords_{i}')
+        if not condition or not condition.strip():
+            continue
+        if keywords:
+            keywords = ', '.join([k.strip() for k in keywords.split(',') if k.strip()])
+        create_task(condition=condition.strip(), hint=hint.strip() if hint else None, solution=solution.strip() if solution else None, answer=answer.strip() if answer else None, keywords=keywords if keywords else None, user_id=current_user.id)
+        saved_count += 1
+    return redirect('/admin/tasks')
+
+# === ЗАГРУЗКА ИЗОБРАЖЕНИЙ ===
+
+import uuid
+from werkzeug.utils import secure_filename
+
+ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif', 'svg', 'webp'}
+
+def get_upload_folder():
+    """Получить абсолютный путь к папке загрузок"""
+    from flask import current_app
+    folder = os.path.join(current_app.root_path, '..', 'static', 'uploads', 'images')
+    folder = os.path.abspath(folder)
+    if not os.path.exists(folder):
+        os.makedirs(folder, exist_ok=True)
+    return folder
+
+def allowed_file(filename):
+    return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+
+@admin_bp.route('/upload-image', methods=['POST'])
+@login_required
+@admin_required
+def upload_image():
+    """Загрузка изображения администратором"""
+    try:
+        if 'file' not in request.files:
+            return {'error': 'Нет файла'}, 400
+
+        file = request.files['file']
+        if file.filename == '':
+            return {'error': 'Файл не выбран'}, 400
+
+        if not allowed_file(file.filename):
+            return {'error': 'Недопустимый формат. Разрешены: png, jpg, jpeg, gif, svg, webp'}, 400
+
+        upload_folder = get_upload_folder()
+        ext = file.filename.rsplit('.', 1)[1].lower()
+        filename = uuid.uuid4().hex + '.' + ext
+        filepath = os.path.join(upload_folder, filename)
+
+        file.save(filepath)
+
+        return {
+            'success': True,
+            'filename': filename,
+            'url': '/uploads/images/' + filename
+        }
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return {'error': 'Ошибка сервера: ' + str(e)}, 500
+
+
+@admin_bp.route('/images')
+@login_required
+@admin_required
+def list_images():
+    """Список загруженных изображений"""
+    try:
+        upload_folder = get_upload_folder()
+        images = []
+
+        for filename in os.listdir(upload_folder):
+            if allowed_file(filename):
+                filepath = os.path.join(upload_folder, filename)
+                images.append({
+                    'filename': filename,
+                    'url': '/uploads/images/' + filename,
+                    'size': os.path.getsize(filepath)
+                })
+
+        # Сортируем по размеру имени (новые UUID в начале)
+        images.sort(key=lambda x: x['filename'], reverse=True)
+
+        return {'images': images[:50]}
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return {'images': [], 'error': str(e)}
+
+
+@admin_bp.route('/delete-image/<filename>', methods=['POST'])
+@login_required
+@admin_required
+def delete_image(filename):
+    """Удаление изображения"""
+    try:
+        upload_folder = get_upload_folder()
+        safe_name = secure_filename(filename)
+        filepath = os.path.join(upload_folder, safe_name)
+
+        # Проверяем безопасность пути
+        if not os.path.abspath(filepath).startswith(os.path.abspath(upload_folder)):
+            return {'error': 'Недопустимый путь'}, 403
+
+        if os.path.exists(filepath):
+            os.remove(filepath)
+            return {'success': True}
+        else:
+            return {'error': 'Файл не найден'}, 404
+    except Exception as e:
+        return {'error': str(e)}, 500
