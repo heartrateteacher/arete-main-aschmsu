@@ -184,7 +184,7 @@ def edit_transaction_route(trans_id):
         return redirect(f'/my/students/{student_id}?tab=balance')
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('SELECT * FROM transactions WHERE id = ?', (trans_id,))
+    cursor.execute('SELECT * FROM transactions WHERE id = %s', (trans_id,))
     trans = cursor.fetchone()
     conn.close()
     if not trans: return "Транзакция не найдена", 404
@@ -216,7 +216,7 @@ def add_progress_note_route(student_id):
 def delete_progress_note_route(student_id, note_id):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('DELETE FROM student_progress_notes WHERE id = ? AND teacher_user_id = ?', (note_id, current_user.id))
+    cursor.execute('DELETE FROM student_progress_notes WHERE id = %s AND teacher_user_id = %s', (note_id, current_user.id))
     conn.commit()
     conn.close()
     return redirect(f'/my/students/{student_id}?tab=progress')
@@ -233,7 +233,7 @@ def edit_progress_note_route(student_id, note_id):
 def api_get_progress_note(note_id):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('SELECT id, content, created_at FROM student_progress_notes WHERE id = ? AND teacher_user_id = ?', (note_id, current_user.id))
+    cursor.execute('SELECT id, content, created_at FROM student_progress_notes WHERE id = %s AND teacher_user_id = %s', (note_id, current_user.id))
     row = cursor.fetchone()
     conn.close()
     if not row: return {"error": "Not found"}, 404
@@ -244,7 +244,7 @@ def api_get_progress_note(note_id):
 def api_get_context_note(note_id):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('SELECT id, content, created_at FROM student_notes WHERE id = ? AND teacher_user_id = ?', (note_id, current_user.id))
+    cursor.execute('SELECT id, content, created_at FROM student_notes WHERE id = %s AND teacher_user_id = %s', (note_id, current_user.id))
     row = cursor.fetchone()
     conn.close()
     if not row: return {"error": "Not found"}, 404
@@ -257,7 +257,7 @@ def edit_context_note_route(student_id, note_id):
     if content and content.strip():
         conn = get_db()
         cursor = conn.cursor()
-        cursor.execute('UPDATE student_notes SET content = ? WHERE id = ? AND teacher_user_id = ?', (content.strip(), note_id, current_user.id))
+        cursor.execute('UPDATE student_notes SET content = %s WHERE id = %s AND teacher_user_id = %s', (content.strip(), note_id, current_user.id))
         conn.commit()
         conn.close()
     return redirect(f'/my/students/{student_id}?tab=context')
@@ -280,7 +280,7 @@ def student_assignments(student_id):
     if not student: return "Ученик не найден", 404
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('''SELECT am.id, am.collection_id, am.title, am.assigned_date, am.status, sc.content, sc.query_text FROM assigned_materials am JOIN saved_collections sc ON am.collection_id = sc.id WHERE am.student_profile_id = ? AND am.teacher_user_id = ? ORDER BY am.assigned_date DESC''', (student_id, current_user.id))
+    cursor.execute('''SELECT am.id, am.collection_id, am.title, am.assigned_date, am.status, sc.content, sc.query_text FROM assigned_materials am JOIN saved_collections sc ON am.collection_id = sc.id WHERE am.student_profile_id = %s AND am.teacher_user_id = %s ORDER BY am.assigned_date DESC''', (student_id, current_user.id))
     assignments = cursor.fetchall()
     conn.close()
     return render_template('student_assignments.html', student=student, assignments=assignments)
@@ -291,15 +291,15 @@ def student_assignments(student_id):
 def edit_assignment(assignment_id):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('''SELECT am.*, sc.content, sc.query_text FROM assigned_materials am JOIN saved_collections sc ON am.collection_id = sc.id WHERE am.id = ? AND am.teacher_user_id = ?''', (assignment_id, current_user.id))
+    cursor.execute('''SELECT am.*, sc.content, sc.query_text FROM assigned_materials am JOIN saved_collections sc ON am.collection_id = sc.id WHERE am.id = %s AND am.teacher_user_id = %s''', (assignment_id, current_user.id))
     assignment = cursor.fetchone()
     if not assignment: conn.close(); return "Не найдено", 404
     if request.method == 'POST':
         new_title = request.form.get('title')
         new_content = request.form.get('content')
         new_status = request.form.get('status')
-        cursor.execute('UPDATE assigned_materials SET title = ?, status = ? WHERE id = ?', (new_title, new_status, assignment_id))
-        cursor.execute('UPDATE saved_collections SET content = ? WHERE id = ?', (new_content, assignment['collection_id']))
+        cursor.execute('UPDATE assigned_materials SET title = %s, status = %s WHERE id = %s', (new_title, new_status, assignment_id))
+        cursor.execute('UPDATE saved_collections SET content = %s WHERE id = %s', (new_content, assignment['collection_id']))
         conn.commit()
         conn.close()
         return redirect(f"/my/students/{assignment['student_profile_id']}/assignments")
@@ -344,8 +344,6 @@ def create_student_from_user():
     link_teacher_student(current_user.id, profile_id, subject)
     return redirect('/my/students')
 
-# ... (все остальные роуты без изменений до student_assignments) ...
-
 @students_bp.route('/my/students/<int:student_id>/assignments')
 @login_required
 def student_assignments(student_id):
@@ -353,7 +351,7 @@ def student_assignments(student_id):
     if not student: return "Ученик не найден", 404
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('''SELECT am.id, am.collection_id, am.title, am.assigned_date, am.status, sc.content, sc.query_text FROM assigned_materials am JOIN saved_collections sc ON am.collection_id = sc.id WHERE am.student_profile_id = ? AND am.teacher_user_id = ? ORDER BY am.assigned_date DESC''', (student_id, current_user.id))
+    cursor.execute('''SELECT am.id, am.collection_id, am.title, am.assigned_date, am.status, sc.content, sc.query_text FROM assigned_materials am JOIN saved_collections sc ON am.collection_id = sc.id WHERE am.student_profile_id = %s AND am.teacher_user_id = %s ORDER BY am.assigned_date DESC''', (student_id, current_user.id))
     assignments = cursor.fetchall()
     conn.close()
     return render_template('student_assignments.html', student=student, assignments=assignments)
@@ -379,7 +377,7 @@ def delete_assigned_quiz_route(student_id, assignment_id):
 def delete_assigned_material_route(student_id, assignment_id):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('''DELETE FROM assigned_materials WHERE id = ? AND teacher_user_id = ?''', (assignment_id, current_user.id))
+    cursor.execute('''DELETE FROM assigned_materials WHERE id = %s AND teacher_user_id = %s''', (assignment_id, current_user.id))
     conn.commit()
     conn.close()
     return redirect(f'/my/students/{student_id}?tab=assigned')
