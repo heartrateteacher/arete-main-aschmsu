@@ -35,7 +35,7 @@ def search_teacher():
     already_linked = any(t['id'] == found_user['id'] for t in teachers)
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('SELECT display_name FROM teacher_profiles WHERE user_id = ?', (found_user['id'],))
+    cursor.execute('SELECT display_name FROM teacher_profiles WHERE user_id = %s', (found_user['id'],))
     row = cursor.fetchone()
     display_name = row['display_name'] if row else None
     conn.close()
@@ -111,7 +111,7 @@ def edit_teacher_note_route(teacher_id, note_id):
 def api_get_teacher_note(note_id):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('SELECT id, content, created_at FROM teacher_notes WHERE id = ?', (note_id,))
+    cursor.execute('SELECT id, content, created_at FROM teacher_notes WHERE id = %s', (note_id,))
     row = cursor.fetchone()
     conn.close()
     if not row: return {"error": "Not found"}, 404
@@ -124,7 +124,7 @@ def view_teacher_assignment(teacher_id, assignment_id):
     if not profile: return "Профиль не найден", 404
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('''SELECT am.*, sc.content, sc.query_text FROM assigned_materials am JOIN saved_collections sc ON am.collection_id = sc.id WHERE am.id = ? AND am.student_profile_id = ? AND am.teacher_user_id = ?''', (assignment_id, profile['id'], teacher_id))
+    cursor.execute('''SELECT am.*, sc.content, sc.query_text FROM assigned_materials am JOIN saved_collections sc ON am.collection_id = sc.id WHERE am.id = %s AND am.student_profile_id = %s AND am.teacher_user_id = %s''', (assignment_id, profile['id'], teacher_id))
     assignment = cursor.fetchone()
     conn.close()
     if not assignment: return "Подборка не найдена", 404
@@ -378,7 +378,7 @@ def student_view_group_assignment(group_id, assignment_id):
     if not group: return "Нет доступа", 403
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('''SELECT agm.*, sc.content FROM assigned_group_materials agm JOIN saved_collections sc ON agm.collection_id = sc.id WHERE agm.id = ? AND agm.group_id = ?''', (assignment_id, group_id))
+    cursor.execute('''SELECT agm.*, sc.content FROM assigned_group_materials agm JOIN saved_collections sc ON agm.collection_id = sc.id WHERE agm.id = %s AND agm.group_id = %s''', (assignment_id, group_id))
     assignment = cursor.fetchone()
     conn.close()
     if not assignment: return "Подборка не найдена", 404
@@ -476,7 +476,7 @@ def student_submit_group_assigned_quiz(group_id, assignment_id):
 
     group = get_group_for_student(group_id, profile_id)
     if not group:
-        return "Нет доступа к этой группе", 403
+        return "Нет доступа", 403
 
     assignment = get_assigned_group_quiz(assignment_id)
     if not assignment:
