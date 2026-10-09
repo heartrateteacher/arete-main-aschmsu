@@ -111,7 +111,7 @@ def quiz_constructor_preview():
     # Загружаем полные данные вопросов
     conn = get_db()
     cursor = conn.cursor()
-    placeholders = ','.join(['?' for _ in question_ids])
+    placeholders = ','.join(['%s' for _ in question_ids])
     cursor.execute(f'''SELECT id, type, question, options, allow_multiple,
                               correct_answer, case_sensitive, acceptable_answers,
                               explanation, keywords
@@ -178,7 +178,7 @@ def quiz_check_answers():
     # Загружаем вопросы
     conn = get_db()
     cursor = conn.cursor()
-    placeholders = ','.join(['?' for _ in question_ids])
+    placeholders = ','.join(['%s' for _ in question_ids])
     cursor.execute(f'''SELECT id, type, question, options, allow_multiple,
                               correct_answer, case_sensitive, acceptable_answers,
                               explanation, keywords
@@ -429,7 +429,7 @@ def quiz_variant_replace_question(variant_id, vq_id):
     # Находим ключевые слова вопроса
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT keywords FROM quiz_variant_questions WHERE id = ?", (vq_id,))
+    cursor.execute("SELECT keywords FROM quiz_variant_questions WHERE id = %s", (vq_id,))
     row = cursor.fetchone()
     conn.close()
 
@@ -447,7 +447,7 @@ def quiz_variant_replace_question(variant_id, vq_id):
     if new_questions:
         conn = get_db()
         cursor = conn.cursor()
-        cursor.execute("UPDATE quiz_variant_questions SET question_id = ? WHERE id = ?",
+        cursor.execute("UPDATE quiz_variant_questions SET question_id = %s WHERE id = %s",
                        (new_questions[0]['id'], vq_id))
         conn.commit()
         conn.close()
@@ -519,7 +519,7 @@ def admin_quiz_questions():
 
     # Подсчёт общего количества
     if query:
-        count_sql = "SELECT COUNT(*) as cnt FROM quiz_questions WHERE LOWER(question) LIKE ? OR LOWER(keywords) LIKE ?"
+        count_sql = "SELECT COUNT(*) as cnt FROM quiz_questions WHERE LOWER(question) LIKE %s OR LOWER(keywords) LIKE %s"
         cursor.execute(count_sql, (f'%{query.lower()}%', f'%{query.lower()}%'))
     else:
         cursor.execute("SELECT COUNT(*) as cnt FROM quiz_questions")
@@ -533,13 +533,13 @@ def admin_quiz_questions():
         sql = '''SELECT id, type, question, options, allow_multiple, correct_answer,
                         case_sensitive, acceptable_answers, explanation, keywords, created_at
                  FROM quiz_questions
-                 WHERE LOWER(question) LIKE ? OR LOWER(keywords) LIKE ?
-                 ORDER BY created_at DESC LIMIT ? OFFSET ?'''
+                 WHERE LOWER(question) LIKE %s OR LOWER(keywords) LIKE %s
+                 ORDER BY created_at DESC LIMIT %s OFFSET %s'''
         cursor.execute(sql, (f'%{query.lower()}%', f'%{query.lower()}%', per_page, offset))
     else:
         sql = '''SELECT id, type, question, options, allow_multiple, correct_answer,
                         case_sensitive, acceptable_answers, explanation, keywords, created_at
-                 FROM quiz_questions ORDER BY created_at DESC LIMIT ? OFFSET ?'''
+                 FROM quiz_questions ORDER BY created_at DESC LIMIT %s OFFSET %s'''
         cursor.execute(sql, (per_page, offset))
 
     rows = cursor.fetchall()
