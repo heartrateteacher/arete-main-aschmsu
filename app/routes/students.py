@@ -152,24 +152,24 @@ def edit_lesson_route(lesson_id):
         return redirect(f'/my/lessons/{lesson_id}')
     return render_template('edit_lesson.html', lesson=lesson, students=students)
 
-@students_bp.route('/my/transactions/add', methods=['GET', 'POST'])
+@students_bp.route('/my/transactions/<int:trans_id>/edit', methods=['GET', 'POST'])
 @login_required
-def add_transaction_route():
-    student_id = request.args.get('student_id') or request.form.get('student_id')
-    if not student_id: return "Не указан ученик", 400
-    student = get_student(int(student_id), current_user.id)
-    if not student: return "Ученик не найден", 404
-    balance = get_student_balance(int(student_id), current_user.id)
+def edit_transaction_route(trans_id):
     if request.method == 'POST':
-        trans_type = request.form.get('trans_type')
-        amount = int(request.form.get('amount'))
-        description = request.form.get('description')
-        if trans_type == 'payment': final_amount = abs(amount)
-        elif trans_type == 'lesson': final_amount = -abs(amount)
-        else: final_amount = amount
-        add_transaction(int(student_id), current_user.id, final_amount, trans_type, description)
+        new_date = request.form.get('date')
+        new_amount = request.form.get('amount')
+        new_description = request.form.get('description')
+        student_id = request.form.get('student_id')
+        update_transaction(trans_id, new_date if new_date else None,
+                          int(new_amount) if new_amount else None, new_description)
         return redirect(f'/my/students/{student_id}?tab=balance')
-    return render_template('add_transaction.html', student=student, balance=balance)
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('SELECT * FROM transactions WHERE id = %s', (trans_id,))
+    trans = cursor.fetchone()
+    conn.close()
+    if not trans: return "Транзакция не найдена", 404
+    return render_template('edit_transaction.html', trans=trans)
 
 @students_bp.route('/my/transactions/<int:trans_id>/edit', methods=['GET', 'POST'])
 @login_required
