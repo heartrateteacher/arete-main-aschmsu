@@ -1,589 +1,447 @@
-import json
-from app.models.catalog import get_generation_prompts, get_all_prompts, get_parse_prompts
 from flask import Blueprint, render_template, redirect, request
 from flask_login import login_required, current_user
-from app.auth import admin_required
-from app.models.users import get_all_users, delete_user, update_user_role
-from app.models.catalog import (get_all_prompts, get_prompt_by_id, add_prompt, update_prompt, delete_prompt,
-                                get_public_prompts, get_public_prompt_by_id, add_public_prompt, update_public_prompt, delete_public_prompt,
-                                get_catalog_templates, get_catalog_template_by_id, add_catalog_template, update_catalog_template, delete_catalog_template,
-                                get_parse_prompts, add_user_prompt)
-from app.models.knowledge import get_all_knowledge, get_knowledge_by_id, add_knowledge, update_knowledge, delete_knowledge, search_knowledge_advanced
-from app.models.tasks import get_all_tasks, get_task_by_id, create_task, update_task, delete_task, search_tasks, get_task_keywords
-from app.models.knowledge import vectorize_all_knowledge
-from app.ai import ask_ai_chat
+from app.models.groups import (create_group, get_groups_by_teacher, get_group, update_group, delete_group,
+                               add_student_to_group, remove_student_from_group, get_group_students,
+                               update_student_group_rate, create_group_lesson, get_group_lessons,
+                               get_group_lesson, get_lesson_attendance, update_attendance,
+                               add_group_note, get_group_notes, delete_group_note,
+                               add_group_progress_note, get_group_progress_notes, delete_group_progress_note,
+                               get_group_assignments)
+from app.models.students import get_students_by_teacher
 from app.db import get_db
-import os
-import uuid
-from werkzeug.utils import secure_filename
 
-admin_bp = Blueprint('admin', __name__, url_prefix='/admin')
+from app.models.variants import get_assigned_group_variants
+from app.models.quiz import get_assigned_group_quizzes, get_quiz_variant#, get_quiz_results_for_assigned, get_quiz_result_detail
 
-@admin_bp.route('')
+groups_bp = Blueprint('groups', __name__)
+
+@groups_bp.route('/my/groups')
 @login_required
-@admin_required
-def admin_dashboard():
-    return render_template('admin_dashboard.html')
+def my_groups():
+    groups = get_groups_by_teacher(current_user.id)
+    return render_template('my_groups.html', groups=groups)
 
-@admin_bp.route('/users')
+@groups_bp.route('/my/groups/add', methods=['GET', 'POST'])
 @login_required
-@admin_required
-def admin_users():
-    return render_template('admin_users.html', users=get_all_users())
-
-@admin_bp.route('/users/delete/<int:user_id>')
-@login_required
-@admin_required
-def delete_user_route(user_id):
-    if user_id == current_user.id:
-        return "Нельзя удалить самого себя", 403
-    delete_user(user_id)
-    return redirect(url_for('admin.admin_users'))
-
-@admin_bp.route('/users/role/<int:user_id>/<role>')
-@login_required
-@admin_required
-def change_role(user_id, role):
-    update_user_role(user_id, role)
-    return redirect(url_for('admin.admin_users'))
-
-@admin_bp.route('/test-query', methods=['GET', 'POST'])
-@login_required
-@admin_required
-def admin_test_query():
-    prompts = get_generation_prompts()
-    results = None
-    full_prompt = None
-    selected_id = None
-    user_text = None
-
-    if request.method == 'POST':
-        user_text = request.form.get('user_request', '')
-        selected_id = request.form.get('prompt_profile')
-
-        if user_text.strip() and selected_id:
-            p_data = get_prompt_by_id(selected_id)
-            if p_data:
-                system_prompt = p_data['text']
-                search_config = {}
-                if p_data['search_config']:
-                    try:
-                        search_config = json.loads(p_data['search_config'])
-                    except:
-                        search_config = {}
-                if not search_config:
-                    search_config = {'mode': 'vector', 'limit': 3, 'threshold': 0.5}
-
-                found_knowledge = search_knowledge_advanced(user_text, search_config)
-                results = []
-                for article in found_knowledge:
-                    results.append({
-                        'id': article['id'], 'title': article['title'],
-                        'content': article['content'][:200] + '...' if len(article['content']) > 200 else article['content'],
-                        'score': round(article['score'] * 100, 1),
-                        'score_color': 'green' if article['score'] > 0.7 else ('orange' if article['score'] > 0.5 else 'red')
-                    })
-
-                if found_knowledge:
-                    context_str = "\n\n### Важная информация из Базы Знаний:\n"
-                    for article in found_knowledge:
-                        context_str += f"--- Статья: {article['title']} ---\n{article['content']}\n\n"
-                    full_prompt = system_prompt + context_str
-                else:
-                    full_prompt = system_prompt
-
-                prompt_tokens = len(full_prompt.split())
-                full_prompt = f"[Токенов: ~{prompt_tokens}]\n\n{full_prompt}"
-
-    return render_template('admin_test_query.html', prompts=prompts, results=results, full_prompt=full_prompt, selected_id=selected_id, user_text=user_text)
-
-# --- ПРОМПТЫ ---
-@admin_bp.route('/prompts')
-@login_required
-@admin_required
-def admin_prompts():
-    return render_template('admin_prompts.html', prompts=get_all_prompts())
-
-@admin_bp.route('/prompts/add', methods=['GET', 'POST'])
-@login_required
-@admin_required
-def add_prompt_route():
+def add_group():
     if request.method == 'POST':
         name = request.form.get('name')
-        key = request.form.get('key')
-        text = request.form.get('text')
-        p_type = request.form.get('type')
-        search_config = request.form.get('search_config')
-        if add_prompt(name, key, text, p_type, search_config):
-            return redirect('/admin/prompts')
-        else:
-            return "Ошибка: Ключ или название должны быть уникальными"
-    return render_template('edit_prompt.html', prompt=None)
+        subject = request.form.get('subject')
+        hourly_rate = request.form.get('hourly_rate')
+        notes = request.form.get('notes')
+        if hourly_rate: hourly_rate = int(hourly_rate)
+        if name:
+            group_id = create_group(current_user.id, name, subject, hourly_rate, notes)
+            return redirect(f'/my/groups/{group_id}')
+        return "Ошибка: название обязательно", 400
+    return render_template('add_group.html')
 
-@admin_bp.route('/prompts/edit/<int:p_id>', methods=['GET', 'POST'])
+@groups_bp.route('/my/groups/<int:group_id>')
 @login_required
-@admin_required
-def edit_prompt_route(p_id):
-    prompt = get_prompt_by_id(p_id)
-    if not prompt: return "Не найдено", 404
+def view_group(group_id):
+    from app.models.assignments import (get_assigned_variants_by_group, get_assigned_quizzes_by_group,
+                                         get_assigned_materials_by_group)
+    group = get_group(group_id, current_user.id)
+    if not group:
+        return "Группа не найдена", 404
+    students = get_group_students(group_id, current_user.id)
+    all_students = get_students_by_teacher(current_user.id)
+    lessons = get_group_lessons(group_id)
+    notes = get_group_notes(group_id)
+    progress_notes = get_group_progress_notes(group_id)
+    assignments = get_group_assignments(group_id)
+    variant_assignments = get_assigned_variants_by_group(group_id)
+    quiz_assignments = get_assigned_quizzes_by_group(group_id)
+    material_assignments = get_assigned_materials_by_group(group_id)
+    active_tab = request.args.get('tab', 'info')
+    return render_template('group_card.html', group=group, students=students, all_students=all_students,
+                           lessons=lessons, notes=notes, progress_notes=progress_notes,
+                           assignments=assignments,
+                           variant_assignments=variant_assignments,
+                           quiz_assignments=quiz_assignments,
+                           material_assignments=material_assignments,
+                           active_tab=active_tab)
+
+@groups_bp.route('/my/groups/<int:group_id>/edit', methods=['GET', 'POST'])
+@login_required
+def edit_group(group_id):
+    group = get_group(group_id, current_user.id)
+    if not group: return "Группа не найдена", 404
     if request.method == 'POST':
         name = request.form.get('name')
-        key = request.form.get('key')
-        text = request.form.get('text')
-        p_type = request.form.get('type')
-        search_config = request.form.get('search_config')
-        update_prompt(p_id, name, key, text, p_type, search_config)
-        return redirect('/admin/prompts')
-    return render_template('edit_prompt.html', prompt=prompt)
+        subject = request.form.get('subject')
+        hourly_rate = request.form.get('hourly_rate')
+        notes = request.form.get('notes')
+        if hourly_rate: hourly_rate = int(hourly_rate)
+        update_group(group_id, current_user.id, name=name, subject=subject, hourly_rate=hourly_rate, notes=notes)
+        return redirect(f'/my/groups/{group_id}')
+    return render_template('edit_group.html', group=group)
 
-@admin_bp.route('/prompts/delete/<int:p_id>')
+@groups_bp.route('/my/groups/<int:group_id>/delete', methods=['POST'])
 @login_required
-@admin_required
-def delete_prompt_route(p_id):
-    delete_prompt(p_id)
-    return redirect('/admin/prompts')
+def delete_group_route(group_id):
+    delete_group(group_id, current_user.id)
+    return redirect('/my/groups')
 
-# --- БАЗА ЗНАНИЙ ---
-@admin_bp.route('/knowledge')
+@groups_bp.route('/my/groups/<int:group_id>/students/add', methods=['POST'])
 @login_required
-@admin_required
-def admin_knowledge():
-    return render_template('admin_knowledge.html', articles=get_all_knowledge())
+def add_student_to_group_route(group_id):
+    group = get_group(group_id, current_user.id)
+    if not group: return "Группа не найдена", 404
+    student_id = request.form.get('student_id')
+    hourly_rate = request.form.get('hourly_rate')
+    if not hourly_rate or not hourly_rate.strip(): hourly_rate = group['hourly_rate']
+    else: hourly_rate = int(hourly_rate)
+    if student_id: add_student_to_group(group_id, student_id, hourly_rate)
+    return redirect(f'/my/groups/{group_id}?tab=students')
 
-@admin_bp.route('/knowledge/add', methods=['GET', 'POST'])
+@groups_bp.route('/my/groups/<int:group_id>/students/<int:student_id>/remove', methods=['POST'])
 @login_required
-@admin_required
-def add_knowledge_route():
+def remove_student_from_group_route(group_id, student_id):
+    group = get_group(group_id, current_user.id)
+    if not group: return "Группа не найдена", 404
+    remove_student_from_group(group_id, student_id)
+    return redirect(f'/my/groups/{group_id}?tab=students')
+
+@groups_bp.route('/my/groups/<int:group_id>/students/<int:student_id>/rate', methods=['POST'])
+@login_required
+def update_student_group_rate_route(group_id, student_id):
+    group = get_group(group_id, current_user.id)
+    if not group: return "Группа не найдена", 404
+    hourly_rate = request.form.get('hourly_rate')
+    if hourly_rate: update_student_group_rate(group_id, student_id, int(hourly_rate))
+    return redirect(f'/my/groups/{group_id}?tab=students')
+
+@groups_bp.route('/my/groups/<int:group_id>/lessons/add', methods=['GET', 'POST'])
+@login_required
+def add_group_lesson(group_id):
+    group = get_group(group_id, current_user.id)
+    if not group: return "Группа не найдена", 404
+    students = get_group_students(group_id)
     if request.method == 'POST':
-        title = request.form.get('title')
+        date = request.form.get('date')
+        time = request.form.get('time')
+        duration = request.form.get('duration', 60)
+        topic = request.form.get('topic')
         content = request.form.get('content')
-        keywords = request.form.get('keywords')
-        add_knowledge(title, content, keywords)
-        return redirect('/admin/knowledge')
-    return render_template('edit_knowledge.html', article=None)
+        if duration: duration = int(duration)
+        else: duration = 60
+        create_group_lesson(group_id, current_user.id, date, time, duration, topic, content)
+        return redirect(f'/my/groups/{group_id}?tab=lessons')
+    return render_template('add_group_lesson.html', group=group, students=students)
 
-@admin_bp.route('/knowledge/edit/<int:k_id>', methods=['GET', 'POST'])
+@groups_bp.route('/my/groups/lessons/<int:lesson_id>')
 @login_required
-@admin_required
-def edit_knowledge_route(k_id):
-    article = get_knowledge_by_id(k_id)
-    if not article: return "Не найдено", 404
-    if request.method == 'POST':
-        title = request.form.get('title')
-        content = request.form.get('content')
-        keywords = request.form.get('keywords')
-        update_knowledge(k_id, title, content, keywords)
-        return redirect('/admin/knowledge')
-    return render_template('edit_knowledge.html', article=article)
+def view_group_lesson(lesson_id):
+    lesson = get_group_lesson(lesson_id, current_user.id)
+    if not lesson: return "Занятие не найдено", 404
+    attendance = get_lesson_attendance(lesson_id)
+    return render_template('view_group_lesson.html', lesson=lesson, attendance=attendance)
 
-@admin_bp.route('/knowledge/delete/<int:k_id>')
+@groups_bp.route('/my/groups/<int:group_id>/notes/add', methods=['POST'])
 @login_required
-@admin_required
-def delete_knowledge_route(k_id):
-    delete_knowledge(k_id)
-    return redirect('/admin/knowledge')
+def add_group_note_route(group_id):
+    content = request.form.get('content')
+    if content and content.strip(): add_group_note(group_id, current_user.id, content.strip())
+    return redirect(f'/my/groups/{group_id}?tab=context')
 
-@admin_bp.route('/vectorize')
+@groups_bp.route('/my/groups/<int:group_id>/notes/<int:note_id>/delete', methods=['POST'])
 @login_required
-@admin_required
-def admin_vectorize():
-    result = vectorize_all_knowledge()
-    return result
+def delete_group_note_route(group_id, note_id):
+    delete_group_note(note_id, current_user.id)
+    return redirect(f'/my/groups/{group_id}?tab=context')
 
-# --- КАТАЛОГ ЗАПРОСОВ ---
-@admin_bp.route('/catalog')
+@groups_bp.route('/my/groups/<int:group_id>/progress/add', methods=['POST'])
 @login_required
-@admin_required
-def admin_catalog():
-    prompts = get_public_prompts()
-    return render_template('admin_catalog.html', prompts=prompts)
+def add_group_progress_route(group_id):
+    content = request.form.get('content')
+    if content and content.strip(): add_group_progress_note(group_id, current_user.id, content.strip())
+    return redirect(f'/my/groups/{group_id}?tab=progress')
 
-@admin_bp.route('/catalog/add', methods=['GET', 'POST'])
+@groups_bp.route('/my/groups/<int:group_id>/progress/<int:note_id>/delete', methods=['POST'])
 @login_required
-@admin_required
-def add_catalog_route():
-    if request.method == 'POST':
-        content = request.form.get('content')
-        keywords = request.form.get('keywords')
-        add_public_prompt(content, keywords)
-        return redirect('/admin/catalog')
-    return render_template('edit_catalog.html', prompt=None)
+def delete_group_progress_route(group_id, note_id):
+    delete_group_progress_note(note_id, current_user.id)
+    return redirect(f'/my/groups/{group_id}?tab=progress')
 
-@admin_bp.route('/catalog/edit/<int:p_id>', methods=['GET', 'POST'])
+@groups_bp.route('/my/groups/<int:group_id>/assignments')
 @login_required
-@admin_required
-def edit_catalog_route(p_id):
-    prompt = get_public_prompt_by_id(p_id)
-    if not prompt: return "Не найдено", 404
-    if request.method == 'POST':
-        content = request.form.get('content')
-        keywords = request.form.get('keywords')
-        update_public_prompt(p_id, content, keywords)
-        return redirect('/admin/catalog')
-    return render_template('edit_catalog.html', prompt=prompt)
+def group_assignments(group_id):
+    group = get_group(group_id, current_user.id)
+    if not group: return "Группа не найдена", 404
+    assignments = get_group_assignments(group_id)
+    return render_template('group_assignments.html', group=group, assignments=assignments)
 
-@admin_bp.route('/catalog/delete/<int:p_id>')
+@groups_bp.route('/my/groups/assignments/<int:assignment_id>')
 @login_required
-@admin_required
-def delete_catalog_route(p_id):
-    delete_public_prompt(p_id)
-    return redirect('/admin/catalog')
-
-@admin_bp.route('/api/keywords')
-@login_required
-@admin_required
-def api_keywords():
-    query = request.args.get('q', '').lower()
+def view_group_assignment(assignment_id):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT keywords FROM public_prompts WHERE keywords IS NOT NULL")
-    rows = cursor.fetchall()
-    all_keywords = set()
-    for r in rows:
-        if r['keywords']:
-            parts = [k.strip().lower() for k in r['keywords'].split(',') if k.strip()]
-            all_keywords.update(parts)
+    cursor.execute('''SELECT agm.*, sc.content, g.name as group_name, g.id as group_id FROM assigned_group_materials agm JOIN saved_collections sc ON agm.collection_id = sc.id JOIN groups g ON agm.group_id = g.id WHERE agm.id = %s AND agm.teacher_user_id = %s''', (assignment_id, current_user.id))
+    assignment = cursor.fetchone()
     conn.close()
-    if query:
-        filtered = [k for k in list(all_keywords) if k.startswith(query)]
-    else:
-        filtered = list(all_keywords)
-    return {"keywords": filtered}
+    if not assignment: return "Подборка не найдена", 404
+    return render_template('view_group_assignment.html', assignment=assignment)
 
-@admin_bp.route('/api/knowledge_keywords')
+@groups_bp.route('/api/groups')
 @login_required
-def api_knowledge_keywords():
-    query = request.args.get('q', '').lower()
+def api_groups():
+    groups = get_groups_by_teacher(current_user.id)
+    result = [{'id': g['id'], 'name': g['name'], 'subject': g['subject'], 'student_count': g['student_count']} for g in groups]
+    return {'groups': result}
+
+# === Удаление назначений для групп ===
+
+@groups_bp.route('/my/groups/<int:group_id>/assigned-variant/<int:assignment_id>/delete', methods=['POST'])
+@login_required
+def delete_group_assigned_variant_route(group_id, assignment_id):
+    from app.models.variants import delete_assigned_group_variant
+    delete_assigned_group_variant(assignment_id, current_user.id)
+    return redirect(f'/my/groups/{group_id}?tab=assigned')
+
+@groups_bp.route('/my/groups/<int:group_id>/assigned-quiz/<int:assignment_id>/delete', methods=['POST'])
+@login_required
+def delete_group_assigned_quiz_route(group_id, assignment_id):
+    from app.models.quiz import delete_assigned_group_quiz
+    delete_assigned_group_quiz(assignment_id, current_user.id)
+    return redirect(f'/my/groups/{group_id}?tab=assigned')
+
+@groups_bp.route('/my/groups/<int:group_id>/assigned-material/<int:assignment_id>/delete', methods=['POST'])
+@login_required
+def delete_group_assigned_material_route(group_id, assignment_id):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT keywords FROM knowledge_base WHERE keywords IS NOT NULL")
-    rows = cursor.fetchall()
-    all_keywords = set()
-    for r in rows:
-        if r['keywords']:
-            parts = [k.strip().lower() for k in r['keywords'].split(',') if k.strip()]
-            all_keywords.update(parts)
+    cursor.execute('''DELETE FROM assigned_group_materials WHERE id = %s AND teacher_user_id = %s''', (assignment_id, current_user.id))
+    conn.commit()
     conn.close()
-    if query:
-        filtered = [k for k in list(all_keywords) if query in k]
-    else:
-        filtered = list(all_keywords)
-    return {"keywords": filtered}
+    return redirect(f'/my/groups/{group_id}?tab=assigned')
 
-# --- КАТАЛОГ ШАБЛОНОВ ---
-@admin_bp.route('/catalog/templates')
+# === Результаты тестов для групп ===
+"""
+@groups_bp.route('/my/groups/<int:group_id>/assigned-quiz/<int:assignment_id>/results')
 @login_required
-@admin_required
-def admin_catalog_templates():
-    templates = get_catalog_templates()
-    return render_template('admin_catalog_templates.html', templates=templates)
+def group_assigned_quiz_results(group_id, assignment_id):
+    group = get_group(group_id, current_user.id)
+    if not group: return "Группа не найдена", 404
 
-@admin_bp.route('/catalog/templates/add', methods=['GET', 'POST'])
-@login_required
-@admin_required
-def add_catalog_template_route():
-    if request.method == 'POST':
-        title = request.form.get('title')
-        keywords = request.form.get('keywords')
-        blocks = request.form.get('blocks')
-        add_catalog_template(title, keywords, blocks)
-        return redirect('/admin/catalog/templates')
-    return render_template('edit_catalog_template.html', template=None)
-
-@admin_bp.route('/catalog/templates/edit/<int:t_id>', methods=['GET', 'POST'])
-@login_required
-@admin_required
-def edit_catalog_template_route(t_id):
-    template = get_catalog_template_by_id(t_id)
-    if not template: return "Не найдено", 404
-    if request.method == 'POST':
-        title = request.form.get('title')
-        keywords = request.form.get('keywords')
-        blocks = request.form.get('blocks')
-        update_catalog_template(t_id, title, keywords, blocks)
-        return redirect('/admin/catalog/templates')
-    return render_template('edit_catalog_template.html', template=template)
-
-@admin_bp.route('/catalog/templates/delete/<int:t_id>')
-@login_required
-@admin_required
-def delete_catalog_template_route(t_id):
-    delete_catalog_template(t_id)
-    return redirect('/admin/catalog/templates')
-
-# --- БАНК ЗАДАЧ ---
-@admin_bp.route('/tasks')
-@login_required
-@admin_required
-def admin_tasks():
-    page = request.args.get('page', 1, type=int)
-    query = request.args.get('q', '')
-    per_page = 20
-
-    conn = get_db()
-    cursor = conn.cursor()
-    if query:
-        count_sql = "SELECT COUNT(*) as cnt FROM tasks WHERE LOWER(condition) LIKE %s OR LOWER(keywords) LIKE %s"
-        cursor.execute(count_sql, (f'%{query.lower()}%', f'%{query.lower()}%'))
-    else:
-        cursor.execute("SELECT COUNT(*) as cnt FROM tasks")
-    total = cursor.fetchone()['cnt']
-
-    offset = (page - 1) * per_page
-    if query:
-        sql = '''SELECT id, condition, hint, solution, answer, keywords, created_at FROM tasks WHERE LOWER(condition) LIKE %s OR LOWER(keywords) LIKE %s ORDER BY created_at DESC LIMIT %s OFFSET %s'''
-        cursor.execute(sql, (f'%{query.lower()}%', f'%{query.lower()}%', per_page, offset))
-    else:
-        sql = '''SELECT id, condition, hint, solution, answer, keywords, created_at FROM tasks ORDER BY created_at DESC LIMIT %s OFFSET %s'''
-        cursor.execute(sql, (per_page, offset))
-
-    tasks = [dict(row) for row in cursor.fetchall()]
-    conn.close()
-    total_pages = (total + per_page - 1) // per_page
-
-    return render_template('admin_tasks.html', tasks=tasks, total=total, page=page, total_pages=total_pages, query=query)
-
-@admin_bp.route('/tasks/search')
-@login_required
-@admin_required
-def admin_tasks_search():
-    query = request.args.get('q', '')
-    page = request.args.get('page', 1, type=int)
-    per_page = 30
-    if query:
-        tasks = search_tasks(query, limit=per_page)
-    else:
-        tasks, _ = get_all_tasks(limit=per_page)
-    return render_template('admin_tasks.html', tasks=tasks, query=query, page=page, total_pages=1, total=len(tasks))
-
-@admin_bp.route('/tasks/add', methods=['GET', 'POST'])
-@login_required
-@admin_required
-def add_task_route():
-    if request.method == 'POST':
-        condition = request.form.get('condition')
-        hint = request.form.get('hint')
-        solution = request.form.get('solution')
-        answer = request.form.get('answer')
-        keywords = request.form.get('keywords')
-        if not condition: return "Ошибка: условие обязательно", 400
-        if keywords:
-            keywords = ', '.join([k.strip() for k in keywords.split(',') if k.strip()])
-        create_task(condition=condition, hint=hint if hint else None, solution=solution if solution else None, answer=answer if answer else None, keywords=keywords if keywords else None, user_id=current_user.id)
-        return redirect('/admin/tasks')
-    return render_template('edit_task.html', task=None)
-
-@admin_bp.route('/tasks/edit/<int:task_id>', methods=['GET', 'POST'])
-@login_required
-@admin_required
-def edit_task_route(task_id):
-    task = get_task_by_id(task_id)
-    if not task: return "Задача не найдена", 404
-    if request.method == 'POST':
-        condition = request.form.get('condition')
-        hint = request.form.get('hint')
-        solution = request.form.get('solution')
-        answer = request.form.get('answer')
-        keywords = request.form.get('keywords')
-        if not condition: return "Ошибка: условие обязательно", 400
-        if keywords:
-            keywords = ', '.join([k.strip() for k in keywords.split(',') if k.strip()])
-        update_task(task_id=task_id, condition=condition, hint=hint if hint else None, solution=solution if solution else None, answer=answer if answer else None, keywords=keywords if keywords else None)
-        return redirect('/admin/tasks')
-    return render_template('edit_task.html', task=task)
-
-@admin_bp.route('/tasks/delete/<int:task_id>', methods=['POST'])
-@login_required
-@admin_required
-def delete_task_route(task_id):
-    delete_task(task_id)
-    return redirect('/admin/tasks')
-
-# --- ПАРСЕР ЗАДАЧ ---
-@admin_bp.route('/parse')
-@login_required
-@admin_required
-def admin_parse():
-    prompts = get_parse_prompts()
-    default_id = "1"
-    for p in prompts:
-        if p['key'] and p['key'].startswith('parse'):
-            default_id = str(p['id'])
+    quiz_assignments = get_assigned_group_quizzes(group_id, current_user.id)
+    assignment = None
+    for qa in quiz_assignments:
+        if qa['id'] == assignment_id:
+            assignment = qa
             break
-    return render_template('admin_parse.html', prompts=prompts, default_id=default_id)
+    if not assignment:
+        return "Назначение не найдено", 404
 
-@admin_bp.route('/parse', methods=['POST'])
+    results = get_quiz_results_for_assigned(assignment_id)
+    variant = get_quiz_variant(assignment['quiz_variant_id'])
+
+    return render_template('assigned_quiz_results.html', group=group, assignment=assignment,
+                           variant=variant, results=results)
+
+
+@groups_bp.route('/my/groups/<int:group_id>/assigned-quiz/<int:assignment_id>/result/<int:result_id>')
 @login_required
-@admin_required
-def admin_parse_process():
-    raw_text = request.form.get('raw_text')
-    selected_id = request.form.get('parse_profile')
+def group_assigned_quiz_result_detail(group_id, assignment_id, result_id):
+    import json
+    from app.models.assignments import get_assigned_group_quiz, get_quiz_result
+    from app.models.quiz import get_quiz_variant
 
-    if not raw_text or not raw_text.strip():
-        prompts = get_parse_prompts()
-        return render_template('admin_parse.html', prompts=prompts, error="Введите текст для разбора", raw_text=raw_text or '')
+    group = get_group(group_id, current_user.id)
+    if not group:
+        return "Группа не найдена", 404
 
-    p_data = get_prompt_by_id(selected_id)
-    system_prompt = "Ты помощник методиста. Разбей текст на отдельные задачи. Каждая задача должна содержать условие, подсказку (если есть), решение и ответ. Верни результат в формате JSON-массива: [{\"condition\": \"...\", \"hint\": \"...\", \"solution\": \"...\", \"answer\": \"...\"}]. Если подсказки нет, укажи null или пропусти поле."
-    if p_data and p_data['text']:
-        system_prompt = p_data['text']
+    assignment = get_assigned_group_quiz(assignment_id)
+    if not assignment:
+        return "Назначение не найдено", 404
 
-    messages = [{"role": "system", "content": system_prompt}, {"role": "user", "content": f"Разбери текст на задачи:\n\n{raw_text}"}]
-    response = ask_ai_chat(f"Разбери текст на задачи:\n\n{raw_text}", system_prompt)
-    #response = ask_ai_chat(messages[1]['content'], messages[0]['content']) # Исправлено для корректной передачи
+    result = get_quiz_result(result_id)
+    if not result:
+        return "Результат не найден", 404
 
-    if response.startswith("Ошибка"):
-        prompts = get_parse_prompts()
-        return render_template('admin_parse.html', prompts=prompts, error=response, raw_text=raw_text)
+    variant = get_quiz_variant(assignment['quiz_variant_id'])
 
-    try:
-        json_text = response
-        if "```json" in json_text:
-            json_text = json_text.split("```json")[1].split("```")[0]
-        elif "```" in json_text:
-            parts = json_text.split("```")
-            if len(parts) >= 2:
-                json_text = parts[1]
-        tasks = json.loads(json_text.strip())
-        if isinstance(tasks, dict):
-            tasks = [tasks]
-        normalized_tasks = []
-        for t in tasks:
-            normalized_tasks.append({
-                'condition': t.get('condition', t.get('условие', '')),
-                'hint': t.get('hint', t.get('подсказка', None)),
-                'solution': t.get('solution', t.get('решение', '')),
-                'answer': t.get('answer', t.get('ответ', ''))
-            })
-        tasks = normalized_tasks
-    except json.JSONDecodeError as e:
-        prompts = get_parse_prompts()
-        return render_template('admin_parse.html', prompts=prompts, error=f"Ошибка разбора JSON: {str(e)}", raw_text=raw_text)
+    answers = {}
+    if result['answers']:
+        try:
+            answers = json.loads(result['answers'])
+        except:
+            answers = {}
 
-    all_keywords = get_task_keywords()
-    return render_template('parse_preview.html', tasks=tasks, all_keywords_json=json.dumps(all_keywords))
+    question_results = {}
+    for q in variant['questions']:
+        qid = str(q['question_id'])
+        user_answer = answers.get(qid)
+        is_correct = False
 
-@admin_bp.route('/parse/confirm', methods=['POST'])
+        if q['type'] == 'multiple_choice':
+            if q.get('allow_multiple'):
+                correct_indices = q.get('correct_indices', [])
+                if user_answer is not None and sorted(user_answer) == sorted(correct_indices):
+                    is_correct = True
+            else:
+                correct_indices = q.get('correct_indices', [])
+                if user_answer is not None and user_answer in correct_indices:
+                    is_correct = True
+
+        elif q['type'] == 'string_check':
+            if user_answer is not None and user_answer != '':
+                correct_answer = q.get('correct_answer', '')
+                case_sensitive = q.get('case_sensitive', 0)
+                if case_sensitive:
+                    if user_answer == correct_answer:
+                        is_correct = True
+                else:
+                    if user_answer.lower() == correct_answer.lower():
+                        is_correct = True
+                if not is_correct and q.get('acceptable_answers'):
+                    for acc in q['acceptable_answers']:
+                        acc_stripped = acc.strip()
+                        if case_sensitive:
+                            if user_answer == acc_stripped:
+                                is_correct = True
+                                break
+                        else:
+                            if user_answer.lower() == acc_stripped.lower():
+                                is_correct = True
+                                break
+
+        question_results[qid] = is_correct
+
+    return render_template('assigned_quiz_result_detail.html',
+                           student=None,
+                           group=group,
+                           assignment=assignment,
+                           assignment_id=assignment_id,
+                           variant=variant,
+                           result=result,
+                           answers=answers,
+                           question_results=question_results)
+"""
+
+@groups_bp.route('/my/groups/<int:group_id>/assigned-variant/<int:assignment_id>/delete', methods=['POST'])
 @login_required
-@admin_required
-def admin_parse_confirm():
-    count = int(request.form.get('count', 0))
-    saved_count = 0
-    for i in range(count):
-        if request.form.get(f'delete_{i}'):
-            continue
-        condition = request.form.get(f'condition_{i}')
-        hint = request.form.get(f'hint_{i}')
-        solution = request.form.get(f'solution_{i}')
-        answer = request.form.get(f'answer_{i}')
-        keywords = request.form.get(f'keywords_{i}')
-        if not condition or not condition.strip():
-            continue
-        if keywords:
-            keywords = ', '.join([k.strip() for k in keywords.split(',') if k.strip()])
-        create_task(condition=condition.strip(), hint=hint.strip() if hint else None, solution=solution.strip() if solution else None, answer=answer.strip() if answer else None, keywords=keywords if keywords else None, user_id=current_user.id)
-        saved_count += 1
-    return redirect('/admin/tasks')
+def delete_assigned_variant_from_group(group_id, assignment_id):
+    from app.models.assignments import delete_assigned_group_variant
+    delete_assigned_group_variant(assignment_id, current_user.id)
+    return redirect(f'/my/groups/{group_id}?tab=assigned')
 
-# === ЗАГРУЗКА ИЗОБРАЖЕНИЙ ===
-
-import uuid
-from werkzeug.utils import secure_filename
-
-ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif', 'svg', 'webp'}
-
-def get_upload_folder():
-    """Получить абсолютный путь к папке загрузок"""
-    from flask import current_app
-    folder = os.path.join(current_app.root_path, '..', 'static', 'uploads', 'images')
-    folder = os.path.abspath(folder)
-    if not os.path.exists(folder):
-        os.makedirs(folder, exist_ok=True)
-    return folder
-
-def allowed_file(filename):
-    return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
-
-@admin_bp.route('/upload-image', methods=['POST'])
+@groups_bp.route('/my/groups/<int:group_id>/assigned-quiz/<int:assignment_id>/delete', methods=['POST'])
 @login_required
-@admin_required
-def upload_image():
-    """Загрузка изображения администратором"""
-    try:
-        if 'file' not in request.files:
-            return {'error': 'Нет файла'}, 400
+def delete_assigned_quiz_from_group(group_id, assignment_id):
+    from app.models.assignments import delete_assigned_group_quiz
+    delete_assigned_group_quiz(assignment_id, current_user.id)
+    return redirect(f'/my/groups/{group_id}?tab=assigned')
 
-        file = request.files['file']
-        if file.filename == '':
-            return {'error': 'Файл не выбран'}, 400
-
-        if not allowed_file(file.filename):
-            return {'error': 'Недопустимый формат. Разрешены: png, jpg, jpeg, gif, svg, webp'}, 400
-
-        upload_folder = get_upload_folder()
-        ext = file.filename.rsplit('.', 1)[1].lower()
-        filename = uuid.uuid4().hex + '.' + ext
-        filepath = os.path.join(upload_folder, filename)
-
-        file.save(filepath)
-
-        return {
-            'success': True,
-            'filename': filename,
-            'url': '/uploads/images/' + filename
-        }
-    except Exception as e:
-        import traceback
-        traceback.print_exc()
-        return {'error': 'Ошибка сервера: ' + str(e)}, 500
-
-
-@admin_bp.route('/images')
+@groups_bp.route('/my/groups/<int:group_id>/assigned-material/<int:assignment_id>/delete', methods=['POST'])
 @login_required
-@admin_required
-def list_images():
-    """Список загруженных изображений"""
-    try:
-        upload_folder = get_upload_folder()
-        images = []
+def delete_assigned_material_from_group(group_id, assignment_id):
+    from app.models.assignments import delete_assigned_group_material
+    delete_assigned_group_material(assignment_id, current_user.id)
+    return redirect(f'/my/groups/{group_id}?tab=assigned')
 
-        for filename in os.listdir(upload_folder):
-            if allowed_file(filename):
-                filepath = os.path.join(upload_folder, filename)
-                images.append({
-                    'filename': filename,
-                    'url': '/uploads/images/' + filename,
-                    'size': os.path.getsize(filepath)
-                })
-
-        # Сортируем по размеру имени (новые UUID в начале)
-        images.sort(key=lambda x: x['filename'], reverse=True)
-
-        return {'images': images[:50]}
-    except Exception as e:
-        import traceback
-        traceback.print_exc()
-        return {'images': [], 'error': str(e)}
-
-
-@admin_bp.route('/delete-image/<filename>', methods=['POST'])
+@groups_bp.route('/my/groups/<int:group_id>/assigned-quiz/<int:assignment_id>/results')
 @login_required
-@admin_required
-def delete_image(filename):
-    """Удаление изображения"""
-    try:
-        upload_folder = get_upload_folder()
-        safe_name = secure_filename(filename)
-        filepath = os.path.join(upload_folder, safe_name)
+def view_group_quiz_results(group_id, assignment_id):
+    from app.models.assignments import get_assigned_group_quiz, get_quiz_results_for_assignment
+    from app.models.groups import get_group
+    from app.models.quiz import get_quiz_variant
 
-        # Проверяем безопасность пути
-        if not os.path.abspath(filepath).startswith(os.path.abspath(upload_folder)):
-            return {'error': 'Недопустимый путь'}, 403
+    group = get_group(group_id, current_user.id)
+    if not group:
+        return "Группа не найдена", 404
 
-        if os.path.exists(filepath):
-            os.remove(filepath)
-            return {'success': True}
-        else:
-            return {'error': 'Файл не найден'}, 404
-    except Exception as e:
-        return {'error': str(e)}, 500
+    assignment = get_assigned_group_quiz(assignment_id)
+    if not assignment:
+        return "Назначение не найдено", 404
+
+    variant = get_quiz_variant(assignment['quiz_variant_id'])
+    results = get_quiz_results_for_assignment(assignment_id, assignment_type='group')
+
+    return render_template('assigned_quiz_results.html',
+                           student=None,
+                           group=group,
+                           assignment=assignment,
+                           variant=variant,
+                           results=results,
+                           assignment_id=assignment_id)
+
+@groups_bp.route('/my/groups/<int:group_id>/assigned-quiz/<int:assignment_id>/result/<int:result_id>')
+@login_required
+def view_group_quiz_result_detail(group_id, assignment_id, result_id):
+    import json
+    from app.models.assignments import get_assigned_group_quiz, get_quiz_result
+    from app.models.groups import get_group
+    from app.models.quiz import get_quiz_variant
+
+    group = get_group(group_id, current_user.id)
+    if not group:
+        return "Группа не найдена", 404
+
+    assignment = get_assigned_group_quiz(assignment_id)
+    if not assignment:
+        return "Назначение не найдено", 404
+
+    result = get_quiz_result(result_id)
+    if not result:
+        return "Результат не найден", 404
+
+    variant = get_quiz_variant(assignment['quiz_variant_id'])
+
+    answers = {}
+    if result['answers']:
+        try:
+            answers = json.loads(result['answers'])
+        except:
+            answers = {}
+
+    # Вычисляем правильность каждого ответа
+    question_results = {}
+    for q in variant['questions']:
+        qid = str(q['question_id'])
+        user_answer = answers.get(qid)
+        is_correct = False
+
+        if q['type'] == 'multiple_choice':
+            if q.get('allow_multiple'):
+                correct_indices = q.get('correct_indices', [])
+                if user_answer is not None and sorted(user_answer) == sorted(correct_indices):
+                    is_correct = True
+            else:
+                correct_indices = q.get('correct_indices', [])
+                if user_answer is not None and user_answer in correct_indices:
+                    is_correct = True
+
+        elif q['type'] == 'string_check':
+            if user_answer is not None and user_answer != '':
+                correct_answer = q.get('correct_answer', '')
+                case_sensitive = q.get('case_sensitive', 0)
+                if case_sensitive:
+                    if user_answer == correct_answer:
+                        is_correct = True
+                else:
+                    if user_answer.lower() == correct_answer.lower():
+                        is_correct = True
+                if not is_correct and q.get('acceptable_answers'):
+                    for acc in q['acceptable_answers']:
+                        acc_stripped = acc.strip()
+                        if case_sensitive:
+                            if user_answer == acc_stripped:
+                                is_correct = True
+                                break
+                        else:
+                            if user_answer.lower() == acc_stripped.lower():
+                                is_correct = True
+                                break
+
+        question_results[qid] = is_correct
+
+    return render_template('assigned_quiz_result_detail.html',
+                           student=None,
+                           group=group,
+                           assignment=assignment,
+                           assignment_id=assignment_id,
+                           variant=variant,
+                           result=result,
+                           answers=answers,
+                           question_results=question_results)
