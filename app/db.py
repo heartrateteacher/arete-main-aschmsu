@@ -631,6 +631,8 @@ def init_db():
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_assigned_group_quizzes_teacher ON assigned_group_quizzes(teacher_user_id)')
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_assigned_group_quizzes_group ON assigned_group_quizzes(group_id)')
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_assigned_group_quizzes_quiz ON assigned_group_quizzes(quiz_variant_id)')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_chats_user ON chats(user_id)')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_chat_messages_chat ON chat_messages(chat_id)')
 
     conn.commit()
     conn.close()
