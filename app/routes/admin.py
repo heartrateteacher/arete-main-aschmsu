@@ -1,4 +1,5 @@
 import json
+from app.models.catalog import get_generation_prompts, get_all_prompts, get_parse_prompts
 from flask import Blueprint, render_template, redirect, request
 from flask_login import login_required, current_user
 from app.auth import admin_required
@@ -322,7 +323,7 @@ def admin_tasks():
     conn = get_db()
     cursor = conn.cursor()
     if query:
-        count_sql = "SELECT COUNT(*) as cnt FROM tasks WHERE LOWER(condition) LIKE ? OR LOWER(keywords) LIKE ?"
+        count_sql = "SELECT COUNT(*) as cnt FROM tasks WHERE LOWER(condition) LIKE %s OR LOWER(keywords) LIKE %s"
         cursor.execute(count_sql, (f'%{query.lower()}%', f'%{query.lower()}%'))
     else:
         cursor.execute("SELECT COUNT(*) as cnt FROM tasks")
@@ -330,10 +331,10 @@ def admin_tasks():
 
     offset = (page - 1) * per_page
     if query:
-        sql = '''SELECT id, condition, hint, solution, answer, keywords, created_at FROM tasks WHERE LOWER(condition) LIKE ? OR LOWER(keywords) LIKE ? ORDER BY created_at DESC LIMIT ? OFFSET ?'''
+        sql = '''SELECT id, condition, hint, solution, answer, keywords, created_at FROM tasks WHERE LOWER(condition) LIKE %s OR LOWER(keywords) LIKE %s ORDER BY created_at DESC LIMIT %s OFFSET %s'''
         cursor.execute(sql, (f'%{query.lower()}%', f'%{query.lower()}%', per_page, offset))
     else:
-        sql = '''SELECT id, condition, hint, solution, answer, keywords, created_at FROM tasks ORDER BY created_at DESC LIMIT ? OFFSET ?'''
+        sql = '''SELECT id, condition, hint, solution, answer, keywords, created_at FROM tasks ORDER BY created_at DESC LIMIT %s OFFSET %s'''
         cursor.execute(sql, (per_page, offset))
 
     tasks = [dict(row) for row in cursor.fetchall()]
