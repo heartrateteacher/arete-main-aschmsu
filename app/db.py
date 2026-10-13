@@ -529,6 +529,32 @@ def init_db():
         UNIQUE(assignment_type, assignment_id, task_position)
     )''')
 
+    # === ЧАТЫ ГЕНЕРАТОРА ПОДБОРОК ===
+    cursor.execute('''CREATE TABLE IF NOT EXISTS chats (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL,
+        title TEXT DEFAULT 'Новый чат',
+        student_profile_id INTEGER,
+        collection_content TEXT,
+        collection_title TEXT,
+        prompt_id INTEGER,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (user_id) REFERENCES users(id),
+        FOREIGN KEY (student_profile_id) REFERENCES student_profiles(id),
+        FOREIGN KEY (prompt_id) REFERENCES generation_prompts(id)
+    )''')
+
+    cursor.execute('''CREATE TABLE IF NOT EXISTS chat_messages (
+        id SERIAL PRIMARY KEY,
+        chat_id INTEGER NOT NULL,
+        role TEXT NOT NULL,
+        content TEXT,
+        image_url TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (chat_id) REFERENCES chats(id) ON DELETE CASCADE
+    )''')
+    
     # === ИНДЕКСЫ ===
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_favorite_questions_user ON favorite_questions(user_id)')
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_favorite_questions_question ON favorite_questions(question_id)')
