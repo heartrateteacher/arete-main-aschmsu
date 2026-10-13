@@ -56,7 +56,7 @@ def constructor_preview():
     if not task_ids: return redirect('/constructor')
     conn = get_db()
     cursor = conn.cursor()
-    placeholders = ','.join(['?' for _ in task_ids])
+    placeholders = ','.join(['%s' for _ in task_ids])
     cursor.execute(f'SELECT id, condition, hint, solution, answer, keywords FROM tasks WHERE id IN ({placeholders})', task_ids)
     rows = cursor.fetchall()
     conn.close()
@@ -175,7 +175,7 @@ def variant_replace_task(variant_id, vt_id):
     if not variant or variant['user_id'] != current_user.id: return "Нет доступа", 403
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT keywords FROM exam_variant_tasks WHERE id = ?", (vt_id,))
+    cursor.execute("SELECT keywords FROM exam_variant_tasks WHERE id = %s", (vt_id,))
     row = cursor.fetchone()
     conn.close()
     if not row: return redirect(f'/my/variants/{variant_id}')
@@ -185,7 +185,7 @@ def variant_replace_task(variant_id, vt_id):
     if new_tasks:
         conn = get_db()
         cursor = conn.cursor()
-        cursor.execute("UPDATE exam_variant_tasks SET task_id = ? WHERE id = ?", (new_tasks[0]['id'], vt_id))
+        cursor.execute("UPDATE exam_variant_tasks SET task_id = %s WHERE id = %s", (new_tasks[0]['id'], vt_id))
         conn.commit()
         conn.close()
     return redirect(f'/my/variants/{variant_id}')
@@ -234,12 +234,12 @@ def edit_my_template(template_id):
         blocks_json = request.form.get('blocks')
         conn = get_db()
         cursor = conn.cursor()
-        cursor.execute("UPDATE exam_templates SET title=? WHERE id=?", (title, template_id))
-        cursor.execute("DELETE FROM exam_template_blocks WHERE template_id=?", (template_id,))
+        cursor.execute("UPDATE exam_templates SET title=%s WHERE id=%s", (title, template_id))
+        cursor.execute("DELETE FROM exam_template_blocks WHERE template_id=%s", (template_id,))
         try:
             blocks = json.loads(blocks_json)
             for pos, block in enumerate(blocks, 1):
-                cursor.execute("INSERT INTO exam_template_blocks (template_id, position, count, keywords) VALUES (?, ?, ?, ?)", (template_id, pos, block.get('count', 1), block.get('keywords', '')))
+                cursor.execute("INSERT INTO exam_template_blocks (template_id, position, count, keywords) VALUES (%s, %s, %s, %s)", (template_id, pos, block.get('count', 1), block.get('keywords', '')))
         except Exception as e: pass
         conn.commit()
         conn.close()
