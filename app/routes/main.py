@@ -57,6 +57,7 @@ def dashboard():
                           group_count=len(groups))
 
 # Старая главная страница теперь доступна по /generate
+"""
 @main_bp.route('/generate', methods=['GET', 'POST'])
 @login_required
 def generate():
@@ -158,7 +159,7 @@ def generate():
                           selected_student_id=selected_student_id,
                           selected_student_name=selected_student_name)
 
-"""
+
 @main_bp.route('/', methods=['GET', 'POST'])
 @login_required
 def home():
@@ -260,6 +261,10 @@ def home():
                           selected_student_id=selected_student_id,
                           selected_student_name=selected_student_name)
 """
+@main_bp.route('/generate')
+@login_required
+def generate():
+    return redirect('/chat/new')
 
 @main_bp.route('/switch_mode/<mode>')
 @login_required
