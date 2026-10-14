@@ -1,4 +1,5 @@
 import os
+import re
 
 class Config:
     SECRET_KEY = os.environ.get('SECRET_KEY', 'очень_секретный_ключ_123')
@@ -6,16 +7,21 @@ class Config:
     # Supabase PostgreSQL
     DATABASE_URL = os.environ.get('DATABASE_URL', '')
     
-    # Нормализуем postgres:// → postgresql://
     if DATABASE_URL.startswith('postgres://'):
         DATABASE_URL = DATABASE_URL.replace('postgres://', 'postgresql://', 1)
     
-    # Принудительно IPv4 (если ещё не добавлен sslmode)
     if DATABASE_URL and 'sslmode' not in DATABASE_URL:
         DATABASE_URL += '?sslmode=require'
-    elif DATABASE_URL and 'sslmode' in DATABASE_URL:
-        # уже есть, ничего не делаем
-        pass
+
+    # Supabase Storage — извлекаем project_ref из DATABASE_URL
+    SUPABASE_KEY = os.environ.get('SUPABASE_KEY', os.environ.get('SUPABASE_SERVICE_KEY', ''))
+    SUPABASE_STORAGE_BUCKET = os.environ.get('SUPABASE_STORAGE_BUCKET', 'chat-images')
+    
+    SUPABASE_URL = os.environ.get('SUPABASE_URL', '')
+    if not SUPABASE_URL and DATABASE_URL:
+        match = re.search(r'postgres\.([a-z0-9]+):', DATABASE_URL)
+        if match:
+            SUPABASE_URL = f'https://{match.group(1)}.supabase.co'
 
     # Настройки Venice.ai
     API_KEY = os.environ.get('VENICE_API_KEY', '')
