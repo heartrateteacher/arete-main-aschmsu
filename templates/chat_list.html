@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Чаты генерации{% endblock %}
+
+{% block content %}
+<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
+    <h2>Чаты генерации</h2>
+    <a href="/chat/new" class="btn btn-success">+ Новый чат</a>
+</div>
+
+{% if chats %}
+<div class="chat-list">
+    {% for c in chats %}
+    <a href="/chat/{{ c.id }}" class="chat-list-item">
+        <div class="chat-list-title">{{ c.title or 'Без названия' }}</div>
+        <div class="chat-list-meta">
+            <span>{{ c.created_at.strftime('%d.%m.%Y %H:%M') if c.created_at else '' }}</span>
+            <span>{{ c.msg_count }} сообщ.</span>
+            {% if c.collection_title %}<span class="badge">📋 {{ c.collection_title }}</span>{% endif %}
+        </div>
+    </a>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+    <p>У вас пока нет чатов.</p>
+    <a href="/chat/new" class="btn btn-success">Создать первый чат</a>
+</div>
+{% endif %}
+
+<style>
+.chat-list { display: flex; flex-direction: column; gap: 10px; }
+.chat-list-item { display: block; padding: 15px 20px; background: white; border: 1px solid #ddd; border-radius: 8px; text-decoration: none; color: inherit; transition: all 0.15s; }
+.chat-list-item:hover { border-color: var(--primary-green); box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+.chat-list-title { font-weight: 600; font-size: 1.05em; margin-bottom: 4px; }
+.chat-list-meta { display: flex; gap: 12px; font-size: 0.85em; color: #888; }
+.badge { background: #e7f3ff; color: #0066cc; padding: 2px 8px; border-radius: 10px; }
+.empty-state { text-align: center; padding: 60px 20px; color: #888; }
+</style>
+{% endblock %}
