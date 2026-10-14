@@ -31,6 +31,8 @@ def create_app():
     from app.routes.catalog import catalog_bp
     from app.routes.constructor import constructor_bp
     from app.routes.quiz import quiz_bp
+    from app.routes.chat import chat_bp
+    
 
     app.register_blueprint(main_bp)
     app.register_blueprint(auth_bp)
@@ -42,6 +44,7 @@ def create_app():
     app.register_blueprint(catalog_bp)
     app.register_blueprint(constructor_bp)
     app.register_blueprint(quiz_bp)
+    app.register_blueprint(chat_bp)
 
     # === МАРШРУТ ДЛЯ ЗАГРУЖЕННЫХ ИЗОБРАЖЕНИЙ ===
     @app.route('/uploads/images/<path:filename>')
