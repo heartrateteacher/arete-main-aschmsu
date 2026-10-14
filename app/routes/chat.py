@@ -1,4 +1,5 @@
 import json
+import re
 from flask import Blueprint, render_template, redirect, request, jsonify
 from flask_login import login_required, current_user
 from app.models.chat import (create_chat, get_chat, get_user_chats, update_chat_title,
@@ -84,14 +85,23 @@ def build_system_prompt(chat, user_message):
     system_prompt += """
 
 ### Правила работы:
-1. Когда пользователь просит создать или изменить подборку — вызывай функцию update_collection с ПОЛНЫМ содержимым.
-2. В текстовом ответе кратко объясняй, что сделал.
-3. Если пользователь просто задаёт вопрос — отвечай текстом без вызова функции.
-4. Формат подборки: заголовок, затем задачи. Каждая задача: номер, условие, (опционально) подсказка, решение, ответ.
-5. Формулы в LaTeX: $...$ для инлайн, $$...$$ для блочных.
-"""
+1. Когда пользователь просит создать или изменить подборку — ОБЯЗАТЕЛЬНО обновляй подборку.
+2. Для обновления подборки вызывай функцию update_collection с ПОЛНЫМ содержимым.
+3. Если функция недоступна, верни результат в формате:
+```json
+{"content": "полное содержимое подборки в Markdown"}
+```
+1. В текстовом ответе кратко объясняй, что сделал.
 
-    return system_prompt
+2. Если пользователь просто задаёт вопрос (не просит подборку) — отвечай текстом без обновления.
+
+3. Формат подборки: заголовок, затем задачи. Каждая задача: номер, условие, (опционально) подсказка, решение, ответ.
+
+4. Формулы в LaTeX: $...$ для инлайн, $$...$$ для блочных.
+
+5. Если пользователь прислал скриншот задачи — проанализируй его и используй как контекст: реши задачу, составь аналог или добавь в подборку.
+"""
+  return system_prompt
 
 
 @chat_bp.route('/chat')
@@ -168,14 +178,13 @@ def chat_send(chat_id):
 
     # Собираем system prompt
     system_prompt = build_system_prompt(chat, user_text)
+    print(f"[CHAT DEBUG] System prompt length: {len(system_prompt)}")
 
     # Собираем историю
     history = get_messages_for_ai(chat_id, limit=20)
+    print(f"[CHAT DEBUG] History messages: {len(history)}")
 
     messages = [{"role": "system", "content": system_prompt}] + history
-
-    # Если последнее сообщение user без картинки, но есть image_url — добавляем
-    # (get_messages_for_ai уже обрабатывает image_url из БД)
 
     # Вызываем AI
     result = chat_with_ai(messages, tools=UPDATE_COLLECTION_TOOL, temperature=0.7)
@@ -184,6 +193,9 @@ def chat_send(chat_id):
     collection_updated = False
     new_collection = None
 
+    print(f"[CHAT DEBUG] Assistant text length: {len(assistant_text)}")
+    print(f"[CHAT DEBUG] Tool calls: {result['tool_calls']}")
+
     # Обрабатываем tool_calls
     for tc in result['tool_calls']:
         if tc['name'] == 'update_collection':
@@ -191,6 +203,20 @@ def chat_send(chat_id):
             if new_collection:
                 update_chat_collection(chat_id, new_collection)
                 collection_updated = True
+
+    # Fallback: если tool_calls не было, но текст содержит Markdown-подборку
+    # (ИИ мог просто вернуть Markdown без вызова функции)
+    if not collection_updated and assistant_text and len(assistant_text) > 100:
+        # Проверяем, похож ли ответ на подборку (есть нумерованные задачи)
+        if looks_like_collection(assistant_text):
+            update_chat_collection(chat_id, assistant_text)
+            collection_updated = True
+            # Оставляем краткое пояснение вместо полного дублирования
+            assistant_text = "Подборка обновлена. Смотрите вкладку «Подборка»."
+
+    # Если ответ совсем пустой — выдаём понятное сообщение
+    if not assistant_text.strip():
+        assistant_text = "ИИ вернул пустой ответ. Попробуйте переформулировать запрос."
 
     # Сохраняем ответ ассистента
     add_message(chat_id, 'assistant', assistant_text)
@@ -205,6 +231,14 @@ def chat_send(chat_id):
         "collection_content": chat.get('collection_content') or "",
         "collection_title": chat.get('collection_title') or ""
     })
+
+
+def looks_like_collection(text):
+    """Проверяет, похож ли текст на подборку задач."""
+    # Есть нумерованные задачи (1. 2. 3. или Задача 1 и т.д.)
+    numbered = len(re.findall(r'^\s*\d+[\.$$]\s', text, re.MULTILINE))
+    has_task_word = bool(re.search(r'(?i)задач[аиу]|задание|пример|вариант', text))
+    return numbered >= 2 or (has_task_word and len(text) > 200)
 
 
 @chat_bp.route('/chat/<int:chat_id>/upload', methods=['POST'])
