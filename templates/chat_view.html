@@ -1,0 +1,515 @@
+{% extends "base.html" %}
+{% block title %}{{ chat.title or 'Чат' }}{% endblock %}
+
+{% block content %}
+<div class="chat-page">
+    <!-- Шапка -->
+    <div class="chat-top-bar">
+        <div class="chat-title-area">
+            <input type="text" id="chatTitleInput" value="{{ chat.title or 'Новый чат' }}"
+                   class="chat-title-input" onchange="saveTitle()">
+        </div>
+        <div class="chat-actions">
+            <select id="promptSelect" onchange="changePrompt()" class="form-control" style="font-size:0.85em;">
+                {% for p in prompts %}
+                <option value="{{ p.id }}" {% if chat.prompt_id == p.id %}selected{% endif %}>{{ p.name }}</option>
+                {% endfor %}
+            </select>
+            <button onclick="saveToCollections()" class="btn btn-sm btn-success">💾 Сохранить</button>
+            <button onclick="openAssignModal()" class="btn btn-sm btn-primary">📤 Отправить</button>
+            <button onclick="window.print()" class="btn btn-sm btn-info">🖨</button>
+        </div>
+    </div>
+
+    <!-- Вкладки -->
+    <div class="chat-tabs">
+        <button class="chat-tab active" id="tabChat" onclick="switchTab('chat')">💬 Чат</button>
+        <button class="chat-tab" id="tabCollection" onclick="switchTab('collection')">📋 Подборка</button>
+    </div>
+
+    <!-- Вкладка: Чат -->
+    <div class="tab-panel active" id="panelChat">
+        <div class="messages-container" id="messagesContainer">
+            {% if messages %}
+            {% for msg in messages %}
+            <div class="message message-{{ msg.role }}">
+                <div class="message-meta">
+                    <span class="message-role">{% if msg.role == 'user' %}Вы{% else %}ИИ{% endif %}</span>
+                    <span class="message-time">{{ msg.created_at.strftime('%H:%M') if msg.created_at else '' }}</span>
+                </div>
+                {% if msg.image_url %}
+                <div class="message-image-wrapper">
+                    <img src="{{ msg.image_url }}" class="message-image" onclick="openImageFull(this.src)">
+                </div>
+                {% endif %}
+                {% if msg.content %}
+                <div class="message-text" id="msg-text-{{ loop.index }}">{{ msg.content }}</div>
+                {% endif %}
+            </div>
+            {% endfor %}
+            {% else %}
+            <div class="chat-empty">
+                <p>Напишите запрос, чтобы начать генерацию.</p>
+                <p class="chat-empty-hint">Например: «Составь подборку из 5 задач на производные для 10 класса»</p>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Зона ввода -->
+        <div class="chat-input-area">
+            <div id="imagePreviewArea" class="image-preview-area"></div>
+            <div class="input-row">
+                <label class="attach-btn" title="Прикрепить изображение">
+                    📎
+                    <input type="file" accept="image/*" id="imageFileInput" onchange="handleImageSelect(this)" hidden>
+                </label>
+                <textarea id="messageInput" placeholder="Введите сообщение..." rows="2"
+                          onkeydown="handleKeyDown(event)"></textarea>
+                <button onclick="sendMessage()" class="btn btn-success" id="sendBtn">Отправить</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Вкладка: Подборка -->
+    <div class="tab-panel" id="panelCollection">
+        <div class="collection-toolbar">
+            <div class="collection-name-area">
+                <input type="text" id="collectionTitleInput"
+                       value="{{ chat.collection_title or '' }}"
+                       placeholder="Название подборки..."
+                       class="form-control" style="max-width:300px;">
+            </div>
+            <div class="collection-actions">
+                <button onclick="toggleCollectionEdit()" class="btn btn-sm btn-secondary" id="editToggleBtn">✏️ Редактировать</button>
+                <button onclick="window.print()" class="btn btn-sm btn-info">🖨 Печать</button>
+            </div>
+        </div>
+
+        <div class="collection-content-area">
+            <div id="collectionPreview" class="collection-preview"></div>
+            <textarea id="collectionEditor" class="collection-editor" style="display:none;" rows="30"></textarea>
+        </div>
+    </div>
+</div>
+
+<!-- Модальное окно отправки -->
+<div id="assignModal" class="modal-overlay" onclick="closeAssignModal(event)" style="display:none;">
+    <div class="modal-card" onclick="event.stopPropagation()" style="max-width:600px; max-height:85vh; overflow-y:auto;">
+        <div class="modal-header">
+            <span>📤 Отправить подборку</span>
+            <span class="modal-close" onclick="closeAssignModal()">&times;</span>
+        </div>
+        <div class="modal-body">
+            <div class="assign-section">
+                <h4>Ученики</h4>
+                <div id="assignStudentsList" class="assign-recipients"></div>
+            </div>
+            <div class="assign-section">
+                <h4>Группы</h4>
+                <div id="assignGroupsList" class="assign-recipients"></div>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button onclick="closeAssignModal()" class="btn btn-secondary">Отмена</button>
+            <button onclick="submitAssign()" class="btn btn-success">Отправить</button>
+        </div>
+    </div>
+</div>
+
+<!-- Просмотр изображения -->
+<div id="imageFullOverlay" onclick="closeImageFull()" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.85); z-index:9999; justify-content:center; align-items:center;">
+    <img id="imageFullImg" style="max-width:90%; max-height:90%; border-radius:8px;">
+</div>
+
+<script>
+var chatId = {{ chat.id }};
+var pendingImageUrl = null;
+
+// === РЕНДЕР ===
+document.addEventListener('DOMContentLoaded', function() {
+    renderMessages();
+    renderCollection();
+    scrollToBottom();
+});
+
+function renderMessages() {
+    {% for msg in messages %}
+    var el = document.getElementById('msg-text-{{ loop.index }}');
+    if (el && el.textContent) {
+        el.innerHTML = safeMarkdown(el.textContent);
+    }
+    {% endfor %}
+    if (window.MathJax) MathJax.typesetPromise();
+}
+
+function renderCollection() {
+    var content = {{ (chat.collection_content or '')|tojson|safe }};
+    var preview = document.getElementById('collectionPreview');
+    var editor = document.getElementById('collectionEditor');
+    if (content && content.trim()) {
+        preview.innerHTML = safeMarkdown(content);
+        editor.value = content;
+    } else {
+        preview.innerHTML = '<p class="empty-hint">Подборка пуста. Создайте её в чате.</p>';
+        editor.value = '';
+    }
+    if (window.MathJax) MathJax.typesetPromise();
+}
+
+function scrollToBottom() {
+    var container = document.getElementById('messagesContainer');
+    container.scrollTop = container.scrollHeight;
+}
+
+// === ВКЛАДКИ ===
+function switchTab(tab) {
+    document.querySelectorAll('.chat-tab').forEach(function(t) { t.classList.remove('active'); });
+    document.querySelectorAll('.tab-panel').forEach(function(p) { p.classList.remove('active'); });
+    if (tab === 'chat') {
+        document.getElementById('tabChat').classList.add('active');
+        document.getElementById('panelChat').classList.add('active');
+        scrollToBottom();
+    } else {
+        document.getElementById('tabCollection').classList.add('active');
+        document.getElementById('panelCollection').classList.add('active');
+        renderCollection();
+    }
+}
+
+// === ОТПРАВКА СООБЩЕНИЙ ===
+function handleKeyDown(e) {
+    if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendMessage();
+    }
+}
+
+function sendMessage() {
+    var input = document.getElementById('messageInput');
+    var text = input.value.trim();
+    if (!text && !pendingImageUrl) return;
+
+    var btn = document.getElementById('sendBtn');
+    btn.disabled = true;
+    btn.textContent = '⏳';
+
+    // Добавляем сообщение пользователя в UI
+    var container = document.getElementById('messagesContainer');
+    var userMsg = document.createElement('div');
+    userMsg.className = 'message message-user';
+    var imgHtml = pendingImageUrl ? '<div class="message-image-wrapper"><img src="' + pendingImageUrl + '" class="message-image" onclick="openImageFull(this.src)"></div>' : '';
+    userMsg.innerHTML = '<div class="message-meta"><span class="message-role">Вы</span></div>' + imgHtml +
+                        (text ? '<div class="message-text">' + safeMarkdown(text) + '</div>' : '');
+    container.appendChild(userMsg);
+    scrollToBottom();
+
+    input.value = '';
+    clearImagePreview();
+
+    fetch('/chat/' + chatId + '/send', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({text: text, image_url: pendingImageUrl})
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+        btn.disabled = false;
+        btn.textContent = 'Отправить';
+
+        if (data.error) {
+            alert('Ошибка: ' + data.error);
+            return;
+        }
+
+        // Добавляем ответ ИИ
+        var aiMsg = document.createElement('div');
+        aiMsg.className = 'message message-assistant';
+        aiMsg.innerHTML = '<div class="message-meta"><span class="message-role">ИИ</span></div>' +
+                          '<div class="message-text">' + safeMarkdown(data.assistant_text || '') + '</div>';
+        container.appendChild(aiMsg);
+
+        if (window.MathJax) MathJax.typesetPromise();
+        scrollToBottom();
+
+        // Если подборка обновилась
+        if (data.collection_updated) {
+            renderCollectionContent(data.collection_content, data.collection_title);
+        }
+
+        pendingImageUrl = null;
+    })
+    .catch(function(err) {
+        btn.disabled = false;
+        btn.textContent = 'Отправить';
+        alert('Ошибка соединения: ' + err.message);
+    });
+}
+
+function renderCollectionContent(content, title) {
+    var preview = document.getElementById('collectionPreview');
+    var editor = document.getElementById('collectionEditor');
+    preview.innerHTML = content ? safeMarkdown(content) : '<p class="empty-hint">Подборка пуста</p>';
+    editor.value = content || '';
+    if (title) document.getElementById('collectionTitleInput').value = title;
+    if (window.MathJax) MathJax.typesetPromise();
+}
+
+// === ЗАГРУЗКА ИЗОБРАЖЕНИЙ ===
+function handleImageSelect(input) {
+    var file = input.files[0];
+    if (!file) return;
+
+    // Превью
+    var reader = new FileReader();
+    reader.onload = function(e) {
+        var area = document.getElementById('imagePreviewArea');
+        area.innerHTML = '<div class="image-thumb"><img src="' + e.target.result + '"><button onclick="clearImagePreview()" class="thumb-remove">&times;</button></div>';
+    };
+    reader.readAsDataURL(file);
+
+    // Загрузка на сервер
+    var formData = new FormData();
+    formData.append('file', file);
+
+    fetch('/chat/' + chatId + '/upload', {
+        method: 'POST',
+        body: formData
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+        if (data.url) {
+            pendingImageUrl = data.url;
+        } else {
+            alert('Ошибка загрузки: ' + (data.error || 'неизвестная'));
+            clearImagePreview();
+        }
+    })
+    .catch(function(err) {
+        alert('Ошибка загрузки изображения');
+        clearImagePreview();
+    });
+
+    input.value = ''; // сброс для повторного выбора
+}
+
+function clearImagePreview() {
+    document.getElementById('imagePreviewArea').innerHTML = '';
+    pendingImageUrl = null;
+}
+
+function openImageFull(src) {
+    document.getElementById('imageFullImg').src = src;
+    document.getElementById('imageFullOverlay').style.display = 'flex';
+}
+
+function closeImageFull() {
+    document.getElementById('imageFullOverlay').style.display = 'none';
+}
+
+// === РЕДАКТИРОВАНИЕ ПОДБОРКИ ===
+var collectionEditing = false;
+
+function toggleCollectionEdit() {
+    collectionEditing = !collectionEditing;
+    var preview = document.getElementById('collectionPreview');
+    var editor = document.getElementById('collectionEditor');
+    var btn = document.getElementById('editToggleBtn');
+
+    if (collectionEditing) {
+        preview.style.display = 'none';
+        editor.style.display = 'block';
+        btn.textContent = '💾 Сохранить';
+    } else {
+        var content = editor.value;
+        var title = document.getElementById('collectionTitleInput').value;
+
+        fetch('/chat/' + chatId + '/collection', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({content: content, title: title})
+        })
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            preview.style.display = 'block';
+            editor.style.display = 'none';
+            btn.textContent = '✏️ Редактировать';
+            collectionEditing = false;
+            renderCollectionContent(content, title);
+        })
+        .catch(function(err) { alert('Ошибка сохранения'); });
+    }
+}
+
+// === СОХРАНЕНИЕ НАЗВАНИЯ ЧАТА ===
+function saveTitle() {
+    var title = document.getElementById('chatTitleInput').value.trim() || 'Чат';
+    fetch('/chat/' + chatId + '/title', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({title: title})
+    })
+    .catch(function() {});
+}
+
+// === СМЕНА ПРОМПТА ===
+function changePrompt() {
+    var promptId = document.getElementById('promptSelect').value;
+    var formData = new FormData();
+    formData.append('prompt_id', promptId);
+    fetch('/chat/' + chatId + '/prompt', {method: 'POST', body: formData})
+    .catch(function() {});
+}
+
+// === СОХРАНЕНИЕ В МОИ МАТЕРИАЛЫ ===
+function saveToCollections() {
+    fetch('/chat/' + chatId + '/save-collection', {method: 'POST'})
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+        if (data.success) {
+            alert('Подборка сохранена в «Мои материалы»');
+        } else {
+            alert('Ошибка: ' + (data.error || 'не удалось сохранить'));
+        }
+    });
+}
+
+// === ОТПРАВКА УЧЕНИКУ ===
+function openAssignModal() {
+    fetch('/my/assign-modal-data')
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            var sHtml = '';
+            data.students.forEach(function(s) {
+                sHtml += '<label class="assign-recipient-item"><input type="checkbox" name="student_ids" value="' + s.id + '"><span>' + s.name + (s.grade ? ' (' + s.grade + ' кл.)' : '') + '</span></label>';
+            });
+            document.getElementById('assignStudentsList').innerHTML = sHtml || '<p class="empty-hint">Нет учеников</p>';
+
+            var gHtml = '';
+            data.groups.forEach(function(g) {
+                gHtml += '<label class="assign-recipient-item"><input type="checkbox" name="group_ids" value="' + g.id + '"><span>' + g.name + ' (' + g.student_count + ' чел.)</span></label>';
+            });
+            document.getElementById('assignGroupsList').innerHTML = gHtml || '<p class="empty-hint">Нет групп</p>';
+        });
+    document.getElementById('assignModal').style.display = 'flex';
+}
+
+function closeAssignModal(event) {
+    if (event && event.target !== document.getElementById('assignModal')) return;
+    document.getElementById('assignModal').style.display = 'none';
+}
+
+function submitAssign() {
+    // Сначала сохраняем в коллекции
+    fetch('/chat/' + chatId + '/save-collection', {method: 'POST'})
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+        if (!data.success) {
+            alert('Ошибка сохранения: ' + (data.error || ''));
+            return;
+        }
+        var collectionId = data.collection_id;
+        var studentIds = [];
+        var groupIds = [];
+        document.querySelectorAll('#assignStudentsList input:checked').forEach(function(cb) { studentIds.push(cb.value); });
+        document.querySelectorAll('#assignGroupsList input:checked').forEach(function(cb) { groupIds.push(cb.value); });
+
+        if (studentIds.length === 0 && groupIds.length === 0) {
+            alert('Выберите получателей');
+            return;
+        }
+
+        var title = document.getElementById('collectionTitleInput').value || document.getElementById('chatTitleInput').value || 'Подборка';
+        var formData = new FormData();
+        formData.append('collection_id', collectionId);
+        formData.append('title', title);
+        studentIds.forEach(function(id) { formData.append('student_ids', id); });
+        groupIds.forEach(function(id) { formData.append('group_ids', id); });
+
+        return fetch('/assign-collection', {method: 'POST', body: formData});
+    })
+    .then(function(r) { if (r) return r.json(); })
+    .then(function(data) {
+        if (data && data.success) {
+            alert('Отправлено!');
+            closeAssignModal();
+        } else if (data) {
+            alert('Ошибка: ' + (data.message || 'не удалось'));
+        }
+    });
+}
+</script>
+
+<style>
+.chat-page { max-width: 100%; margin: 0; }
+
+/* Шапка */
+.chat-top-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+.chat-title-input { font-size: 1.2em; font-weight: 600; border: none; background: transparent; border-bottom: 1px solid transparent; padding: 2px 4px; outline: none; flex: 1; min-width: 200px; }
+.chat-title-input:focus { border-bottom-color: #ccc; background: #f8f8f8; }
+.chat-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+/* Вкладки */
+.chat-tabs { display: flex; gap: 0; border-bottom: 2px solid #e0e0e0; margin-bottom: 0; }
+.chat-tab { padding: 10px 20px; background: none; border: none; cursor: pointer; font-size: 0.95em; color: #888; border-bottom: 3px solid transparent; margin-bottom: -2px; }
+.chat-tab.active { color: #333; border-bottom-color: var(--primary-green); font-weight: 600; }
+.chat-tab:hover { color: #333; }
+.tab-panel { display: none; }
+.tab-panel.active { display: block; }
+
+/* Чат */
+.messages-container { max-height: calc(100vh - 300px); min-height: 300px; overflow-y: auto; padding: 15px; background: #f5f5f5; border-radius: 8px 8px 0 0; }
+.chat-empty { text-align: center; padding: 60px 20px; color: #888; }
+.chat-empty-hint { font-size: 0.9em; color: #aaa; }
+.message { margin-bottom: 15px; max-width: 85%; }
+.message-user { margin-left: auto; }
+.message-assistant { margin-right: auto; }
+.message-meta { font-size: 0.75em; color: #999; margin-bottom: 4px; }
+.message-user .message-meta { text-align: right; }
+.message-role { font-weight: 600; }
+.message-text { padding: 10px 14px; border-radius: 12px; line-height: 1.5; font-size: 0.95em; }
+.message-user .message-text { background: var(--primary-green); color: white; }
+.message-assistant .message-text { background: white; border: 1px solid #e0e0e0; }
+.message-image-wrapper { margin-bottom: 6px; }
+.message-image { max-width: 200px; max-height: 200px; border-radius: 8px; cursor: pointer; border: 1px solid #ddd; }
+
+/* Зона ввода */
+.chat-input-area { background: white; border: 1px solid #ddd; border-top: none; border-radius: 0 0 8px 8px; padding: 10px; }
+.image-preview-area { margin-bottom: 8px; }
+.image-thumb { position: relative; display: inline-block; }
+.image-thumb img { max-height: 80px; border-radius: 6px; border: 1px solid #ddd; }
+.thumb-remove { position: absolute; top: -6px; right: -6px; background: #dc3545; color: white; border: none; border-radius: 50%; width: 22px; height: 22px; cursor: pointer; font-size: 14px; }
+.input-row { display: flex; gap: 8px; align-items: flex-end; }
+.attach-btn { font-size: 1.4em; cursor: pointer; padding: 4px 8px; border-radius: 6px; background: #f0f0f0; user-select: none; }
+.attach-btn:hover { background: #e0e0e0; }
+#messageInput { flex: 1; resize: none; padding: 8px 12px; border: 1px solid #ddd; border-radius: 6px; font-size: 0.95em; }
+
+/* Подборка */
+.collection-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; flex-wrap: wrap; }
+.collection-name-area { flex: 1; }
+.collection-actions { display: flex; gap: 8px; }
+.collection-content-area { background: white; border: 1px solid #ddd; border-radius: 8px; padding: 20px; min-height: 400px; }
+.collection-preview { line-height: 1.6; }
+.collection-editor { width: 100%; padding: 12px; border: 1px solid #ddd; border-radius: 6px; font-family: monospace; font-size: 0.9em; resize: vertical; }
+.empty-hint { color: #999; text-align: center; padding: 40px; }
+
+/* Модалка */
+.assign-recipients { max-height: 200px; overflow-y: auto; border: 1px solid #ddd; border-radius: 4px; padding: 8px; }
+.assign-recipient-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 4px; cursor: pointer; }
+.assign-recipient-item:hover { background: #f5f5f5; }
+.assign-section { margin-bottom: 15px; }
+.assign-section h4 { margin: 0 0 8px 0; font-size: 0.95em; color: #555; }
+
+@media (max-width: 768px) {
+    .chat-top-bar { flex-direction: column; align-items: stretch; }
+    .chat-actions { justify-content: flex-start; }
+    .message { max-width: 95%; }
+    .messages-container { max-height: calc(100vh - 350px); }
+}
+
+@media print {
+    .chat-tabs, .chat-top-bar, .chat-input-area, .collection-toolbar, .collection-actions { display: none !important; }
+    .messages-container { display: none !important; }
+    .collection-content-area { border: none; padding: 0; }
+}
+</style>
+{% endblock %}
