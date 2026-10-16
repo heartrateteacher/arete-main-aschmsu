@@ -110,10 +110,35 @@ function renderJSXGraphBlocks(jsonBlocks) {
                                 board.create('line', [elements[el.points[0]], elements[el.points[1]]], style);
                                 break;
                             case 'circle':
-                                if (el.radius !== undefined) {
-                                    board.create('circle', [elements[el.center], el.radius], style);
+                                // Определяем центр круга
+                                var center = null;
+                                if (el.center) {
+                                    center = elements[el.center];
+                                } else if (el.points && el.points.length > 0) {
+                                    center = elements[el.points[0]];
+                                }
+                                if (!center) {
+                                    console.log('Circle: центр не найден');
+                                    break;
+                                }
+                                
+                                // Определяем радиус
+                                var radius = el.radius;
+                                if (radius === undefined && el.points && el.points.length > 1) {
+                                    // Если радиус не указан, используем вторую точку
+                                    var pointOnCircle = elements[el.points[1]];
+                                    if (pointOnCircle) {
+                                        // Вычисляем расстояние между центром и точкой
+                                        var dx = pointOnCircle.X() - center.X();
+                                        var dy = pointOnCircle.Y() - center.Y();
+                                        radius = Math.sqrt(dx * dx + dy * dy);
+                                    }
+                                }
+                                
+                                if (radius !== undefined) {
+                                    board.create('circle', [center, radius], style);
                                 } else {
-                                    board.create('circle', [elements[el.center], elements[el.points[0]]], style);
+                                    console.log('Circle: радиус не найден');
                                 }
                                 break;
                             case 'polygon':
