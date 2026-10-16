@@ -450,6 +450,55 @@ function submitAssign() {
         }
     });
 }
+
+// === Вставка изображений через Ctrl+V ===
+document.getElementById('messageInput').addEventListener('paste', function(e) {
+    var items = (e.clipboardData || e.originalEvent.clipboardData).items;
+    for (var i = 0; i < items.length; i++) {
+        if (items[i].type.indexOf('image') !== -1) {
+            e.preventDefault();
+            var file = items[i].getAsFile();
+            
+            // Создаём временный input для обработки
+            var tempInput = document.createElement('input');
+            tempInput.type = 'file';
+            tempInput.onchange = function() {
+                handleImageSelect({files: [file]});
+            };
+            // Не добавляем в DOM, просто вызываем
+            var reader = new FileReader();
+            reader.onload = function(e) {
+                var area = document.getElementById('imagePreviewArea');
+                area.innerHTML = '<div class="image-thumb"><img src="' + e.target.result + '"><button onclick="clearImagePreview()" class="thumb-remove">&times;</button></div>';
+            };
+            reader.readAsDataURL(file);
+            
+            // Загрузка
+            var formData = new FormData();
+            formData.append('file', file);
+            
+            fetch('/chat/' + chatId + '/upload', {
+                method: 'POST',
+                body: formData
+            })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data.url) {
+                    pendingImageUrl = data.url;
+                } else {
+                    alert('Ошибка загрузки: ' + (data.error || 'неизвестная'));
+                    clearImagePreview();
+                }
+            })
+            .catch(function(err) {
+                alert('Ошибка загрузки изображения');
+                clearImagePreview();
+            });
+            
+            break;
+        }
+    }
+});
 </script>
 
 <style>
