@@ -60,6 +60,7 @@ function safeMarkdown(text) {
 }
 
 // === Рендеринг JSXGraph ===
+// === Рендеринг JSXGraph ===
 function renderJSXGraphBlocks(jsonBlocks) {
     if (!jsonBlocks || jsonBlocks.length === 0) return;
 
@@ -80,7 +81,9 @@ function renderJSXGraphBlocks(jsonBlocks) {
                     axis: config.board.axis || false,
                     grid: config.board.grid || false,
                     showNavigation: false,
-                    showCopyright: false
+                    showCopyright: false,
+                    // ⬇️ ВАЖНО: Сохраняем пропорции осей
+                    aspectRatio: 1
                 });
 
                 var elements = {};
@@ -110,25 +113,24 @@ function renderJSXGraphBlocks(jsonBlocks) {
                                 board.create('line', [elements[el.points[0]], elements[el.points[1]]], style);
                                 break;
                             case 'circle':
-                                // Определяем центр круга
+                                // Центр круга
                                 var center = null;
                                 if (el.center) {
                                     center = elements[el.center];
                                 } else if (el.points && el.points.length > 0) {
                                     center = elements[el.points[0]];
                                 }
+                                
                                 if (!center) {
                                     console.log('Circle: центр не найден');
                                     break;
                                 }
                                 
-                                // Определяем радиус
+                                // Радиус
                                 var radius = el.radius;
                                 if (radius === undefined && el.points && el.points.length > 1) {
-                                    // Если радиус не указан, используем вторую точку
                                     var pointOnCircle = elements[el.points[1]];
                                     if (pointOnCircle) {
-                                        // Вычисляем расстояние между центром и точкой
                                         var dx = pointOnCircle.X() - center.X();
                                         var dy = pointOnCircle.Y() - center.Y();
                                         radius = Math.sqrt(dx * dx + dy * dy);
@@ -150,6 +152,31 @@ function renderJSXGraphBlocks(jsonBlocks) {
                                     try { return eval(expr); } catch(e) { return 0; }
                                 }], { strokeColor: el.color || '#4a7c59', strokeWidth: 2 });
                                 break;
+                            case 'arc':
+                                if (el.points && el.points.length >= 3) {
+                                    board.create('arc', [elements[el.points[0]], elements[el.points[1]], elements[el.points[2]]], style);
+                                }
+                                break;
+                            case 'angle':
+                                if (el.points && el.points.length >= 3) {
+                                    var angleOpts = {
+                                        radius: style.radius || el.radius || 0.5,
+                                        name: style.name || el.name || '',
+                                        fillColor: style.fillColor || 'yellow',
+                                        fillOpacity: 0.3,
+                                        strokeColor: style.strokeColor || 'black',
+                                        withLabel: true
+                                    };
+                                    board.create('angle', [elements[el.points[0]], elements[el.points[1]], elements[el.points[2]]], angleOpts);
+                                }
+                                break;
+                            case 'text':
+                                if (el.x !== undefined && el.y !== undefined && el.text) {
+                                    board.create('text', [el.x, el.y, el.text], style);
+                                }
+                                break;
+                            default:
+                                console.log('Неизвестный тип элемента:', el.type);
                         }
                     });
                 }
@@ -157,6 +184,7 @@ function renderJSXGraphBlocks(jsonBlocks) {
                 // Функции
                 if (config.functions) {
                     config.functions.forEach(function(f) {
+                        var style = f.style || {};
                         var expr = f.expr;
                         board.create('functiongraph', [function(x) {
                             try { return eval(expr); } catch(e) { return 0; }
@@ -166,6 +194,10 @@ function renderJSXGraphBlocks(jsonBlocks) {
 
             } catch (e) {
                 console.log('JSXGraph error:', e);
+                var container = document.getElementById(block.id);
+                if (container) {
+                    container.innerHTML = '<p style="color:#c00; padding:20px;">Ошибка рендеринга чертежа. Проверьте формат JSON.</p>';
+                }
             }
         });
     }, 100);
