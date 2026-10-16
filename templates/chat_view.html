@@ -65,7 +65,7 @@
                 </label>
                 <textarea id="messageInput" placeholder="Введите сообщение..." rows="2"
                           onkeydown="handleKeyDown(event)"></textarea>
-                <button onclick="sendMessage()" class="btn btn-success" id="sendBtn">Отправить</button>
+                <button type="button" onclick="sendMessage()" class="btn btn-success" id="sendBtn">Отправить</button>
             </div>
         </div>
     </div>
@@ -124,8 +124,8 @@
 <script>
 var chatId = {{ chat.id }};
 var pendingImageUrl = null;
-var chatId = {{ chat.id }};
-var pendingImageUrl = null;
+
+// Глобальные переменные с актуальным содержимым подборки
 var currentCollectionContent = {{ (chat.collection_content or '')|tojson|safe }};
 var currentCollectionTitle = {{ (chat.collection_title or '')|tojson|safe }};
 
@@ -137,19 +137,20 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 
 function renderMessages() {
+    var container = document.getElementById('messagesContainer');
     {% for msg in messages %}
     var el = document.getElementById('msg-text-{{ loop.index }}');
     if (el && el.textContent) {
         el.innerHTML = safeMarkdown(el.textContent);
     }
     {% endfor %}
-    if (window.MathJax) MathJax.typesetPromise();
+    renderMathJax(container);
 }
 
 function renderCollection() {
     var preview = document.getElementById('collectionPreview');
     var editor = document.getElementById('collectionEditor');
-    var content = currentCollectionContent;  // читаем из JS-переменной, не из Jinja
+    var content = currentCollectionContent;
     if (content && content.trim()) {
         preview.innerHTML = safeMarkdown(content);
         editor.value = content;
@@ -157,7 +158,7 @@ function renderCollection() {
         preview.innerHTML = '<p class="empty-hint">Подборка пуста. Создайте её в чате.</p>';
         editor.value = '';
     }
-    if (window.MathJax) MathJax.typesetPromise();
+    renderMathJax(preview);
 }
 
 function scrollToBottom() {
@@ -176,7 +177,7 @@ function switchTab(tab) {
     } else {
         document.getElementById('tabCollection').classList.add('active');
         document.getElementById('panelCollection').classList.add('active');
-        renderCollection();  // ← перерисовывает из currentCollectionContent
+        renderCollection();
     }
 }
 
@@ -232,12 +233,12 @@ function sendMessage() {
                           '<div class="message-text">' + safeMarkdown(data.assistant_text || '') + '</div>';
         container.appendChild(aiMsg);
 
-        if (window.MathJax) MathJax.typesetPromise();
+        renderMathJax(container);
         scrollToBottom();
 
         // Если подборка обновилась
         if (data.collection_updated) {
-            currentCollectionContent = data.collection_content || ''; 
+            currentCollectionContent = data.collection_content || '';
             if (data.collection_title) currentCollectionTitle = data.collection_title;
             renderCollectionContent(data.collection_content, data.collection_title);
         }
@@ -260,7 +261,8 @@ function renderCollectionContent(content, title) {
     preview.innerHTML = content ? safeMarkdown(content) : '<p class="empty-hint">Подборка пуста</p>';
     editor.value = content || '';
     if (title) document.getElementById('collectionTitleInput').value = title;
-    if (window.MathJax) MathJax.typesetPromise();
+    
+    renderMathJax(preview);
 }
 
 // === ЗАГРУЗКА ИЗОБРАЖЕНИЙ ===
@@ -344,7 +346,7 @@ function toggleCollectionEdit() {
             btn.textContent = '✏️ Редактировать';
             collectionEditing = false;
             currentCollectionContent = content;
-            currentCollectionTitle = title;  
+            currentCollectionTitle = title;
             renderCollectionContent(content, title);
         })
         .catch(function(err) { alert('Ошибка сохранения'); });
