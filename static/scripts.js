@@ -1,9 +1,12 @@
 // === Безопасный рендерер Markdown + LaTeX + JSON ===
 
+// === Безопасный рендерер Markdown + LaTeX + JSON ===
+
 function safeMarkdown(text) {
     if (!text) return "";
 
     // 1. Извлекаем JSON-блоки
+    var jsonBlocks = [];
     text = text.replace(/```json\s*([\s\S]*?)```/g, function(match, json) {
         var id = 'jsxdrawing-' + jsonBlocks.length + '-' + Date.now().toString(36);
         jsonBlocks.push({id: id, json: json.trim()});
@@ -43,11 +46,12 @@ function safeMarkdown(text) {
         text = text.replace('%%INLINE_' + i + '%%', inlineBlocks[i]);
     }
 
-     // 6. Восстанавливаем display math
+    // 6. Восстанавливаем display math
     for (var i = 0; i < displayBlocks.length; i++) {
         text = text.replace('%%DISPLAY_' + i + '%%', displayBlocks[i]);
     }
 
+    // 7. Рендерим JSXGraph, если есть JSON-блоки
     if (jsonBlocks.length > 0) {
         renderJSXGraphBlocks(jsonBlocks);
     }
