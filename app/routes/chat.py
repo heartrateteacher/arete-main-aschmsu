@@ -44,7 +44,7 @@ def build_system_prompt(chat, user_message):
     # Текущая подборка
     collection = chat.get('collection_content') or ""
     if collection.strip():
-        system_prompt += f"\n\n### Текущее содержимое подборки:\n{collection}"
+        system_prompt += "\n\n### Текущее содержимое подборки:\n" + collection
     else:
         system_prompt += "\n\n### Текущее содержимое подборки:\n(пусто — подборка ещё не создана)"
 
@@ -53,16 +53,16 @@ def build_system_prompt(chat, user_message):
         try:
             student = get_student(chat['student_profile_id'], chat['user_id'])
             if student:
-                system_prompt += f"\n\n### Контекст ученика:\nИмя: {student['name']}"
+                system_prompt += "\n\n### Контекст ученика:\nИмя: " + student['name']
                 if student.get('grade'):
-                    system_prompt += f", класс: {student['grade']}"
+                    system_prompt += ", класс: " + str(student['grade'])
                 if student.get('goals'):
-                    system_prompt += f", цели: {student['goals']}"
+                    system_prompt += ", цели: " + student['goals']
                 notes = get_all_student_notes(chat['student_profile_id'], chat['user_id'])
                 if notes:
                     system_prompt += "\nЗаметки:"
                     for note in notes[:10]:
-                        system_prompt += f"\n- {note['content']}"
+                        system_prompt += "\n- " + note['content']
         except Exception:
             pass
 
@@ -79,29 +79,20 @@ def build_system_prompt(chat, user_message):
         if found:
             system_prompt += "\n\n### Информация из Базы Знаний:"
             for article in found:
-                system_prompt += f"\n--- {article['title']} ---\n{article['content']}\n"
+                system_prompt += "\n--- " + article['title'] + " ---\n" + article['content'] + "\n"
 
     # Инструкция
-    system_prompt += """
+    rules = (
+        "\n\n### Правила работы:\n"
+        "1. Когда пользователь просит создать или изменить подборку — вызывай функцию update_collection с ПОЛНЫМ содержимым.\n"
+        "2. ОБЯЗАТЕЛЬНО сопровождай вызов функции кратким текстовым комментарием: что ты сделал, какие задачи добавил/изменил, на что обратить внимание. Не возвращай пустой ответ.\n"
+        "3. Если пользователь просто задаёт вопрос — отвечай текстом без вызова функции.\n"
+        "4. Формат подборки: заголовок, затем задачи. Каждая задача: номер, условие, (опционально) подсказка, решение, ответ.\n"
+        "5. Формулы в LaTeX: $...$ для инлайн, $$...$$ для блочных.\n"
+    )
+    system_prompt += rules
 
-### Правила работы:
-1. Когда пользователь просит создать или изменить подборку — ОБЯЗАТЕЛЬНО обновляй подборку.
-2. Для обновления подборки вызывай функцию update_collection с ПОЛНЫМ содержимым.
-3. Если функция недоступна, верни результат в формате:
-```json
-{"content": "полное содержимое подборки в Markdown"}
-```
-1. В текстовом ответе кратко объясняй, что сделал.
-
-2. Если пользователь просто задаёт вопрос (не просит подборку) — отвечай текстом без обновления.
-
-3. Формат подборки: заголовок, затем задачи. Каждая задача: номер, условие, (опционально) подсказка, решение, ответ.
-
-4. Формулы в LaTeX: $...$ для инлайн, $$...$$ для блочных.
-
-5. Если пользователь прислал скриншот задачи — проанализируй его и используй как контекст: реши задачу, составь аналог или добавь в подборку.
-"""
-  return system_prompt
+    return system_prompt
 
 
 @chat_bp.route('/chat')
