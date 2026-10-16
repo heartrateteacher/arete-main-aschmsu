@@ -124,6 +124,10 @@
 <script>
 var chatId = {{ chat.id }};
 var pendingImageUrl = null;
+var chatId = {{ chat.id }};
+var pendingImageUrl = null;
+var currentCollectionContent = {{ (chat.collection_content or '')|tojson|safe }};
+var currentCollectionTitle = {{ (chat.collection_title or '')|tojson|safe }};
 
 // === РЕНДЕР ===
 document.addEventListener('DOMContentLoaded', function() {
@@ -143,9 +147,9 @@ function renderMessages() {
 }
 
 function renderCollection() {
-    var content = {{ (chat.collection_content or '')|tojson|safe }};
     var preview = document.getElementById('collectionPreview');
     var editor = document.getElementById('collectionEditor');
+    var content = currentCollectionContent;  // читаем из JS-переменной, не из Jinja
     if (content && content.trim()) {
         preview.innerHTML = safeMarkdown(content);
         editor.value = content;
@@ -172,7 +176,7 @@ function switchTab(tab) {
     } else {
         document.getElementById('tabCollection').classList.add('active');
         document.getElementById('panelCollection').classList.add('active');
-        renderCollection();
+        renderCollection();  // ← перерисовывает из currentCollectionContent
     }
 }
 
@@ -233,6 +237,8 @@ function sendMessage() {
 
         // Если подборка обновилась
         if (data.collection_updated) {
+            currentCollectionContent = data.collection_content || ''; 
+            if (data.collection_title) currentCollectionTitle = data.collection_title;
             renderCollectionContent(data.collection_content, data.collection_title);
         }
 
@@ -246,6 +252,9 @@ function sendMessage() {
 }
 
 function renderCollectionContent(content, title) {
+    currentCollectionContent = content || '';
+    if (title) currentCollectionTitle = title;
+
     var preview = document.getElementById('collectionPreview');
     var editor = document.getElementById('collectionEditor');
     preview.innerHTML = content ? safeMarkdown(content) : '<p class="empty-hint">Подборка пуста</p>';
@@ -334,6 +343,8 @@ function toggleCollectionEdit() {
             editor.style.display = 'none';
             btn.textContent = '✏️ Редактировать';
             collectionEditing = false;
+            currentCollectionContent = content;
+            currentCollectionTitle = title;  
             renderCollectionContent(content, title);
         })
         .catch(function(err) { alert('Ошибка сохранения'); });
