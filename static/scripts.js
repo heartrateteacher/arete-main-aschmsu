@@ -10,7 +10,7 @@ function safeMarkdown(text) {
     text = text.replace(/```json\s*([\s\S]*?)```/g, function(match, json) {
         var id = 'jsxdrawing-' + jsonBlocks.length + '-' + Date.now().toString(36);
         jsonBlocks.push({id: id, json: json.trim()});
-        return '\n\n<div id="' + id + '" class="jsxgraph-container" style="width:100%; height:400px;"></div>\n\n';
+        return '\n\n<div id="' + id + '" class="jsxgraph-container" style="width:100%; height:400px; min-width:400px;"></div>\n\n';
     });
 
     // 2. Защищаем display math $$...$$
@@ -60,7 +60,6 @@ function safeMarkdown(text) {
 }
 
 // === Рендеринг JSXGraph ===
-// === Рендеринг JSXGraph ===
 function renderJSXGraphBlocks(jsonBlocks) {
     if (!jsonBlocks || jsonBlocks.length === 0) return;
 
@@ -82,8 +81,10 @@ function renderJSXGraphBlocks(jsonBlocks) {
                     grid: config.board.grid || false,
                     showNavigation: false,
                     showCopyright: false,
-                    // ⬇️ ВАЖНО: Сохраняем пропорции осей
-                    aspectRatio: 1
+                    aspectRatio: 1,
+                    // Отключаем перетаскивание для статических чертежей
+                    pan: {x: false, y: false},
+                    zoom: {wheel: false}
                 });
 
                 var elements = {};
