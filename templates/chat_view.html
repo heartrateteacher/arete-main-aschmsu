@@ -502,6 +502,22 @@ document.getElementById('messageInput').addEventListener('paste', function(e) {
 </script>
 
 <style>
+
+/* === JSXGraph контейнеры должны быть квадратными === */
+.jsxgraph-container {
+    width: 100% !important;
+    height: 400px !important;
+    position: relative !important;
+}
+
+/* Если ширина контейнера меньше 400px, делаем высоту равной ширине */
+@media (max-width: 500px) {
+    .jsxgraph-container {
+        height: auto !important;
+        min-height: 400px !important;
+    }
+}
+    
 .chat-page { max-width: 100%; margin: 0; }
 
 /* Шапка */
