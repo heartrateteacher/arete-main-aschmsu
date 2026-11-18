@@ -46,7 +46,12 @@ def init_db():
         embedding TEXT,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )''')
-
+    
+    try:
+        cursor.execute("ALTER TABLE knowledge_base ADD COLUMN IF NOT EXISTS type TEXT DEFAULT 'rules'")
+    except:
+        pass
+        
     cursor.execute('''CREATE TABLE IF NOT EXISTS generation_prompts (
         id SERIAL PRIMARY KEY,
         name TEXT NOT NULL UNIQUE,
