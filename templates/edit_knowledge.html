@@ -1,16 +1,16 @@
 {% extends "base.html" %}
-{% block title %}{% if article %}Редактировать{% else %}Добавить{% endif %} статью{% endblock %}
+{% block title %}{% if article %}Редактировать{% else %}Добавить{% endif %}{% endblock %}
 {% block content %}
     <h2>{% if article %}Редактировать{% else %}Добавить{% endif %}</h2>
     <a href="/admin/knowledge">← Назад</a>
 
     <form method="post" style="max-width: 900px; margin-top: 20px;">
-        
+
         <div class="form-group" style="margin-bottom: 15px;">
             <label>Тип:</label>
             <select name="type" class="form-control" style="width: auto;">
-                <option value="rules" {% if article and article.type == 'rules' %}selected{% endif %}>📋 Статья (правила / методические указания)</option>
-                <option value="example" {% if article and article.type == 'example' %}selected{% endif %}>📝 Пример (образец для few-shot)</option>
+                <option value="rules" {% if article and article.type == 'rules' %}selected{% endif %}>📋 Статья (правила)</option>
+                <option value="example" {% if article and article.type == 'example' %}selected{% endif %}>📝 Пример (few-shot)</option>
             </select>
         </div>
 
@@ -18,15 +18,15 @@
             <label>Заголовок:</label>
             <input type="text" name="title" class="form-control" required
                    value="{{ article.title if article else '' }}"
-                   placeholder="Например: ЕГЭ-Часть1-№1 Планиметрия — пример">
+                   placeholder="ЕГЭ-Часть1-№1 Планиметрия — пример">
         </div>
 
         <div class="form-group" style="margin-bottom: 15px;">
-            <label>Папка (для группировки в админке, не влияет на поиск):</label>
+            <label>Папка:</label>
             <input type="text" name="folder" class="form-control"
                    list="folder-list"
                    value="{{ article.folder if article and article.folder else '' }}"
-                   placeholder="Например: ЕГЭ-Часть1-№1">
+                   placeholder="ЕГЭ-Часть1-№1">
             <datalist id="folder-list">
                 {% for f in folders %}
                 <option value="{{ f }}">
@@ -34,10 +34,26 @@
             </datalist>
         </div>
 
+        <!-- Содержание с редактором -->
         <div class="form-group" style="margin-bottom: 15px;">
-            <label>Содержание (Markdown + LaTeX):</label>
-            <textarea name="content" class="form-control" rows="20" required
-                      placeholder="Для статьи: методические правила создания задач данного типа.&#10;&#10;Для примера: полный текст задачи — условие, решение, ответ. Формулы в LaTeX.">{{ article.content if article else '' }}</textarea>
+            <label>Содержание (Markdown + LaTeX + JSXGraph):</label>
+            <div class="editor-wrapper" id="container-content">
+                <div class="editor-tabs">
+                    <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'content', 'editor')">Редактор</button>
+                    <button type="button" class="tab-btn" onclick="openEditorTab(event, 'content', 'preview')">Просмотр</button>
+                </div>
+                <div class="editor-content-area">
+                    <div id="pane-content-editor" class="tab-pane active">
+                        <textarea name="content" id="input-content" rows="20" required
+                                  oninput="renderEditorPreview('content')"
+                                  placeholder="Для статьи: правила создания задач&#10;&#10;Для примера: условие + решение + ответ&#10;&#10;Формулы: $x^2 + y^2 = r^2$&#10;&#10;JSON-блок для чертежа:&#10;\`\`\`json&#10;{\"type\":\"jsxgraph\",\"boundingbox\":[-5,5,5,-5],\"elements\":[...]}&#10;\`\`\`">{{ article.content if article else '' }}</textarea>
+                    </div>
+                    <div id="pane-content-preview" class="tab-pane"></div>
+                </div>
+            </div>
+            <button type="button" class="btn-image" onclick="openImageModal('content')">
+                🖼 Вставить изображение
+            </button>
         </div>
 
         <div class="form-group" style="margin-bottom: 15px;">
@@ -49,4 +65,11 @@
 
         <button type="submit" class="btn btn-success">Сохранить</button>
     </form>
+
+    <script>
+    document.addEventListener('DOMContentLoaded', function() {
+        var ta = document.getElementById('input-content');
+        if (ta && ta.value.trim()) renderEditorPreview('content');
+    });
+    </script>
 {% endblock %}
