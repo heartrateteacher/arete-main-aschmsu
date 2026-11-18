@@ -1,44 +1,79 @@
 import json
+import random
 from app.db import get_db
 from app.ai import get_embedding, cosine_similarity
 
-def get_all_knowledge():
+
+def get_all_knowledge(folder=None, type_filter=None):
+    """Список всех статей. Опциональная фильтрация по папке и типу."""
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT id, title, keywords, created_at FROM knowledge_base ORDER BY created_at DESC")
+    sql = "SELECT id, title, keywords, type, folder, created_at FROM knowledge_base"
+    params = []
+    conditions = []
+    if folder:
+        conditions.append("folder = %s")
+        params.append(folder)
+    if type_filter:
+        conditions.append("type = %s")
+        params.append(type_filter)
+    if conditions:
+        sql += " WHERE " + " AND ".join(conditions)
+    sql += " ORDER BY created_at DESC"
+    cursor.execute(sql, params)
     rows = cursor.fetchall()
     conn.close()
     return rows
 
+
+def get_knowledge_folders():
+    """Возвращает список уникальных папок — для админки."""
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("SELECT DISTINCT folder FROM knowledge_base WHERE folder IS NOT NULL AND folder != '' ORDER BY folder")
+    rows = cursor.fetchall()
+    conn.close()
+    return [row['folder'] for row in rows]
+
+
 def get_knowledge_by_id(k_id):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT id, title, content, keywords FROM knowledge_base WHERE id=%s", (k_id,))
+    cursor.execute("SELECT id, title, content, keywords, type, folder FROM knowledge_base WHERE id=%s", (k_id,))
     row = cursor.fetchone()
     conn.close()
     return row
 
-def add_knowledge(title, content, keywords):
+
+def add_knowledge(title, content, keywords, k_type='rules', folder=None):
     conn = get_db()
     cursor = conn.cursor()
     embedding_json = None
     embedding = get_embedding(f"{title}. {content}")
     if embedding:
         embedding_json = json.dumps(embedding)
-    cursor.execute("INSERT INTO knowledge_base (title, content, keywords, embedding) VALUES (%s, %s, %s, %s)", (title, content, keywords, embedding_json))
+    cursor.execute(
+        "INSERT INTO knowledge_base (title, content, keywords, embedding, type, folder) VALUES (%s, %s, %s, %s, %s, %s)",
+        (title, content, keywords, embedding_json, k_type, folder)
+    )
     conn.commit()
     conn.close()
 
-def update_knowledge(k_id, title, content, keywords):
+
+def update_knowledge(k_id, title, content, keywords, k_type=None, folder=None):
     conn = get_db()
     cursor = conn.cursor()
     embedding_json = None
     embedding = get_embedding(f"{title}. {content}")
     if embedding:
         embedding_json = json.dumps(embedding)
-    cursor.execute("UPDATE knowledge_base SET title=%s, content=%s, keywords=%s, embedding=%s WHERE id=%s", (title, content, keywords, embedding_json, k_id))
+    cursor.execute(
+        "UPDATE knowledge_base SET title=%s, content=%s, keywords=%s, embedding=%s, type=%s, folder=%s WHERE id=%s",
+        (title, content, keywords, embedding_json, k_type, folder, k_id)
+    )
     conn.commit()
     conn.close()
+
 
 def delete_knowledge(k_id):
     conn = get_db()
@@ -47,7 +82,9 @@ def delete_knowledge(k_id):
     conn.commit()
     conn.close()
 
-def search_knowledge_advanced(query_text, config):
+
+def search_knowledge_advanced(query_text, config, type_filter=None):
+    """Векторный поиск. type_filter='rules' или 'example' или None (все)."""
     mode = config.get('mode', 'vector')
     limit = config.get('limit', 3)
     tags = config.get('tags', [])
@@ -57,10 +94,13 @@ def search_knowledge_advanced(query_text, config):
     cursor = conn.cursor()
     sql = "SELECT id, title, content, embedding FROM knowledge_base WHERE embedding IS NOT NULL"
     params = []
+    if type_filter:
+        sql += " AND type = %s"
+        params.append(type_filter)
     if tags:
         tag_conditions = " OR ".join(["keywords ILIKE %s" for _ in tags])
         sql += f" AND ({tag_conditions})"
-        params = [f"%{tag}%" for tag in tags]
+        params.extend([f"%{tag}%" for tag in tags])
     cursor.execute(sql, params)
     rows = cursor.fetchall()
     conn.close()
@@ -77,7 +117,8 @@ def search_knowledge_advanced(query_text, config):
             return []
         scored_rows = []
         for row in rows:
-            if not row['embedding']: continue
+            if not row['embedding']:
+                continue
             try:
                 db_vector = json.loads(row['embedding'])
                 score = cosine_similarity(query_vector, db_vector)
@@ -92,11 +133,29 @@ def search_knowledge_advanced(query_text, config):
         return results
     return []
 
+
+def search_examples(query_text, config, count=5, pool_size=15):
+    """
+    Векторный поиск примеров.
+    1. Находит pool_size наиболее релевантных примеров (type='example')
+    2. Возвращает count случайных из них
+    """
+    example_config = dict(config)
+    example_config['limit'] = pool_size
+    found = search_knowledge_advanced(query_text, example_config, type_filter='example')
+    if not found:
+        return []
+    if len(found) <= count:
+        return found
+    return random.sample(found, count)
+
+
 def search_knowledge(query):
     conn = get_db()
     cursor = conn.cursor()
     keywords = [kw for kw in query.split() if len(kw) > 3]
-    if not keywords: return []
+    if not keywords:
+        return []
     like_parts = []
     params = []
     for kw in keywords:
@@ -114,8 +173,9 @@ def search_knowledge(query):
     conn.close()
     return rows
 
+
 def vectorize_all_knowledge():
-    """Прогоняет все статьи базы знаний через векторизацию."""
+    """Прогоняет все статьи через векторизацию."""
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute("SELECT id, title, content FROM knowledge_base")
