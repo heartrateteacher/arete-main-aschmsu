@@ -175,35 +175,64 @@ def delete_prompt_route(p_id):
     return redirect('/admin/prompts')
 
 # --- БАЗА ЗНАНИЙ ---
-# --- БАЗА ЗНАНИЙ ---
 @admin_bp.route('/knowledge')
 @login_required
 @admin_required
 def admin_knowledge():
-    folder_filter = request.args.get('folder', None)
-    type_filter = request.args.get('type', None)
-    articles = get_all_knowledge(folder=folder_filter, type_filter=type_filter)
-    folders = get_knowledge_folders()
-    return render_template('admin_knowledge.html', 
-                          articles=articles, 
-                          folders=folders,
-                          current_folder=folder_filter,
-                          current_type=type_filter)
+    tag_filter = request.args.get('tag', '')
+    type_filter = request.args.get('type', '')
+
+    conn = get_db()
+    cursor = conn.cursor()
+
+    sql = "SELECT id, title, keywords, type, created_at FROM knowledge_base"
+    conditions = []
+    params = []
+
+    if tag_filter:
+        conditions.append("keywords ILIKE %s")
+        params.append(f"%{tag_filter}%")
+    if type_filter:
+        conditions.append("type = %s")
+        params.append(type_filter)
+
+    if conditions:
+        sql += " WHERE " + " AND ".join(conditions)
+    sql += " ORDER BY created_at DESC"
+
+    cursor.execute(sql, params)
+    articles = cursor.fetchall()
+
+    # Все уникальные теги
+    cursor.execute("SELECT keywords FROM knowledge_base WHERE keywords IS NOT NULL AND keywords != ''")
+    all_rows = cursor.fetchall()
+    all_tags = set()
+    for r in all_rows:
+        if r['keywords']:
+            parts = [t.strip() for t in r['keywords'].split(',') if t.strip()]
+            all_tags.update(parts)
+
+    conn.close()
+    return render_template('admin_knowledge.html',
+                         articles=articles,
+                         all_tags=sorted(all_tags),
+                         current_tag=tag_filter,
+                         current_type=type_filter)
+
 
 @admin_bp.route('/knowledge/add', methods=['GET', 'POST'])
 @login_required
 @admin_required
 def add_knowledge_route():
-    folders = get_knowledge_folders()
     if request.method == 'POST':
         title = request.form.get('title')
         content = request.form.get('content')
         keywords = request.form.get('keywords')
         k_type = request.form.get('type', 'rules')
-        folder = request.form.get('folder', '').strip() or None
-        add_knowledge(title, content, keywords, k_type, folder)
+        add_knowledge(title, content, keywords, k_type)
         return redirect('/admin/knowledge')
-    return render_template('edit_knowledge.html', article=None, folders=folders)
+    return render_template('edit_knowledge.html', article=None)
+
 
 @admin_bp.route('/knowledge/edit/<int:k_id>', methods=['GET', 'POST'])
 @login_required
@@ -212,16 +241,15 @@ def edit_knowledge_route(k_id):
     article = get_knowledge_by_id(k_id)
     if not article:
         return "Не найдено", 404
-    folders = get_knowledge_folders()
     if request.method == 'POST':
         title = request.form.get('title')
         content = request.form.get('content')
         keywords = request.form.get('keywords')
         k_type = request.form.get('type', 'rules')
-        folder = request.form.get('folder', '').strip() or None
-        update_knowledge(k_id, title, content, keywords, k_type, folder)
+        update_knowledge(k_id, title, content, keywords, k_type)
         return redirect('/admin/knowledge')
-    return render_template('edit_knowledge.html', article=article, folders=folders)
+    return render_template('edit_knowledge.html', article=article)
+
 
 @admin_bp.route('/knowledge/delete/<int:k_id>')
 @login_required
@@ -229,6 +257,7 @@ def edit_knowledge_route(k_id):
 def delete_knowledge_route(k_id):
     delete_knowledge(k_id)
     return redirect('/admin/knowledge')
+
 
 @admin_bp.route('/vectorize')
 @login_required
