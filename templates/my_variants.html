@@ -16,7 +16,7 @@
                 <a href="/my/variants/{{ variant.id }}">{{ variant.title or 'Вариант без названия' }}</a>
             </h3>
             <div class="variant-meta">
-                <span class="variant-date">{{ variant.created_at[:10] if variant.created_at else '' }}</span>
+                <span class="variant-date">{{ variant.created_at.strftime('%Y-%m-%d') if variant.created_at else '' }}</span>
                 <span class="variant-count">{{ variant.task_count }} задач</span>
             </div>
         </div>
