@@ -1,5 +1,6 @@
 import json
 import random
+from urllib.parse import quote
 from flask import Blueprint, render_template, redirect, request
 from flask_login import login_required, current_user
 from app.models.catalog import (get_public_prompts, get_public_prompt_by_id, add_user_prompt,
@@ -38,7 +39,7 @@ def catalog():
 def catalog_generate(p_id):
     prompt = get_public_prompt_by_id(p_id)
     if not prompt: return "Не найдено", 404
-    return redirect(f'/?request_text={prompt["content"]}')
+    return redirect(f'/?request_text={quote(prompt["content"])}')
 
 @catalog_bp.route('/catalog/favorite/<int:p_id>', methods=['POST'])
 @login_required
