@@ -84,7 +84,7 @@ def build_system_prompt(chat, user_message):
 
         # 2. Примеры (type='example') — 5 случайных из 15 релевантных
         from app.models.knowledge import search_examples
-        found_examples = search_examples(user_message, search_config, count=5, pool_size=15)
+        found_examples = search_examples(user_message, search_config)
         if found_examples:
             system_prompt += "\n\n### Примеры заданий (используй как образцы формата и стиля, НЕ копируй дословно):"
             for i, example in enumerate(found_examples, 1):
