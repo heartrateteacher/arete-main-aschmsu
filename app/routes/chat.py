@@ -7,7 +7,7 @@ from app.models.chat import (create_chat, get_chat, get_user_chats, update_chat_
                              get_messages, get_messages_for_ai, touch_chat)
 from app.models.storage import upload_image_to_storage, allowed_file, delete_image_from_storage
 from app.models.catalog import get_generation_prompts, get_prompt_by_id
-from app.models.knowledge import search_knowledge_advanced
+from app.models.knowledge import search_knowledge_advanced, search_examples
 from app.models.students import get_students_by_teacher, get_student, get_all_student_notes
 from app.models.collections import save_collection
 from app.ai import chat_with_ai
@@ -66,7 +66,7 @@ def build_system_prompt(chat, user_message):
         except Exception:
             pass
 
-    # База знаний
+    # Конфиг поиска
     search_config = {'mode': 'vector', 'limit': 3, 'threshold': 0.5}
     if p_data and p_data.get('search_config'):
         try:
@@ -75,23 +75,34 @@ def build_system_prompt(chat, user_message):
             pass
 
     if user_message.strip():
-        found = search_knowledge_advanced(user_message, search_config)
-        if found:
-            system_prompt += "\n\n### Информация из Базы Знаний:"
-            for article in found:
+        # 1. Статьи с правилами (type='rules')
+        found_rules = search_knowledge_advanced(user_message, search_config, type_filter='rules')
+        if found_rules:
+            system_prompt += "\n\n### Правила и методические указания:"
+            for article in found_rules:
                 system_prompt += "\n--- " + article['title'] + " ---\n" + article['content'] + "\n"
 
-    # Инструкция
-    # Инструкция
+        # 2. Примеры (type='example') — 5 случайных из 15 релевантных
+        from app.models.knowledge import search_examples
+        found_examples = search_examples(user_message, search_config, count=5, pool_size=15)
+        if found_examples:
+            system_prompt += "\n\n### Примеры заданий (используй как образцы формата и стиля, НЕ копируй дословно):"
+            for i, example in enumerate(found_examples, 1):
+                system_prompt += f"\n--- Пример {i}"
+                if example.get('title'):
+                    system_prompt += f" ({example['title']})"
+                system_prompt += " ---\n" + example['content'] + "\n"
+
+    # Правила работы
     rules = [
-        "",
         "",
         "### Правила работы:",
         "1. Когда пользователь просит создать или изменить подборку — вызывай функцию update_collection с ПОЛНЫМ содержимым.",
-        "2. ОБЯЗАТЕЛЬНО сопровождай вызов функции кратким текстовым комментарием: что ты сделал, какие задачи добавил/изменил, на что обратить внимание. Не возвращай пустой ответ.",
+        "2. ОБЯЗАТЕЛЬНО сопровождай вызов функции кратким текстовым комментарием: что сделал, какие задачи добавил.",
         "3. Если пользователь просто задаёт вопрос — отвечай текстом без вызова функции.",
         "4. Формат подборки: заголовок, затем задачи. Каждая задача: номер, условие, (опционально) подсказка, решение, ответ.",
         "5. Формулы в LaTeX: $...$ для инлайн, $$...$$ для блочных.",
+        "6. Примеры даны как образцы. Создавай ОРИГИНАЛЬНЫЕ задачи в том же стиле, не повторяй условия из примеров.",
         ""
     ]
     system_prompt += "\n".join(rules)
