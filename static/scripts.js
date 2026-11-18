@@ -1719,7 +1719,30 @@ function renderHTMLContent(container, html) {
     
     // Рендерим JSXGraph блоки с data-jsxgraph
     var jsxBlocks = container.querySelectorAll('[data-jsxgraph]');
-    jsxBlocks.forEach(function(block) {
+    
+    // Если JXG ещё не загружен, ждём
+    if (typeof JXG === 'undefined') {
+        var checkJXG = setInterval(function() {
+            if (typeof JXG !== 'undefined') {
+                clearInterval(checkJXG);
+                initAllJSXGraphs(jsxBlocks);
+            }
+        }, 100);
+        setTimeout(function() { clearInterval(checkJXG); }, 5000);
+    } else {
+        initAllJSXGraphs(jsxBlocks);
+    }
+    
+    // Рендерим MathJax
+    if (window.MathJax && window.MathJax.typesetPromise) {
+        MathJax.typesetPromise([container]).catch(function(err) {
+            console.log('MathJax error:', err);
+        });
+    }
+}
+
+function initAllJSXGraphs(blocks) {
+    blocks.forEach(function(block) {
         try {
             var jsonStr = block.getAttribute('data-jsxgraph');
             // Декодируем HTML entities (ИИ может их использовать)
@@ -1731,26 +1754,20 @@ function renderHTMLContent(container, html) {
             block.innerHTML = '<p style="color:#c00; padding:20px;">Ошибка чертежа: ' + e.message + '</p>';
         }
     });
-    
-    // Рендерим MathJax
-    if (window.MathJax && window.MathJax.typesetPromise) {
-        MathJax.typesetPromise([container]).catch(function(err) {
-            console.log('MathJax error:', err);
-        });
-    }
 }
 
 function initJSXGraphInElement(container, config) {
     if (!container || !config || config.format !== 'jsxgraph') return;
     
+    // Создаём ID если нет
+    var id = container.id;
+    if (!id) {
+        id = 'jsx-' + Date.now() + '-' + Math.random().toString(36).substr(2, 9);
+        container.id = id;
+    }
+    
     setTimeout(function() {
         try {
-            var id = container.id;
-            if (!id) {
-                id = 'jsx-' + Date.now() + '-' + Math.random().toString(36).substr(2, 9);
-                container.id = id;
-            }
-            
             container.innerHTML = '';
             container.style.minHeight = config.height || '300px';
             container.className = (container.className || '') + ' jsxgraph-container';
