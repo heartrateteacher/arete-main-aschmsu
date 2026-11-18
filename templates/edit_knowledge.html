@@ -1,75 +1,181 @@
 {% extends "base.html" %}
 {% block title %}{% if article %}Редактировать{% else %}Добавить{% endif %}{% endblock %}
+
 {% block content %}
-    <h2>{% if article %}Редактировать{% else %}Добавить{% endif %}</h2>
-    <a href="/admin/knowledge">← Назад</a>
+<h2>{% if article %}Редактировать{% else %}Добавить{% endif %}</h2>
+<a href="/admin/knowledge">← Назад</a>
 
-    <form method="post" style="max-width: 900px; margin-top: 20px;">
+<form method="post" id="knowledgeForm" style="max-width: 900px; margin-top: 20px;">
 
-        <div class="form-group" style="margin-bottom: 15px;">
-            <label>Тип:</label>
-            <select name="type" class="form-control" style="width: auto;">
-                <option value="rules" {% if article and article.type == 'rules' %}selected{% endif %}>📋 Статья (правила)</option>
-                <option value="example" {% if article and article.type == 'example' %}selected{% endif %}>📝 Пример (few-shot)</option>
-            </select>
-        </div>
+    <div class="form-group" style="margin-bottom: 15px;">
+        <label><b>Тип:</b></label>
+        <select name="type" class="form-control" style="width: auto;">
+            <option value="rules" {% if article and article.type == 'rules' %}selected{% endif %}>📋 Статья (правила)</option>
+            <option value="example" {% if article and article.type == 'example' %}selected{% endif %}>📝 Пример (few-shot)</option>
+        </select>
+    </div>
 
-        <div class="form-group" style="margin-bottom: 15px;">
-            <label>Заголовок:</label>
-            <input type="text" name="title" class="form-control" required
-                   value="{{ article.title if article else '' }}"
-                   placeholder="ЕГЭ-Часть1-№1 Планиметрия — пример">
-        </div>
+    <div class="form-group" style="margin-bottom: 15px;">
+        <label><b>Заголовок:</b></label>
+        <input type="text" name="title" class="form-control" required
+               value="{{ article.title if article else '' }}"
+               placeholder="Например: ЕГЭ-Часть1-№1 Планиметрия">
+    </div>
 
-        <div class="form-group" style="margin-bottom: 15px;">
-            <label>Папка:</label>
-            <input type="text" name="folder" class="form-control"
-                   list="folder-list"
-                   value="{{ article.folder if article and article.folder else '' }}"
-                   placeholder="ЕГЭ-Часть1-№1">
-            <datalist id="folder-list">
-                {% for f in folders %}
-                <option value="{{ f }}">
-                {% endfor %}
-            </datalist>
-        </div>
-
-        <!-- Содержание с редактором -->
-        <div class="form-group" style="margin-bottom: 15px;">
-            <label>Содержание (Markdown + LaTeX + JSXGraph):</label>
-            <div class="editor-wrapper" id="container-content">
-                <div class="editor-tabs">
-                    <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'content', 'editor')">Редактор</button>
-                    <button type="button" class="tab-btn" onclick="openEditorTab(event, 'content', 'preview')">Просмотр</button>
-                </div>
-                <div class="editor-content-area">
-                    <div id="pane-content-editor" class="tab-pane active">
-                        <textarea name="content" id="input-content" rows="20" required
-                                  oninput="renderEditorPreview('content')"
-                                  placeholder="Для статьи: правила создания задач&#10;&#10;Для примера: условие + решение + ответ&#10;&#10;Формулы: $x^2 + y^2 = r^2$&#10;&#10;JSON-блок для чертежа:&#10;\`\`\`json&#10;{\"type\":\"jsxgraph\",\"boundingbox\":[-5,5,5,-5],\"elements\":[...]}&#10;\`\`\`">{{ article.content if article else '' }}</textarea>
-                    </div>
-                    <div id="pane-content-preview" class="tab-pane"></div>
-                </div>
+    <div class="form-group" style="margin-bottom: 15px;">
+        <label><b>Содержание (Markdown + LaTeX + JSXGraph):</b></label>
+        <div class="editor-wrapper" id="container-content">
+            <div class="editor-tabs">
+                <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'content', 'editor')">Редактор</button>
+                <button type="button" class="tab-btn" onclick="openEditorTab(event, 'content', 'preview')">Просмотр</button>
             </div>
-            <button type="button" class="btn-image" onclick="openImageModal('content')">
-                🖼 Вставить изображение
-            </button>
+            <div class="editor-content-area">
+                <div id="pane-content-editor" class="tab-pane active">
+                    <textarea name="content" id="input-content" rows="20" required
+                              oninput="renderEditorPreview('content')"
+                              placeholder="Для статьи: правила создания задач&#10;&#10;Для примера: условие + решение + ответ&#10;&#10;Формулы: $x^2 + y^2 = r^2$">{{ article.content if article else '' }}</textarea>
+                </div>
+                <div id="pane-content-preview" class="tab-pane"></div>
+            </div>
         </div>
+        <button type="button" class="btn-image" onclick="openImageModal('content')">
+            🖼 Вставить изображение
+        </button>
+    </div>
 
-        <div class="form-group" style="margin-bottom: 15px;">
-            <label>Ключевые слова (через запятую):</label>
-            <input type="text" name="keywords" class="form-control"
-                   value="{{ article.keywords if article else '' }}"
-                   placeholder="планиметрия, треугольник, площадь">
+    <!-- Теги-плашки -->
+    <div class="form-group" style="margin-bottom: 15px;">
+        <label><b>Теги:</b></label>
+        <div id="tagsContainer" class="tags-selected-container" style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; min-height: 32px;"></div>
+        <div style="display: flex; gap: 8px;">
+            <input type="text" id="tagInput" class="form-control" style="flex: 1;"
+                   placeholder="Начните вводить тег и выберите из списка..."
+                   oninput="fetchTagSuggestions(event)">
+            <button type="button" class="btn btn-sm btn-secondary" onclick="addCustomTag()">+ Добавить</button>
         </div>
+        <input type="hidden" name="keywords" id="keywordsHidden">
+        <div id="tagSuggestions" class="tag-cloud" style="margin-top: 6px; background: #f8f9fa; padding: 10px; border-radius: 4px; display: none;"></div>
+    </div>
 
-        <button type="submit" class="btn btn-success">Сохранить</button>
-    </form>
+    <button type="submit" class="btn btn-success">Сохранить</button>
+</form>
 
-    <script>
-    document.addEventListener('DOMContentLoaded', function() {
-        var ta = document.getElementById('input-content');
-        if (ta && ta.value.trim()) renderEditorPreview('content');
+<script>
+var selectedTags = [];
+
+// Инициализация существующих тегов
+document.addEventListener('DOMContentLoaded', function() {
+    var existingKeywords = '{{ article.keywords if article else '' }}';
+    if (existingKeywords) {
+        selectedTags = existingKeywords.split(',').map(function(t) { return t.trim(); }).filter(function(t) { return t; });
+    }
+    renderSelectedTags();
+
+    // Сабмит формы — синхронизируем hidden input
+    document.getElementById('knowledgeForm').addEventListener('submit', function() {
+        document.getElementById('keywordsHidden').value = selectedTags.join(', ');
     });
-    </script>
+
+    // Рендер содержимого
+    var ta = document.getElementById('input-content');
+    if (ta && ta.value.trim()) renderEditorPreview('content');
+
+    // Enter в поле тегов
+    document.getElementById('tagInput').addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            addCustomTag();
+        }
+    });
+});
+
+function renderSelectedTags() {
+    var container = document.getElementById('tagsContainer');
+    container.innerHTML = '';
+    selectedTags.forEach(function(tag, idx) {
+        var pill = document.createElement('span');
+        pill.className = 'tag-pill tag-pill-selected';
+        pill.innerHTML = tag + ' <span class="tag-remove" onclick="removeTag(' + idx + ')">&times;</span>';
+        container.appendChild(pill);
+    });
+}
+
+function removeTag(idx) {
+    selectedTags.splice(idx, 1);
+    renderSelectedTags();
+}
+
+function addTag(tag) {
+    tag = tag.trim().toLowerCase();
+    if (!tag) return;
+    if (selectedTags.indexOf(tag) === -1) {
+        selectedTags.push(tag);
+        renderSelectedTags();
+    }
+    document.getElementById('tagInput').value = '';
+    document.getElementById('tagSuggestions').style.display = 'none';
+}
+
+function addCustomTag() {
+    var input = document.getElementById('tagInput');
+    addTag(input.value);
+}
+
+async function fetchTagSuggestions(e) {
+    var val = e.target.value.trim().toLowerCase();
+    var container = document.getElementById('tagSuggestions');
+
+    if (val.length < 1) {
+        container.style.display = 'none';
+        return;
+    }
+
+    try {
+        var response = await fetch('/api/knowledge_keywords?q=' + encodeURIComponent(val));
+        var data = await response.json();
+
+        container.innerHTML = '';
+
+        // Фильтруем уже выбранные
+        var filtered = data.keywords.filter(function(k) { return selectedTags.indexOf(k) === -1; });
+
+        if (filtered.length > 0) {
+            container.style.display = 'block';
+            filtered.forEach(function(kw) {
+                var span = document.createElement('span');
+                span.className = 'tag-pill';
+                span.style.cursor = 'pointer';
+                span.innerText = kw;
+                span.onclick = function() { addTag(kw); };
+                container.appendChild(span);
+            });
+        } else {
+            // Если нет совпадений — предлагаем добавить новый
+            container.style.display = 'block';
+            container.innerHTML = '<span style="color: #888; font-size: 0.85em;">Нет совпадений. Нажмите Enter или "+", чтобы добавить "' + val + '"</span>';
+        }
+    } catch(err) {
+        console.error('Ошибка:', err);
+    }
+}
+</script>
+
+<style>
+.tag-pill-selected {
+    background: var(--primary-green, #4a7c59);
+    color: white;
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-size: 0.85em;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+.tag-remove {
+    cursor: pointer;
+    font-weight: bold;
+    opacity: 0.8;
+}
+.tag-remove:hover { opacity: 1; }
+</style>
 {% endblock %}
