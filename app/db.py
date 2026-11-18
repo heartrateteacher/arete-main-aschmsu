@@ -554,6 +554,11 @@ def init_db():
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (chat_id) REFERENCES chats(id) ON DELETE CASCADE
     )''')
+
+    cursor.execute("ALTER TABLE knowledge_base ADD COLUMN IF NOT EXISTS type TEXT DEFAULT 'rules'")
+    cursor.execute("ALTER TABLE knowledge_base ADD COLUMN IF NOT EXISTS folder TEXT")
+
+
     
     # === ИНДЕКСЫ ===
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_favorite_questions_user ON favorite_questions(user_id)')
@@ -633,6 +638,8 @@ def init_db():
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_assigned_group_quizzes_quiz ON assigned_group_quizzes(quiz_variant_id)')
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_chats_user ON chats(user_id)')
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_chat_messages_chat ON chat_messages(chat_id)')
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_knowledge_type ON knowledge_base(type)")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_knowledge_folder ON knowledge_base(folder)")
 
     conn.commit()
     conn.close()
