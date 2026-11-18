@@ -1690,3 +1690,176 @@ function insertImageUrl() {
     closeImageModal();
     renderEditorPreview(currentImageEditor);
 }
+
+// === РЕНДЕР HTML С ЛАТЕКСОМ И JSXGRAPH ===
+
+function safeRenderHTML(html) {
+    if (!html) return "";
+    
+    // Удаляем опасные теги
+    html = html.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '');
+    html = html.replace(/<iframe\b[^<]*(?:(?!<\/iframe>)<[^<]*)*<\/iframe>/gi, '');
+    html = html.replace(/<object\b[^<]*(?:(?!<\/object>)<[^<]*)*<\/object>/gi, '');
+    html = html.replace(/<embed\b[^<]*(?:(?!<\/embed>)<[^<]*)*<\/embed>/gi, '');
+    
+    // Удаляем on* атрибуты
+    html = html.replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+    
+    // Удаляем javascript: URLs
+    html = html.replace(/href\s*=\s*("javascript:[^"]*"|'javascript:[^']*')/gi, 'href="#"');
+    
+    return html;
+}
+
+function renderHTMLContent(container, html) {
+    if (!container) return;
+    
+    // Очищаем и вставляем HTML
+    container.innerHTML = safeRenderHTML(html);
+    
+    // Рендерим JSXGraph блоки с data-jsxgraph
+    var jsxBlocks = container.querySelectorAll('[data-jsxgraph]');
+    jsxBlocks.forEach(function(block) {
+        try {
+            var jsonStr = block.getAttribute('data-jsxgraph');
+            // Декодируем HTML entities (ИИ может их использовать)
+            jsonStr = jsonStr.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+            var config = JSON.parse(jsonStr);
+            initJSXGraphInElement(block, config);
+        } catch(e) {
+            console.error('JSXGraph parse error:', e);
+            block.innerHTML = '<p style="color:#c00; padding:20px;">Ошибка чертежа: ' + e.message + '</p>';
+        }
+    });
+    
+    // Рендерим MathJax
+    if (window.MathJax && window.MathJax.typesetPromise) {
+        MathJax.typesetPromise([container]).catch(function(err) {
+            console.log('MathJax error:', err);
+        });
+    }
+}
+
+function initJSXGraphInElement(container, config) {
+    if (!container || !config || config.format !== 'jsxgraph') return;
+    
+    setTimeout(function() {
+        try {
+            var id = container.id;
+            if (!id) {
+                id = 'jsx-' + Date.now() + '-' + Math.random().toString(36).substr(2, 9);
+                container.id = id;
+            }
+            
+            container.innerHTML = '';
+            container.style.minHeight = config.height || '300px';
+            container.className = (container.className || '') + ' jsxgraph-container';
+            
+            var board = JXG.JSXGraph.initBoard(id, {
+                boundingbox: [config.board.xmin, config.board.ymax, config.board.xmax, config.board.ymin],
+                axis: config.board.axis || false,
+                grid: config.board.grid || false,
+                showNavigation: false,
+                showCopyright: false,
+                aspectRatio: 1,
+                pan: {x: false, y: false},
+                zoom: {wheel: false}
+            });
+            
+            var elements = {};
+            
+            // Точки
+            if (config.points) {
+                config.points.forEach(function(p) {
+                    elements[p.id] = board.create('point', [p.x, p.y], {
+                        name: p.name || p.id,
+                        size: p.size || 3,
+                        fixed: p.fixed !== false,
+                        strokeColor: p.color || '#4a7c59',
+                        fillColor: p.color || '#4a7c59',
+                        withLabel: p.withLabel !== false
+                    });
+                });
+            }
+            
+            // Элементы
+            if (config.elements) {
+                config.elements.forEach(function(el) {
+                    try {
+                        var pts = el.points ? el.points.map(function(id) { return elements[id]; }) : [];
+                        
+                        switch(el.type) {
+                            case 'segment':
+                                if (pts.length >= 2) board.create('segment', [pts[0], pts[1]], el.style || {});
+                                break;
+                            case 'line':
+                                if (pts.length >= 2) board.create('line', [pts[0], pts[1]], el.style || {});
+                                break;
+                            case 'circle':
+                                var center = elements[el.center] || pts[0];
+                                if (center) {
+                                    if (el.radius !== undefined) {
+                                        board.create('circle', [center, el.radius], el.style || {});
+                                    } else if (pts.length >= 2) {
+                                        board.create('circle', [center, pts[1]], el.style || {});
+                                    }
+                                }
+                                break;
+                            case 'polygon':
+                                if (pts.length >= 3) board.create('polygon', pts, el.style || {});
+                                break;
+                            case 'arc':
+                                if (pts.length >= 3) board.create('arc', [pts[0], pts[1], pts[2]], el.style || {});
+                                break;
+                            case 'angle':
+                                if (pts.length >= 3) {
+                                    board.create('angle', [pts[0], pts[1], pts[2]], {
+                                        radius: el.radius || 0.5,
+                                        name: el.name || '',
+                                        fillColor: 'yellow',
+                                        fillOpacity: 0.3,
+                                        withLabel: true
+                                    });
+                                }
+                                break;
+                            case 'functiongraph':
+                                if (el.expr) {
+                                    var expr = el.expr;
+                                    board.create('functiongraph', [function(x) {
+                                        try { return eval(expr); } catch(e) { return 0; }
+                                    }], el.style || {});
+                                }
+                                break;
+                            case 'text':
+                                if (el.x !== undefined && el.y !== undefined && el.text) {
+                                    board.create('text', [el.x, el.y, el.text], el.style || {});
+                                }
+                                break;
+                        }
+                    } catch(e) {
+                        console.error('Элемент error:', el, e);
+                    }
+                });
+            }
+        } catch(e) {
+            console.error('JSXGraph error:', e);
+            container.innerHTML = '<p style="color:#c00; padding:20px;">Ошибка рендеринга чертежа</p>';
+        }
+    }, 100);
+}
+
+// Рендер превью для HTML-редактора (для подборок)
+function renderEditorPreviewHTML(editorName) {
+    var textarea = document.getElementById('input-' + editorName);
+    var previewDiv = document.getElementById('pane-' + editorName + '-preview');
+    
+    if (!textarea || !previewDiv) return;
+    
+    var html = textarea.value;
+    if (!html) {
+        previewDiv.innerHTML = '<p style="color:#999; text-align:center; padding:40px;">Подборка пуста</p>';
+        return;
+    }
+    
+    renderHTMLContent(previewDiv, html);
+}
