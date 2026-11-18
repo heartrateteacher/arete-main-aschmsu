@@ -1,99 +1,97 @@
 {% extends "base.html" %}
-{% block title %}Промпт{% endblock %}
+{% block title %}{% if prompt %}Редактировать промпт{% else %}Новый промпт{% endif %}{% endblock %}
 {% block content %}
-    <h2>{% if prompt %}Редактирование{% else %}Создание{% endif %} промпта</h2>
+    <h2>{% if prompt %}Редактировать промпт{% else %}Новый промпт{% endif %}</h2>
     <a href="/admin/prompts">← Назад</a>
 
-    <form method="post" style="margin-top:20px;">
-        <div class="form-group">
-            <label>Название (отображается в списках):</label>
-            <input type="text" name="name" class="form-control" value="{{ prompt.name if prompt else '' }}" required placeholder="ЕГЭ профиль">
+    <form method="post" style="max-width: 900px; margin-top: 20px;">
+
+        <div class="form-group" style="margin-bottom: 15px;">
+            <label>Название:</label>
+            <input type="text" name="name" class="form-control" required
+                   value="{{ prompt.name if prompt else '' }}"
+                   placeholder="Например: ЕГЭ Математика">
         </div>
 
-        <div class="form-group">
-            <label>Ключ (латиница, без пробелов, уникальный):</label>
-            <input type="text" name="key" class="form-control" value="{{ prompt.key if prompt else '' }}" required placeholder="ege_profile">
-            <small class="text-muted">Используется системой для поиска (например, 'drawing', 'parsing').</small>
+        <div class="form-group" style="margin-bottom: 15px;">
+            <label>Ключ (уникальный):</label>
+            <input type="text" name="key" class="form-control" required
+                   value="{{ prompt.key if prompt else '' }}"
+                   placeholder="например: ege_math">
         </div>
 
-        <div class="form-group">
-            <label>Тип промпта:</label>
-            <select name="type" class="form-control" required>
-                <option value="generation" {% if prompt and prompt.type == 'generation' %}selected{% endif %}>📚 Генерация (выбор пользователя)</option>
-                <option value="drawing" {% if prompt and prompt.type == 'drawing' %}selected{% endif %}>🎨 Чертежи (скрытый)</option>
-                <option value="parsing" {% if prompt and prompt.type == 'parsing' %}selected{% endif %}>📝 Разбор задач (скрытый)</option>
-                <option value="other" {% if prompt and prompt.type == 'other' %}selected{% endif %}>❓ Другое</option>
+        <div class="form-group" style="margin-bottom: 15px;">
+            <label>Тип:</label>
+            <select name="type" class="form-control" style="width: auto;">
+                <option value="generation" {% if prompt and prompt.type == 'generation' %}selected{% endif %}>generation</option>
+                <option value="parse" {% if prompt and prompt.type == 'parse' %}selected{% endif %}>parse</option>
             </select>
         </div>
 
-        <!-- ПОЛЕ ТЕКСТА ПРОМПТА (Стандартный редактор) -->
-        <div class="form-group">
-            <label>Текст промпта (System Prompt):</label>
-            <div class="editor-wrapper">
-                <div class="editor-tabs">
-                    <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'sysprompt', 'code')">✏️ Редактор</button>
-                    <button type="button" class="tab-btn" onclick="openEditorTab(event, 'sysprompt', 'preview')">👁 Просмотр</button>
-                </div>
-                <div class="editor-content-area">
-                    <div id="pane-sysprompt-code" class="tab-pane active">
-                        <textarea name="text" id="input-sysprompt" oninput="renderEditorPreview('sysprompt')" required>{{ prompt.text if prompt else '' }}</textarea>
-                    </div>
-                    <div id="pane-sysprompt-preview" class="tab-pane"></div>
-                </div>
+        <div class="form-group" style="margin-bottom: 15px;">
+            <label>Текст промпта (system prompt):</label>
+            <textarea name="text" class="form-control" rows="15" required
+                      placeholder="Текст системного промпта для ИИ...">{{ prompt.text if prompt else '' }}</textarea>
+        </div>
+
+        <hr style="margin: 25px 0;">
+        <h4>⚙️ Настройки поиска (RAG)</h4>
+        <p><small>Параметры векторного поиска по базе знаний и примерам.</small></p>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 15px;">
+
+            <div class="form-group">
+                <label>Режим поиска статей:</label>
+                <select name="sc_mode" class="form-control">
+                    <option value="vector" {% if sc.mode == 'vector' %}selected{% endif %}>vector — по эмбеддингам</option>
+                    <option value="all" {% if sc.mode == 'all' %}selected{% endif %}>all — все статьи</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>Лимит статей (правил):</label>
+                <input type="number" name="sc_limit" class="form-control"
+                       value="{{ sc.limit if sc.limit else 3 }}" min="0" max="20">
+            </div>
+
+            <div class="form-group">
+                <label>Порог сходства статей:</label>
+                <input type="number" name="sc_threshold" class="form-control" step="0.05" min="0" max="1"
+                       value="{{ sc.threshold if sc.threshold else 0.5 }}">
+            </div>
+
+            <div class="form-group">
+                <label>Теги (через запятую, опц.):</label>
+                <input type="text" name="sc_tags" class="form-control"
+                       value="{{ sc.tags | join(', ') if sc.tags else '' }}"
+                       placeholder="планиметрия, егэ">
             </div>
         </div>
 
-        <!-- ПОЛЕ КОНФИГУРАЦИИ ПОИСКА -->
-        <div class="form-group">
-            <label>Конфигурация поиска (JSON):</label>
-            <textarea name="search_config" class="form-control" rows="3" placeholder='{"mode": "vector", "limit": 3}'>{{ prompt.search_config if prompt else '' }}</textarea>
+        <hr style="margin: 20px 0;">
+        <h4>📝 Настройки примеров (few-shot)</h4>
+        <p><small>Примеры берутся из базы знаний (type='example'). Система находит <b>pool</b> релевантных примеров и случайно выбирает <b>count</b> из них.</small></p>
 
-            <!-- ГАЙД ПО НАСТРОЙКАМ -->
-            <details style="margin-top: 10px; background: #f8f9fa; padding: 10px; border-radius: 4px;">
-                <summary style="cursor: pointer; font-weight: bold;">📖 Гайд по настройке поиска знаний</summary>
-                <div style="margin-top: 10px; font-size: 0.9em; line-height: 1.5;">
-                    <p>Настройки определяют, какие статьи из Базы Знаний будут переданы ИИ вместе с запросом пользователя.</p>
+        <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 15px; margin-bottom: 15px;">
 
-                    <hr>
-                    <p><b>mode</b> (строка) — Режим поиска:</p>
-                    <ul>
-                        <li><code>"vector"</code> — <b>Умный поиск.</b> Ищет статьи по смыслу, даже если слова не совпадают. Рекомендуется для большинства задач.</li>
-                        <li><code>"all"</code> — <b>Загрузка всего.</b> Берет все статьи, соответствующие фильтру тегов. Используется для генерации полных вариантов (когда нужно всё содержимое раздела).</li>
-                    </ul>
+            <div class="form-group">
+                <label>Сколько примеров в промпт:</label>
+                <input type="number" name="sc_example_count" class="form-control"
+                       value="{{ sc.example_count if sc.example_count else 5 }}" min="0" max="30">
+            </div>
 
-                    <p><b>tags</b> (массив строк, опционально) — Фильтр по тегам:</p>
-                    <ul>
-                        <li>Поиск будет идти только среди статей, у которых есть указанные теги.</li>
-                        <li>Пример: <code>["ЕГЭ_Профиль", "Алгебра"]</code>. Если пусто, поиск идет по всей базе.</li>
-                    </ul>
+            <div class="form-group">
+                <label>Размер пула (топ-N):</label>
+                <input type="number" name="sc_example_pool" class="form-control"
+                       value="{{ sc.example_pool if sc.example_pool else 15 }}" min="1" max="100">
+            </div>
 
-                    <p><b>limit</b> (число) — Лимит выдачи:</p>
-                    <ul>
-                        <li>Максимальное количество статей, которое будет отправлено в ИИ.</li>
-                        <li>Для <code>mode: vector</code> обычно 3-5. Для <code>mode: all</code> — можно не указывать.</li>
-                    </ul>
-
-                    <p><b>threshold</b> (число от 0.0 до 1.0) — <b>Порог схожести</b> (только для vector):</p>
-                    <ul>
-                        <li>Отвечает за то, насколько статья должна быть похожа на запрос.</li>
-                        <li><code>0.0</code> — подходит что угодно.<br><code>1.0</code> — только точное совпадение.</li>
-                        <li>Рекомендуется: <code>0.6</code> - <code>0.75</code>.<br>
-                        <i>Пример: Если ИИ выдает лишнее — повысь порог. Если не находит нужное — понизь.</i></li>
-                    </ul>
-
-                    <hr>
-                    <p><b>Примеры настроек:</b></p>
-
-                    <p>1. <b>Умный поиск по ЕГЭ</b> (3 самые похожие статьи, порог качества 60%):</p>
-                    <pre style="background: #fff; padding: 5px;">{"mode": "vector", "tags": ["ЕГЭ"], "limit": 3, "threshold": 0.6}</pre>
-
-                    <p>2. <b>Генерация полного варианта</b> (взять абсолютно все статьи с тегом):</p>
-                    <pre style="background: #fff; padding: 5px;">{"mode": "all", "tags": ["ЕГЭ_Профиль"]}</pre>
-
-                    <p>3. <b>Свободный поиск</b> (по всей базе, без фильтров):</p>
-                    <pre style="background: #fff; padding: 5px;">{"mode": "vector", "limit": 5, "threshold": 0.5}</pre>
-                </div>
-            </details>
+            <div class="form-group">
+                <label>Порог для примеров (опц.):</label>
+                <input type="number" name="sc_example_threshold" class="form-control" step="0.05" min="0" max="1"
+                       value="{{ sc.example_threshold if sc.example_threshold else '' }}"
+                       placeholder="как у статей">
+            </div>
         </div>
 
         <button type="submit" class="btn btn-success">Сохранить</button>
