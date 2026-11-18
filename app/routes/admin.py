@@ -134,28 +134,38 @@ def add_prompt_route():
         key = request.form.get('key')
         text = request.form.get('text')
         p_type = request.form.get('type')
-        search_config = request.form.get('search_config')
+        search_config = build_search_config_from_form(request.form)
         if add_prompt(name, key, text, p_type, search_config):
             return redirect('/admin/prompts')
         else:
             return "Ошибка: Ключ или название должны быть уникальными"
-    return render_template('edit_prompt.html', prompt=None)
+    return render_template('edit_prompt.html', prompt=None, sc={})
+
 
 @admin_bp.route('/prompts/edit/<int:p_id>', methods=['GET', 'POST'])
 @login_required
 @admin_required
 def edit_prompt_route(p_id):
     prompt = get_prompt_by_id(p_id)
-    if not prompt: return "Не найдено", 404
+    if not prompt:
+        return "Не найдено", 404
     if request.method == 'POST':
         name = request.form.get('name')
         key = request.form.get('key')
         text = request.form.get('text')
         p_type = request.form.get('type')
-        search_config = request.form.get('search_config')
+        search_config = build_search_config_from_form(request.form)
         update_prompt(p_id, name, key, text, p_type, search_config)
         return redirect('/admin/prompts')
-    return render_template('edit_prompt.html', prompt=prompt)
+
+    # Парсим существующий search_config для подстановки в форму
+    sc = {}
+    if prompt.get('search_config'):
+        try:
+            sc = json.loads(prompt['search_config'])
+        except (json.JSONDecodeError, TypeError):
+            pass
+    return render_template('edit_prompt.html', prompt=prompt, sc=sc)
 
 @admin_bp.route('/prompts/delete/<int:p_id>')
 @login_required
