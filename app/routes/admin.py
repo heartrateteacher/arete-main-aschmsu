@@ -9,8 +9,7 @@ from app.models.catalog import (get_all_prompts, get_prompt_by_id, add_prompt, u
                                 get_catalog_templates, get_catalog_template_by_id, add_catalog_template, update_catalog_template, delete_catalog_template,
                                 get_parse_prompts, add_user_prompt)
 from app.models.knowledge import (get_all_knowledge, get_knowledge_by_id, add_knowledge, 
-                                   update_knowledge, delete_knowledge, search_knowledge_advanced,
-                                   get_knowledge_folders, vectorize_all_knowledge)
+                                   update_knowledge, delete_knowledge, search_knowledge_advanced, vectorize_all_knowledge)
 from app.models.tasks import get_all_tasks, get_task_by_id, create_task, update_task, delete_task, search_tasks, get_task_keywords
 from app.models.knowledge import vectorize_all_knowledge
 from app.ai import ask_ai_chat
