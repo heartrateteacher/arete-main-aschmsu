@@ -1,89 +1,52 @@
 {% extends "base.html" %}
-{% block title %}Статья{% endblock %}
+{% block title %}{% if article %}Редактировать{% else %}Добавить{% endif %} статью{% endblock %}
 {% block content %}
-    <h2>{% if article %}Редактирование{% else %}Новая статья{% endif %}</h2>
-    <a href="/admin/knowledge">← Назад к списку</a>
+    <h2>{% if article %}Редактировать{% else %}Добавить{% endif %}</h2>
+    <a href="/admin/knowledge">← Назад</a>
 
-    <form method="post" style="margin-top:20px;">
-        <div class="form-group">
+    <form method="post" style="max-width: 900px; margin-top: 20px;">
+        
+        <div class="form-group" style="margin-bottom: 15px;">
+            <label>Тип:</label>
+            <select name="type" class="form-control" style="width: auto;">
+                <option value="rules" {% if article and article.type == 'rules' %}selected{% endif %}>📋 Статья (правила / методические указания)</option>
+                <option value="example" {% if article and article.type == 'example' %}selected{% endif %}>📝 Пример (образец для few-shot)</option>
+            </select>
+        </div>
+
+        <div class="form-group" style="margin-bottom: 15px;">
             <label>Заголовок:</label>
-            <input type="text" name="title" class="form-control" value="{{ article.title if article else '' }}" required>
+            <input type="text" name="title" class="form-control" required
+                   value="{{ article.title if article else '' }}"
+                   placeholder="Например: ЕГЭ-Часть1-№1 Планиметрия — пример">
         </div>
 
-        <div class="form-group">
-            <label>Текст статьи:</label>
-            <div class="editor-wrapper">
-                <div class="editor-tabs">
-                    <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'knowledge', 'code')">✏️ Редактор</button>
-                    <button type="button" class="tab-btn" onclick="openEditorTab(event, 'knowledge', 'preview')">👁 Просмотр</button>
-                </div>
-
-                <div class="editor-content-area">
-                    <div id="pane-knowledge-code" class="tab-pane active">
-                        <textarea name="content" id="input-knowledge" oninput="renderEditorPreview('knowledge')" required>{{ article.content if article else '' }}</textarea>
-                    </div>
-                    <div id="pane-knowledge-preview" class="tab-pane"></div>
-                </div>
-            </div>
+        <div class="form-group" style="margin-bottom: 15px;">
+            <label>Папка (для группировки в админке, не влияет на поиск):</label>
+            <input type="text" name="folder" class="form-control"
+                   list="folder-list"
+                   value="{{ article.folder if article and article.folder else '' }}"
+                   placeholder="Например: ЕГЭ-Часть1-№1">
+            <datalist id="folder-list">
+                {% for f in folders %}
+                <option value="{{ f }}">
+                {% endfor %}
+            </datalist>
         </div>
 
-        <small class="text-muted" style="display:block; margin-bottom:15px;">
-            ИИ будет видеть этот текст, если запрос совпадет. Поддерживается Markdown и LaTeX.
-        </small>
+        <div class="form-group" style="margin-bottom: 15px;">
+            <label>Содержание (Markdown + LaTeX):</label>
+            <textarea name="content" class="form-control" rows="20" required
+                      placeholder="Для статьи: методические правила создания задач данного типа.&#10;&#10;Для примера: полный текст задачи — условие, решение, ответ. Формулы в LaTeX.">{{ article.content if article else '' }}</textarea>
+        </div>
 
-        <!-- ИЗМЕНЕННОЕ ПОЛЕ: Теги с автозаполнением -->
-        <div class="form-group">
-            <label>Теги (ключевые слова):</label>
-            <input type="text" name="keywords" id="keywordsInput" class="form-control" value="{{ article.keywords if article else '' }}" placeholder="Начните вводить..." oninput="fetchKnowledgeSuggestions()">
-            <div id="kwSuggestions" class="tag-cloud" style="margin-top:5px; background:#f8f9fa; padding:5px; border-radius:4px; display:none;"></div>
-            <small class="text-muted">Разделяйте теги запятыми. Теги используются для фильтрации при поиске.</small>
+        <div class="form-group" style="margin-bottom: 15px;">
+            <label>Ключевые слова (через запятую):</label>
+            <input type="text" name="keywords" class="form-control"
+                   value="{{ article.keywords if article else '' }}"
+                   placeholder="планиметрия, треугольник, площадь">
         </div>
 
         <button type="submit" class="btn btn-success">Сохранить</button>
     </form>
-
-    <script>
-        // Функция автозаполнения тегов для Базы Знаний
-        async function fetchKnowledgeSuggestions() {
-            var input = document.getElementById('keywordsInput');
-            var val = input.value;
-            var parts = val.split(',');
-            var currentWord = parts[parts.length - 1].trim().toLowerCase();
-            var container = document.getElementById('kwSuggestions');
-
-            if (currentWord.length < 1) {
-                container.style.display = 'none';
-                return;
-            }
-
-            try {
-                // Запрос к API Базы Знаний
-                let response = await fetch('/api/knowledge_keywords?q=' + encodeURIComponent(currentWord));
-                let data = await response.json();
-
-                container.innerHTML = '';
-                if (data.keywords.length > 0) {
-                    container.style.display = 'block';
-                    data.keywords.forEach(function(kw) {
-                        var span = document.createElement('span');
-                        span.className = 'tag-pill';
-                        span.innerText = kw;
-                        span.style.cursor = 'pointer';
-                        span.onclick = function() {
-                            // Заменяем последнее слово на выбранное
-                            parts[parts.length - 1] = kw;
-                            input.value = parts.join(', ') + ', ';
-                            container.style.display = 'none';
-                            input.focus(); // Возвращаем фокус
-                        };
-                        container.appendChild(span);
-                    });
-                } else {
-                    container.style.display = 'none';
-                }
-            } catch(e) {
-                console.error(e);
-            }
-        }
-    </script>
 {% endblock %}
