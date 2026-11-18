@@ -8,7 +8,9 @@ from app.models.catalog import (get_all_prompts, get_prompt_by_id, add_prompt, u
                                 get_public_prompts, get_public_prompt_by_id, add_public_prompt, update_public_prompt, delete_public_prompt,
                                 get_catalog_templates, get_catalog_template_by_id, add_catalog_template, update_catalog_template, delete_catalog_template,
                                 get_parse_prompts, add_user_prompt)
-from app.models.knowledge import get_all_knowledge, get_knowledge_by_id, add_knowledge, update_knowledge, delete_knowledge, search_knowledge_advanced
+from app.models.knowledge import (get_all_knowledge, get_knowledge_by_id, add_knowledge, 
+                                   update_knowledge, delete_knowledge, search_knowledge_advanced,
+                                   get_knowledge_folders, vectorize_all_knowledge)
 from app.models.tasks import get_all_tasks, get_task_by_id, create_task, update_task, delete_task, search_tasks, get_task_keywords
 from app.models.knowledge import vectorize_all_knowledge
 from app.ai import ask_ai_chat
@@ -144,37 +146,53 @@ def delete_prompt_route(p_id):
     return redirect('/admin/prompts')
 
 # --- БАЗА ЗНАНИЙ ---
+# --- БАЗА ЗНАНИЙ ---
 @admin_bp.route('/knowledge')
 @login_required
 @admin_required
 def admin_knowledge():
-    return render_template('admin_knowledge.html', articles=get_all_knowledge())
+    folder_filter = request.args.get('folder', None)
+    type_filter = request.args.get('type', None)
+    articles = get_all_knowledge(folder=folder_filter, type_filter=type_filter)
+    folders = get_knowledge_folders()
+    return render_template('admin_knowledge.html', 
+                          articles=articles, 
+                          folders=folders,
+                          current_folder=folder_filter,
+                          current_type=type_filter)
 
 @admin_bp.route('/knowledge/add', methods=['GET', 'POST'])
 @login_required
 @admin_required
 def add_knowledge_route():
+    folders = get_knowledge_folders()
     if request.method == 'POST':
         title = request.form.get('title')
         content = request.form.get('content')
         keywords = request.form.get('keywords')
-        add_knowledge(title, content, keywords)
+        k_type = request.form.get('type', 'rules')
+        folder = request.form.get('folder', '').strip() or None
+        add_knowledge(title, content, keywords, k_type, folder)
         return redirect('/admin/knowledge')
-    return render_template('edit_knowledge.html', article=None)
+    return render_template('edit_knowledge.html', article=None, folders=folders)
 
 @admin_bp.route('/knowledge/edit/<int:k_id>', methods=['GET', 'POST'])
 @login_required
 @admin_required
 def edit_knowledge_route(k_id):
     article = get_knowledge_by_id(k_id)
-    if not article: return "Не найдено", 404
+    if not article:
+        return "Не найдено", 404
+    folders = get_knowledge_folders()
     if request.method == 'POST':
         title = request.form.get('title')
         content = request.form.get('content')
         keywords = request.form.get('keywords')
-        update_knowledge(k_id, title, content, keywords)
+        k_type = request.form.get('type', 'rules')
+        folder = request.form.get('folder', '').strip() or None
+        update_knowledge(k_id, title, content, keywords, k_type, folder)
         return redirect('/admin/knowledge')
-    return render_template('edit_knowledge.html', article=article)
+    return render_template('edit_knowledge.html', article=article, folders=folders)
 
 @admin_bp.route('/knowledge/delete/<int:k_id>')
 @login_required
