@@ -94,8 +94,7 @@
             <div class="editor-content-area">
                 <div id="pane-collection-editor" class="tab-pane active">
                     <textarea name="collection_content" id="input-collection" rows="30"
-                              oninput="renderEditorPreview('collection')"
-                              placeholder="Содержание подборки в Markdown...&#10;&#10;1. Задача&#10;Условие...&#10;&#10;$$x^2 + y^2 = r^2$$"></textarea>
+                              placeholder="HTML код подборки...&#10;&#10;<div class=&quot;task-card&quot;>&#10;  <div class=&quot;task-number&quot;>№1</div>&#10;  <div class=&quot;task-condition&quot;>Условие...</div>&#10;</div>"></textarea>
                 </div>
                 <div id="pane-collection-preview" class="tab-pane"></div>
             </div>
@@ -163,7 +162,7 @@ function renderMessages() {
 function initCollectionEditor() {
     var editor = document.getElementById('input-collection');
     editor.value = currentCollectionContent || '';
-    renderEditorPreview('collection');
+    renderEditorPreviewHTML('collection');
 }
 
 function scrollToBottom() {
@@ -182,7 +181,7 @@ function switchTab(tab) {
     } else {
         document.getElementById('tabCollection').classList.add('active');
         document.getElementById('panelCollection').classList.add('active');
-        renderEditorPreview('collection');
+        renderEditorPreviewHTML('collection');
     }
 }
 
@@ -260,7 +259,7 @@ function updateCollectionEditor(content, title) {
     var editor = document.getElementById('input-collection');
     editor.value = content || '';
     if (title) document.getElementById('collectionTitleInput').value = title;
-    renderEditorPreview('collection');
+    renderEditorPreviewHTML('collection');
 }
 
 // === ЗАГРУЗКА ИЗОБРАЖЕНИЙ ===
@@ -327,7 +326,7 @@ function saveCollectionEdit() {
     .then(function(data) {
         currentCollectionContent = content;
         currentCollectionTitle = title;
-        renderEditorPreview('collection');
+        renderEditorPreviewHTML('collection');
         alert('Сохранено ✅');
     })
     .catch(function(err) { alert('Ошибка сохранения'); });
@@ -512,11 +511,13 @@ document.getElementById('messageInput').addEventListener('paste', function(e) {
     
 .chat-page { max-width: 100%; margin: 0; }
 
+/* Шапка */
 .chat-top-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
 .chat-title-input { font-size: 1.2em; font-weight: 600; border: none; background: transparent; border-bottom: 1px solid transparent; padding: 2px 4px; outline: none; flex: 1; min-width: 200px; }
 .chat-title-input:focus { border-bottom-color: #ccc; background: #f8f8f8; }
 .chat-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
+/* Вкладки */
 .chat-tabs { display: flex; gap: 0; border-bottom: 2px solid #e0e0e0; margin-bottom: 0; }
 .chat-tab { padding: 10px 20px; background: none; border: none; cursor: pointer; font-size: 0.95em; color: #888; border-bottom: 3px solid transparent; margin-bottom: -2px; }
 .chat-tab.active { color: #333; border-bottom-color: var(--primary-green); font-weight: 600; }
@@ -524,6 +525,7 @@ document.getElementById('messageInput').addEventListener('paste', function(e) {
 .tab-panel { display: none; }
 .tab-panel.active { display: block; }
 
+/* Чат */
 .messages-container { max-height: calc(100vh - 300px); min-height: 300px; overflow-y: auto; padding: 15px; background: #f5f5f5; border-radius: 8px 8px 0 0; }
 .chat-empty { text-align: center; padding: 60px 20px; color: #888; }
 .chat-empty-hint { font-size: 0.9em; color: #aaa; }
@@ -539,6 +541,7 @@ document.getElementById('messageInput').addEventListener('paste', function(e) {
 .message-image-wrapper { margin-bottom: 6px; }
 .message-image { max-width: 200px; max-height: 200px; border-radius: 8px; cursor: pointer; border: 1px solid #ddd; }
 
+/* Зона ввода */
 .chat-input-area { background: white; border: 1px solid #ddd; border-top: none; border-radius: 0 0 8px 8px; padding: 10px; }
 .image-preview-area { margin-bottom: 8px; }
 .image-thumb { position: relative; display: inline-block; }
@@ -549,22 +552,46 @@ document.getElementById('messageInput').addEventListener('paste', function(e) {
 .attach-btn:hover { background: #e0e0e0; }
 #messageInput { flex: 1; resize: none; padding: 8px 12px; border: 1px solid #ddd; border-radius: 6px; font-size: 0.95em; }
 
+/* Подборка */
 .collection-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; flex-wrap: wrap; }
 .collection-name-area { flex: 1; }
 .collection-actions { display: flex; gap: 8px; }
 .empty-hint { color: #999; text-align: center; padding: 40px; }
 
+/* Модалка */
 .assign-recipients { max-height: 200px; overflow-y: auto; border: 1px solid #ddd; border-radius: 4px; padding: 8px; }
 .assign-recipient-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 4px; cursor: pointer; }
 .assign-recipient-item:hover { background: #f5f5f5; }
 .assign-section { margin-bottom: 15px; }
 .assign-section h4 { margin: 0 0 8px 0; font-size: 0.95em; color: #555; }
 
+/* === СТИЛИ HTML-ПОДБОРОК === */
+.collection-content { font-family: "Times New Roman", serif; font-size: 12pt; line-height: 1.6; color: #333; }
+.task-card { border: 1px solid #e0e0e0; border-radius: 8px; padding: 20px; margin-bottom: 20px; background: #fff; page-break-inside: avoid; overflow: hidden; }
+.task-number { font-weight: bold; font-size: 1.1em; color: #2c5f2d; margin-bottom: 10px; }
+.task-condition { margin-bottom: 15px; }
+.task-hint { background: #fff8e1; padding: 10px 15px; border-left: 3px solid #ffc107; margin: 10px 0; font-size: 0.95em; color: #666; border-radius: 0 4px 4px 0; }
+.task-solution { margin: 10px 0; }
+.task-answer { font-weight: bold; margin-top: 10px; padding-top: 10px; border-top: 1px dashed #ccc; }
+
+.diagram { margin: 15px 0; border: 1px solid #e0e0e0; border-radius: 4px; overflow: hidden; background: #fafafa; }
+.diagram.float-right { float: right; margin: 0 0 15px 15px; width: 280px; }
+.diagram.float-left { float: left; margin: 0 15px 15px 0; width: 280px; }
+.diagram.small { width: 200px; }
+.diagram.medium { width: 300px; }
+.diagram.large { width: 100%; }
+
+.task-card::after { content: ''; display: block; clear: both; }
+
+.two-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.task-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 15px; }
+
 @media (max-width: 768px) {
     .chat-top-bar { flex-direction: column; align-items: stretch; }
     .chat-actions { justify-content: flex-start; }
     .message { max-width: 95%; }
     .messages-container { max-height: calc(100vh - 350px); }
+    .diagram.float-right, .diagram.float-left { float: none; width: 100%; max-width: 400px; margin: 15px auto; }
 }
 
 @media print {
@@ -573,6 +600,8 @@ document.getElementById('messageInput').addEventListener('paste', function(e) {
     .editor-tabs { display: none !important; }
     #pane-collection-editor { display: none !important; }
     #pane-collection-preview { display: block !important; }
+    .task-card { break-inside: avoid; }
+    .diagram.float-right, .diagram.float-left { float: none; width: 100%; max-width: 400px; margin: 15px auto; }
 }
 </style>
 {% endblock %}
