@@ -134,14 +134,21 @@ def search_knowledge_advanced(query_text, config, type_filter=None):
     return []
 
 
-def search_examples(query_text, config, count=5, pool_size=15):
+def search_examples(query_text, config):
     """
     Векторный поиск примеров.
-    1. Находит pool_size наиболее релевантных примеров (type='example')
-    2. Возвращает count случайных из них
+    1. Находит example_pool (из config, default 15) релевантных примеров
+    2. Возвращает example_count (из config, default 5) случайных
+    Поддерживает отдельный threshold для примеров (example_threshold).
     """
+    count = config.get('example_count', 5)
+    pool_size = config.get('example_pool', 15)
+
     example_config = dict(config)
     example_config['limit'] = pool_size
+    if 'example_threshold' in config:
+        example_config['threshold'] = config['example_threshold']
+
     found = search_knowledge_advanced(query_text, example_config, type_filter='example')
     if not found:
         return []
