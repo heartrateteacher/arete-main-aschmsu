@@ -93,51 +93,47 @@ def build_system_prompt(chat, user_message):
                     system_prompt += f" ({example['title']})"
                 system_prompt += " ---\n" + example['content'] + "\n"
 
-    # Инструкция по HTML-формату
-    html_format = [
-        "",
-        "### Формат подборки (HTML с CSS-классами):",
-        "Подборка должна быть в HTML. Используй ТОЛЬКО эти CSS-классы:",
-        "",
-        "Структура задачи:",
-        '<div class="task-card">',
-        '  <div class="task-number">№1</div>',
-        '  <div class="task-condition">Условие задачи с формулами $...$</div>',
-        '  <div class="task-hint">Подсказка (опционально)</div>',
-        '  <div class="task-solution">Решение с $$...$$ для блочных формул</div>',
-        '  <div class="task-answer">Ответ: 42</div>',
-        '</div>',
-        "",
-        "Чертежи — через data-jsxgraph:",
-        '<div class="diagram float-right" data-jsxgraph=\'{"format":"jsxgraph","board":{"xmin":-5,"xmax":5,"ymin":-5,"ymax":5,"axis":false,"grid":false},"points":[{"id":"A","x":0,"y":0},{"id":"B","x":3,"y":0},{"id":"C","x":0,"y":4}],"elements":[{"type":"segment","points":["A","B"]},{"type":"segment","points":["B","C"]},{"type":"segment","points":["A","C"]}]}'></div>',
-        "",
-        "Классы чертежей:",
-        '- float-right — справа с обтеканием текстом (для простых чертежей)',
-        '- float-left — слева с обтеканием',
-        '- small (200px), medium (300px), large (100%) — размеры',
-        "",
-        "ВАЖНОЕ ПРАВИЛО: Примеры даны как референс УСЛОВИЙ задач.",
-        "Используй их для понимания формата и стиля условий.",
-        "Оформление подборки — строго по HTML-формату выше.",
-        "Создавай ОРИГИНАЛЬНЫЕ задачи, не копируй условия из примеров.",
-        ""
-    ]
-    system_prompt += "\n".join(html_format)
+    # Инструкция по HTML-формату (используем тройные кавычки во избежание ошибок экранирования)
+    html_format = """
+### Формат подборки (HTML с CSS-классами):
+Подборка должна быть в HTML. Используй ТОЛЬКО эти CSS-классы:
+
+Структура задачи:
+<div class="task-card">
+  <div class="task-number">№1</div>
+  <div class="task-condition">Условие задачи с формулами $...$</div>
+  <div class="task-hint">Подсказка (опционально)</div>
+  <div class="task-solution">Решение с $$...$$ для блочных формул</div>
+  <div class="task-answer">Ответ: 42</div>
+</div>
+
+Чертежи — через data-jsxgraph:
+<div class="diagram float-right" data-jsxgraph='{"format":"jsxgraph","board":{"xmin":-5,"xmax":5,"ymin":-5,"ymax":5,"axis":false,"grid":false},"points":[{"id":"A","x":0,"y":0},{"id":"B","x":3,"y":0},{"id":"C","x":0,"y":4}],"elements":[{"type":"segment","points":["A","B"]},{"type":"segment","points":["B","C"]},{"type":"segment","points":["A","C"]}]}'></div>
+
+Классы чертежей:
+- float-right — справа с обтеканием текстом (для простых чертежей)
+- float-left — слева с обтеканием
+- small (200px), medium (300px), large (100%) — размеры
+
+ВАЖНОЕ ПРАВИЛО: Примеры даны как референс УСЛОВИЙ задач.
+Используй их для понимания формата и стиля условий.
+Оформление подборки — строго по HTML-формату выше.
+Создавай ОРИГИНАЛЬНЫЕ задачи, не копируй условия из примеров.
+"""
+    system_prompt += html_format
 
     # Правила работы
-    rules = [
-        "### Правила работы:",
-        "1. Когда пользователь просит создать или изменить подборку — вызывай функцию update_collection с ПОЛНЫМ HTML-содержимым.",
-        "2. ОБЯЗАТЕЛЬНО сопровождай вызов функции кратким текстовым комментарием.",
-        "3. Если пользователь просто задаёт вопрос — отвечай текстом без вызова функции.",
-        "4. Формулы в LaTeX: $...$ для инлайн, $$...$$ для блочных.",
-        "5. Не используй <script>, <iframe>, inline-стили (style=\"...\") или <style>.",
-        ""
-    ]
-    system_prompt += "\n".join(rules)
+    rules = """
+### Правила работы:
+1. Когда пользователь просит создать или изменить подборку — вызывай функцию update_collection с ПОЛНЫМ HTML-содержимым.
+2. ОБЯЗАТЕЛЬНО сопровождай вызов функции кратким текстовым комментарием.
+3. Если пользователь просто задаёт вопрос — отвечай текстом без вызова функции.
+4. Формулы в LaTeX: $...$ для инлайн, $$...$$ для блочных.
+5. Не используй <script>, <iframe>, inline-стили (style="...") или <style>.
+"""
+    system_prompt += rules
 
     return system_prompt
-
 
 @chat_bp.route('/chat')
 @login_required
