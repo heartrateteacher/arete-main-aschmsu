@@ -580,3 +580,166 @@ h2 { font-size: 1.75rem; margin-bottom: 1.5rem; }
     font-size: 1.1em;
     margin-bottom: 20px;
 }
+
+/* ============================================
+   БАЗА ЗНАНИЙ (АДМИНКА)
+   ============================================ */
+.back-link {
+    display: inline-block;
+    margin-bottom: 20px;
+    color: var(--text-muted);
+    font-size: 0.9em;
+    transition: var(--transition);
+}
+.back-link:hover { color: var(--primary-green); }
+
+.filter-block {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 16px;
+    padding: 16px 20px;
+    background: var(--bg-white);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+}
+
+.filter-label {
+    font-weight: 600;
+    color: var(--text-muted);
+    font-size: 0.9em;
+    white-space: nowrap;
+    padding-top: 6px;
+    min-width: 50px;
+}
+
+.filter-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    flex: 1;
+}
+
+.filter-tag {
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-size: 0.85em;
+    color: var(--text-muted);
+    background: var(--bg-light);
+    border: 1px solid var(--border-color);
+    text-decoration: none;
+    transition: var(--transition);
+    cursor: pointer;
+}
+.filter-tag:hover {
+    background: #e9ecef;
+    color: var(--text-main);
+    border-color: #ced4da;
+}
+.filter-tag.active {
+    background: var(--primary-green);
+    color: white;
+    border-color: var(--primary-green);
+    font-weight: 600;
+}
+
+/* Таблица */
+.table-wrapper {
+    background: var(--bg-white);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    box-shadow: var(--shadow-soft);
+}
+
+.data-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.data-table thead {
+    background: var(--bg-light);
+    border-bottom: 2px solid var(--border-color);
+}
+
+.data-table th {
+    padding: 14px 20px;
+    text-align: left;
+    font-size: 0.85em;
+    font-weight: 700;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.data-table td {
+    padding: 16px 20px;
+    border-bottom: 1px solid #f5f5f5;
+    color: var(--text-main);
+    vertical-align: middle;
+}
+
+.data-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.data-table tbody tr {
+    transition: var(--transition);
+}
+.data-table tbody tr:hover {
+    background: var(--bg-light);
+}
+
+.col-title {
+    font-weight: 500;
+    color: var(--text-main);
+}
+
+.col-actions {
+    white-space: nowrap;
+    text-align: right;
+}
+.col-actions .btn {
+    margin-left: 8px;
+}
+
+.empty-row {
+    text-align: center;
+    color: var(--text-muted);
+    padding: 40px 20px;
+    font-style: italic;
+}
+
+/* Бейджи типов */
+.type-badge {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 12px;
+    font-size: 0.8em;
+    font-weight: 600;
+}
+.type-rules {
+    background: var(--primary-green-light);
+    color: var(--primary-green-dark);
+}
+.type-example {
+    background: #fff3e0;
+    color: #e65100;
+}
+
+/* Теги в ячейке таблицы */
+.tags-cell {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    max-width: 300px;
+}
+
+.tag-pill-sm {
+    background: var(--bg-light);
+    border: 1px solid var(--border-color);
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 0.75em;
+    color: var(--text-muted);
+}
