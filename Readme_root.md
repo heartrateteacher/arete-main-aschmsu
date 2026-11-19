@@ -3,14 +3,16 @@
 Flask-приложение для управления учебным процессом: банк задач, конструктор вариантов, тесты, CRM для учеников и групп, ИИ-генерация материалов через Venice.ai API.
 
 ## Технологии
-
 - **Backend:** Flask 3.1, psycopg2 (PostgreSQL), Flask-Login
 - **База данных:** Supabase (PostgreSQL)
 - **Хранилище изображений:** Supabase Storage (бакет `chat-images`)
 - **Деплой:** Render (gunicorn)
-- **ИИ:** Venice.ai API (chat completions + embeddings)
-  - Модель чата: `openai-gpt-6-luna` (vision + function calling + reasoning)
-  - Модель эмбеддингов: `text-embedding-bge-m3`
+- **ИИ:** Venice.ai API (`openai-gpt-6-luna`, `text-embedding-bge-m3`)
+
+## Роли пользователей
+- `teacher` — базовый доступ
+- `tester` — доступ к конструкторам, каталогу, банку задач
+- `admin` — полный доступ к админ-панели
 
 ## Структура
 ├── app/ # Логика приложения (модели, роуты, конфиги)
@@ -19,35 +21,31 @@ Flask-приложение для управления учебным проце
 ├── data/ # Старая SQLite-база (для миграции)
 ├── run.py # Точка входа
 ├── requirements.txt # Зависимости
-├── render.yaml # Конфиг деплоя на Render
+├── render.yaml # Конфиг деплоя
 └── .gitignore
 
 ## Быстрый старт
-
-1. Установить зависимости: `pip install -r requirements.txt`
+1. `pip install -r requirements.txt`
 2. Задать переменные окружения (см. ниже)
-3. Запустить локально: `python run.py`
-4. При первом запуске `init_db()` создаст все таблицы автоматически
+3. `python run.py`
+4. `init_db()` создаст все таблицы автоматически
 
 ## Переменные окружения
-
 | Переменная | Назначение |
 |---|---|
 | `DATABASE_URL` | Connection string Supabase/PostgreSQL |
 | `SECRET_KEY` | Ключ сессий Flask |
 | `VENICE_API_KEY` | API-ключ Venice.ai |
 | `SUPABASE_KEY` | Service Role Key Supabase (для Storage) |
-| `SUPABASE_URL` | URL проекта Supabase (опционально, извлекается из DATABASE_URL) |
-| `SUPABASE_STORAGE_BUCKET` | Имя бакета в Supabase Storage (по умолчанию `chat-images`) |
+| `SUPABASE_URL` | URL проекта Supabase |
+| `SUPABASE_STORAGE_BUCKET` | Имя бакета (по умолчанию `chat-images`) |
 
 ## Ключевые файлы для изучения
-
 1. `run.py` — точка входа
-2. `app/__init__.py` — фабрика приложения, регистрация blueprint'ов
-3. `app/config.py` — конфигурация (БД, Venice, Supabase Storage)
-4. `app/db.py` — схема БД и подключение
-5. `app/routes/chat.py` — чат-генератор подборок (главный функционал)
-6. `app/ai.py` — обёртки Venice API (chat, vision, function calling, embeddings)
-7. `app/models/chat.py` — CRUD для чатов и сообщений
-8. `app/models/storage.py` — загрузка изображений в Supabase Storage
-9. `templates/chat_view.html` — интерфейс чата (вкладки «Чат» + «Подборка»)
+2. `app/__init__.py` — фабрика приложения
+3. `app/db.py` — схема БД и подключение
+4. `app/routes/chat.py` — чат-генератор подборок (главный функционал)
+5. `app/ai.py` — обёртки Venice API
+6. `app/models/knowledge.py` — RAG: статьи и примеры
+7. `templates/chat_view.html` — интерфейс чата
+8. `static/js/scripts.js` — рендеринг Markdown/HTML
