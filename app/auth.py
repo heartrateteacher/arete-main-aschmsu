@@ -16,3 +16,12 @@ def admin_required(f):
             return redirect(url_for('main.home'))
         return f(*args, **kwargs)
     return decorated_function
+
+def tester_required(f):
+    """Допускает только тестеров и админов к скрытым разделам."""
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if not current_user.is_authenticated or current_user.role not in ['admin', 'tester']:
+            return redirect(url_for('main.home'))
+        return f(*args, **kwargs)
+    return decorated_function
