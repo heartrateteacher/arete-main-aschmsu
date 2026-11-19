@@ -3,13 +3,10 @@
 Содержит файл SQLite (`.db` или `.sqlite`) из версии проекта на PythonAnywhere.
 
 ## Назначение
-
-Эта база — источник данных для миграции в PostgreSQL (Supabase). После миграции папка не нужна.
+Источник данных для миграции в PostgreSQL (Supabase). После миграции папка не нужна.
 
 ## Миграция
-
-Скрипт миграции (будет написан отдельно) прочитает данные из SQLite-файла и вставит их в PostgreSQL через `DATABASE_URL`. Порядок миграции важен из-за внешних ключей:
-
+Скрипт миграции читает данные из SQLite и вставляет в PostgreSQL через `DATABASE_URL`. Порядок важен из-за внешних ключей:
 1. `users` → `login_history`
 2. `users` → `teacher_profiles`, `student_profiles`
 3. `student_profiles` + `users` → `teacher_students`
@@ -19,5 +16,4 @@
 7. `lessons`, `transactions`, `notes`
 
 ## Безопасность
-
 Файл `.db` исключён из git через `.gitignore` (`*.db`, `*.sqlite`). Не коммитить.
