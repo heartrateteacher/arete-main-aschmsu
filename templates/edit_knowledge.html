@@ -2,27 +2,29 @@
 {% block title %}{% if article %}Редактировать{% else %}Добавить{% endif %}{% endblock %}
 
 {% block content %}
-<h2>{% if article %}Редактировать{% else %}Добавить{% endif %}</h2>
-<a href="/admin/knowledge">← Назад</a>
+<div class="page-header">
+    <h2>{% if article %}Редактировать{% else %}Добавить{% endif %}</h2>
+</div>
+<a href="/admin/knowledge" class="back-link">← Назад</a>
 
 <form method="post" id="knowledgeForm" style="max-width: 900px; margin-top: 20px;">
 
-    <div class="form-group" style="margin-bottom: 15px;">
+    <div class="form-group" style="margin-bottom: 20px;">
         <label><b>Тип:</b></label>
         <select name="type" class="form-control" style="width: auto;">
-            <option value="rules" {% if article and article.type == 'rules' %}selected{% endif %}>📋 Статья (правила)</option>
-            <option value="example" {% if article and article.type == 'example' %}selected{% endif %}>📝 Пример (few-shot)</option>
+            <option value="rules" {% if article and article.type == 'rules' %}selected{% endif %}>Статья (правила)</option>
+            <option value="example" {% if article and article.type == 'example' %}selected{% endif %}>Пример (few-shot)</option>
         </select>
     </div>
 
-    <div class="form-group" style="margin-bottom: 15px;">
+    <div class="form-group" style="margin-bottom: 20px;">
         <label><b>Заголовок:</b></label>
         <input type="text" name="title" class="form-control" required
                value="{{ article.title if article else '' }}"
                placeholder="Например: ЕГЭ-Часть1-№1 Планиметрия">
     </div>
 
-    <div class="form-group" style="margin-bottom: 15px;">
+    <div class="form-group" style="margin-bottom: 20px;">
         <label><b>Содержание (Markdown + LaTeX + JSXGraph):</b></label>
         <div class="editor-wrapper" id="container-content">
             <div class="editor-tabs">
@@ -39,22 +41,23 @@
             </div>
         </div>
         <button type="button" class="btn-image" onclick="openImageModal('content')">
-            🖼 Вставить изображение
+            Вставить изображение
         </button>
     </div>
 
     <!-- Теги-плашки -->
-    <div class="form-group" style="margin-bottom: 15px;">
+    <div class="form-group" style="margin-bottom: 20px;">
         <label><b>Теги:</b></label>
-        <div id="tagsContainer" class="tags-selected-container" style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; min-height: 32px;"></div>
-        <div style="display: flex; gap: 8px;">
+        <div id="tagsContainer" class="tags-selected-container"></div>
+        <div style="display: flex; gap: 8px; align-items: center;">
             <input type="text" id="tagInput" class="form-control" style="flex: 1;"
-                   placeholder="Начните вводить тег и выберите из списка..."
-                   oninput="fetchTagSuggestions(event)">
+                   placeholder="Введите тег, разделитель — запятая..."
+                   autocomplete="off">
             <button type="button" class="btn btn-sm btn-secondary" onclick="addCustomTag()">+ Добавить</button>
         </div>
         <input type="hidden" name="keywords" id="keywordsHidden">
-        <div id="tagSuggestions" class="tag-cloud" style="margin-top: 6px; background: #f8f9fa; padding: 10px; border-radius: 4px; display: none;"></div>
+        <div id="tagSuggestions" class="tag-suggestions-dropdown"></div>
+        <small class="form-hint">Введите тег и нажмите Enter или запятую. Можно вводить несколько через запятую.</small>
     </div>
 
     <button type="submit" class="btn btn-success">Сохранить</button>
@@ -63,15 +66,15 @@
 <script>
 var selectedTags = [];
 
-// Инициализация существующих тегов
 document.addEventListener('DOMContentLoaded', function() {
+    // Загружаем существующие теги
     var existingKeywords = '{{ article.keywords if article else '' }}';
     if (existingKeywords) {
         selectedTags = existingKeywords.split(',').map(function(t) { return t.trim(); }).filter(function(t) { return t; });
     }
     renderSelectedTags();
 
-    // Сабмит формы — синхронизируем hidden input
+    // Сабмит формы
     document.getElementById('knowledgeForm').addEventListener('submit', function() {
         document.getElementById('keywordsHidden').value = selectedTags.join(', ');
     });
@@ -80,11 +83,59 @@ document.addEventListener('DOMContentLoaded', function() {
     var ta = document.getElementById('input-content');
     if (ta && ta.value.trim()) renderEditorPreview('content');
 
-    // Enter в поле тегов
-    document.getElementById('tagInput').addEventListener('keydown', function(e) {
+    // === Логика тегов ===
+    var tagInput = document.getElementById('tagInput');
+    var suggestionsDiv = document.getElementById('tagSuggestions');
+
+    // Обработка ввода: запятая + автокомплит
+    tagInput.addEventListener('input', function(e) {
+        var val = e.target.value;
+
+        // Если введена запятая — разбиваем и добавляем теги
+        if (val.indexOf(',') !== -1) {
+            var parts = val.split(',');
+            for (var i = 0; i < parts.length - 1; i++) {
+                if (parts[i].trim()) {
+                    addTag(parts[i].trim());
+                }
+            }
+            // Оставляем в поле то, что после последней запятой
+            e.target.value = parts[parts.length - 1];
+        }
+
+        // Автокомплит
+        var query = e.target.value.trim().toLowerCase();
+        if (query.length >= 1) {
+            fetchSuggestions(query);
+        } else {
+            suggestionsDiv.style.display = 'none';
+        }
+    });
+
+    // Enter или запятая (через keydown для запятой)
+    tagInput.addEventListener('keydown', function(e) {
         if (e.key === 'Enter') {
             e.preventDefault();
-            addCustomTag();
+            var val = tagInput.value.trim();
+            if (val) {
+                var parts = val.split(',');
+                parts.forEach(function(p) {
+                    if (p.trim()) addTag(p.trim());
+                });
+                tagInput.value = '';
+                suggestionsDiv.style.display = 'none';
+            }
+        } else if (e.key === 'Backspace' && tagInput.value === '' && selectedTags.length > 0) {
+            // Удалить последний тег при Backspace
+            selectedTags.pop();
+            renderSelectedTags();
+        }
+    });
+
+    // Закрытие подсказок при клике вне
+    document.addEventListener('click', function(e) {
+        if (!e.target.closest('#tagInput') && !e.target.closest('#tagSuggestions')) {
+            suggestionsDiv.style.display = 'none';
         }
     });
 });
@@ -92,10 +143,26 @@ document.addEventListener('DOMContentLoaded', function() {
 function renderSelectedTags() {
     var container = document.getElementById('tagsContainer');
     container.innerHTML = '';
+    
+    if (selectedTags.length === 0) {
+        container.style.display = 'none';
+        return;
+    }
+    
+    container.style.display = 'flex';
     selectedTags.forEach(function(tag, idx) {
         var pill = document.createElement('span');
-        pill.className = 'tag-pill tag-pill-selected';
-        pill.innerHTML = tag + ' <span class="tag-remove" onclick="removeTag(' + idx + ')">&times;</span>';
+        pill.className = 'tag-pill-selected';
+        
+        var text = document.createTextNode(tag);
+        pill.appendChild(text);
+        
+        var removeBtn = document.createElement('span');
+        removeBtn.className = 'tag-remove';
+        removeBtn.innerHTML = '&times;';
+        removeBtn.onclick = function() { removeTag(idx); };
+        pill.appendChild(removeBtn);
+        
         container.appendChild(pill);
     });
 }
@@ -112,70 +179,135 @@ function addTag(tag) {
         selectedTags.push(tag);
         renderSelectedTags();
     }
-    document.getElementById('tagInput').value = '';
-    document.getElementById('tagSuggestions').style.display = 'none';
 }
 
 function addCustomTag() {
     var input = document.getElementById('tagInput');
-    addTag(input.value);
+    var val = input.value.trim();
+    if (val) {
+        var parts = val.split(',');
+        parts.forEach(function(p) {
+            if (p.trim()) addTag(p.trim());
+        });
+        input.value = '';
+        document.getElementById('tagSuggestions').style.display = 'none';
+        input.focus();
+    }
 }
 
-async function fetchTagSuggestions(e) {
-    var val = e.target.value.trim().toLowerCase();
-    var container = document.getElementById('tagSuggestions');
-
-    if (val.length < 1) {
-        container.style.display = 'none';
-        return;
-    }
-
+async function fetchSuggestions(query) {
+    var suggestionsDiv = document.getElementById('tagSuggestions');
+    
     try {
-        var response = await fetch('/api/knowledge_keywords?q=' + encodeURIComponent(val));
+        var response = await fetch('/api/knowledge_keywords?q=' + encodeURIComponent(query));
+        
+        if (!response.ok) {
+            console.error('API error:', response.status);
+            suggestionsDiv.style.display = 'none';
+            return;
+        }
+        
         var data = await response.json();
-
-        container.innerHTML = '';
-
+        
         // Фильтруем уже выбранные
-        var filtered = data.keywords.filter(function(k) { return selectedTags.indexOf(k) === -1; });
-
+        var filtered = (data.keywords || []).filter(function(k) {
+            return selectedTags.indexOf(k) === -1;
+        });
+        
+        suggestionsDiv.innerHTML = '';
+        
         if (filtered.length > 0) {
-            container.style.display = 'block';
+            suggestionsDiv.style.display = 'block';
             filtered.forEach(function(kw) {
-                var span = document.createElement('span');
-                span.className = 'tag-pill';
-                span.style.cursor = 'pointer';
-                span.innerText = kw;
-                span.onclick = function() { addTag(kw); };
-                container.appendChild(span);
+                var item = document.createElement('div');
+                item.className = 'suggestion-item';
+                item.innerText = kw;
+                item.onclick = function() {
+                    addTag(kw);
+                    document.getElementById('tagInput').value = '';
+                    suggestionsDiv.style.display = 'none';
+                    document.getElementById('tagInput').focus();
+                };
+                suggestionsDiv.appendChild(item);
             });
         } else {
-            // Если нет совпадений — предлагаем добавить новый
-            container.style.display = 'block';
-            container.innerHTML = '<span style="color: #888; font-size: 0.85em;">Нет совпадений. Нажмите Enter или "+", чтобы добавить "' + val + '"</span>';
+            // Нет совпадений — показываем подсказку
+            suggestionsDiv.style.display = 'block';
+            var hint = document.createElement('div');
+            hint.className = 'suggestion-hint';
+            hint.innerText = 'Нет совпадений. Нажмите Enter, чтобы добавить "' + query + '"';
+            suggestionsDiv.appendChild(hint);
         }
     } catch(err) {
-        console.error('Ошибка:', err);
+        console.error('Autocomplete error:', err);
+        suggestionsDiv.style.display = 'none';
     }
 }
 </script>
 
 <style>
+.tags-selected-container {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 10px;
+    min-height: 32px;
+}
+
 .tag-pill-selected {
-    background: var(--primary-green, #4a7c59);
+    background: var(--primary-green);
     color: white;
-    padding: 4px 10px;
-    border-radius: 12px;
+    padding: 5px 12px;
+    border-radius: 16px;
     font-size: 0.85em;
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 6px;
 }
+
 .tag-remove {
     cursor: pointer;
     font-weight: bold;
-    opacity: 0.8;
+    opacity: 0.7;
+    font-size: 1.1em;
+    line-height: 1;
 }
 .tag-remove:hover { opacity: 1; }
+
+.tag-suggestions-dropdown {
+    display: none;
+    position: absolute;
+    z-index: 1000;
+    background: white;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+    max-height: 250px;
+    overflow-y: auto;
+    min-width: 300px;
+    margin-top: 4px;
+}
+
+.suggestion-item {
+    padding: 10px 15px;
+    cursor: pointer;
+    border-bottom: 1px solid #f5f5f5;
+    font-size: 0.9em;
+    transition: background 0.15s;
+}
+.suggestion-item:hover {
+    background: var(--bg-light);
+    color: var(--primary-green);
+}
+.suggestion-item:last-child {
+    border-bottom: none;
+}
+
+.suggestion-hint {
+    padding: 10px 15px;
+    color: var(--text-muted);
+    font-size: 0.85em;
+    font-style: italic;
+}
 </style>
 {% endblock %}
