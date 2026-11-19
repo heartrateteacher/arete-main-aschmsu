@@ -45,9 +45,7 @@
             <a href="/" class="header-btn {% if request.path == '/' %}active{% endif %}">Главная</a>
             <a href="/chat/new" class="header-btn {% if request.path.startswith('/chat') %}active{% endif %}">Генератор</a>
             
-            <!-- Каталог: только для админа и тестовых юзеров -->
-            {% set is_test_user = current_user.email in ['test@test.ru', 'demo@arete.ru'] %}
-            {% if current_user.role == 'admin' or is_test_user %}
+            {% if current_user.role in ['admin', 'tester'] %}
             <a href="/catalog" class="header-btn {% if request.path == '/catalog' %}active{% endif %}">Каталог</a>
             {% endif %}
         </div>
@@ -74,8 +72,8 @@
                             <a href="/my/favorites">Избранные запросы</a>
                         </div>
                     </div>
-
-                    {% if current_user.role == 'admin' %}
+                    
+                    {% if current_user.role in ['admin', 'tester'] %}
                     <div class="menu-section">
                         <div class="menu-section-title" onclick="toggleMenuSection(this)">Подборки</div>
                         <div class="menu-section-content">
@@ -85,7 +83,7 @@
                             <a href="/my/favorites-tasks">Избранные задачи</a>
                         </div>
                     </div>
-
+                    
                     <div class="menu-section">
                         <div class="menu-section-title" onclick="toggleMenuSection(this)">Тесты</div>
                         <div class="menu-section-content">
@@ -96,7 +94,7 @@
                         </div>
                     </div>
                     {% endif %}
-
+                    
                     {% if current_mode == 'teacher' %}
                     <div class="menu-section">
                         <div class="menu-section-title" onclick="toggleMenuSection(this)">Ученики</div>
@@ -110,7 +108,7 @@
                     <a href="/my/student/groups" class="menu-flat-link">Мои группы</a>
                     <a href="/my/student/assigned" class="menu-flat-link">Присланное</a>
                     {% endif %}
-
+                    
                     {% if current_user.role == 'admin' %}
                     <a href="/admin" class="menu-flat-link">Админ-панель</a>
                     {% endif %}
