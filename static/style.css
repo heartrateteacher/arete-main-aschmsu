@@ -2,10 +2,10 @@
    ОСНОВНЫЕ ПЕРЕМЕННЫЕ И БАЗОВЫЕ СТИЛИ
    ============================================ */
 :root {
-    --primary-green: #4CAF50; /* Более светлый и насыщенный */
-    --primary-green-dark: #43A047;
-    --primary-green-light: #E8F5E9;
-    --wood-brown: #8d6e63;
+    --primary-green: #388E3C; /* Спокойный лесной зелёный (Green 700) */
+    --primary-green-dark: #2E7D32; /* Ещё темнее для hover-эффектов (Green 800) */
+    --primary-green-light: #E8F5E9; /* Очень светлый для фонов */
+    --wood-brown: #795548; /* Более приглушенный коричневый */
     --bg-light: #f9fafb;
     --bg-white: #ffffff;
     --text-main: #2c3e50;
