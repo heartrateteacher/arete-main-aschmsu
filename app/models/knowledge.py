@@ -37,11 +37,13 @@ def add_knowledge(title, content, keywords, k_type='rules'):
         embedding_json = json.dumps(embedding)
         
     cursor.execute(
-        "INSERT INTO knowledge_base (title, content, keywords, embedding, type) VALUES (%s, %s, %s, %s, %s)",
+        "INSERT INTO knowledge_base (title, content, keywords, embedding, type) VALUES (%s, %s, %s, %s, %s) RETURNING id",
         (title, content, keywords, embedding_json, k_type)
     )
+    new_id = cursor.fetchone()['id']
     conn.commit()
     conn.close()
+    return new_id
 
 
 def update_knowledge(k_id, title, content, keywords, k_type='rules'):
