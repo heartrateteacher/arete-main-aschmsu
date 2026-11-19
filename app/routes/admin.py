@@ -275,6 +275,26 @@ def duplicate_knowledge_route(k_id):
     )
     return redirect(f'/admin/knowledge/edit/{new_id}')
 
+@admin_bp.route('/api/knowledge_keywords')
+@login_required
+def api_knowledge_keywords():
+    query = request.args.get('q', '').lower()
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("SELECT keywords FROM knowledge_base WHERE keywords IS NOT NULL")
+    rows = cursor.fetchall()
+    all_keywords = set()
+    for r in rows:
+        if r['keywords']:
+            parts = [k.strip().lower() for k in r['keywords'].split(',') if k.strip()]
+            all_keywords.update(parts)
+    conn.close()
+    if query:
+        filtered = [k for k in list(all_keywords) if query in k]
+    else:
+        filtered = list(all_keywords)
+    return {"keywords": filtered}
+
 @admin_bp.route('/vectorize')
 @login_required
 @admin_required
@@ -338,26 +358,6 @@ def api_keywords():
     conn.close()
     if query:
         filtered = [k for k in list(all_keywords) if k.startswith(query)]
-    else:
-        filtered = list(all_keywords)
-    return {"keywords": filtered}
-
-@admin_bp.route('/api/knowledge_keywords')
-@login_required
-def api_knowledge_keywords():
-    query = request.args.get('q', '').lower()
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT keywords FROM knowledge_base WHERE keywords IS NOT NULL")
-    rows = cursor.fetchall()
-    all_keywords = set()
-    for r in rows:
-        if r['keywords']:
-            parts = [k.strip().lower() for k in r['keywords'].split(',') if k.strip()]
-            all_keywords.update(parts)
-    conn.close()
-    if query:
-        filtered = [k for k in list(all_keywords) if query in k]
     else:
         filtered = list(all_keywords)
     return {"keywords": filtered}
