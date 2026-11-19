@@ -257,6 +257,23 @@ def delete_knowledge_route(k_id):
     delete_knowledge(k_id)
     return redirect('/admin/knowledge')
 
+@admin_bp.route('/knowledge/duplicate/<int:k_id>')
+@login_required
+@admin_required
+def duplicate_knowledge_route(k_id):
+    """Дублирует статью/пример и открывает копию в режиме редактирования."""
+    article = get_knowledge_by_id(k_id)
+    if not article:
+        return "Не найдено", 404
+    
+    new_title = (article['title'] or 'Копия') + ' (копия)'
+    new_id = add_knowledge(
+        new_title, 
+        article['content'], 
+        article['keywords'], 
+        article.get('type', 'rules')
+    )
+    return redirect(f'/admin/knowledge/edit/{new_id}')
 
 @admin_bp.route('/vectorize')
 @login_required
