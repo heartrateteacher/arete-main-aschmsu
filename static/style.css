@@ -359,3 +359,97 @@ h2 { font-size: 1.75rem; margin-bottom: 1.5rem; }
     body { background: white; margin: 0; padding: 20px; }
     .container { box-shadow: none; border: none; margin: 0; padding: 0; max-width: 100%; width: 100%; }
 }
+
+/* ============================================
+   HTML-ПОДБОРКИ (СГЕНЕРИРОВАННЫЕ ИИ)
+   ============================================ */
+.task-card {
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    padding: 25px;
+    margin-bottom: 24px;
+    background: white;
+    page-break-inside: avoid;
+    overflow: hidden;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+}
+
+.task-number {
+    font-weight: 700;
+    font-size: 1.15rem;
+    color: var(--primary-green);
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid var(--primary-green-light);
+}
+
+.task-condition {
+    margin-bottom: 16px;
+    line-height: 1.7;
+    font-size: 1rem;
+}
+
+.task-hint {
+    background: #fff8e1;
+    padding: 12px 18px;
+    border-left: 4px solid #ffc107;
+    margin: 12px 0;
+    font-size: 0.95rem;
+    color: #666;
+    border-radius: 0 8px 8px 0;
+}
+
+.task-solution {
+    margin: 16px 0;
+    line-height: 1.7;
+}
+
+.task-answer {
+    font-weight: 700;
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 2px dashed var(--border-color);
+    color: var(--primary-green-dark);
+    font-size: 1.05rem;
+}
+
+/* Чертежи */
+.diagram {
+    margin: 16px 0;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    overflow: hidden;
+    background: #fafafa;
+}
+.diagram.float-right { float: right; margin: 0 0 16px 20px; width: 300px; }
+.diagram.float-left { float: left; margin: 0 20px 16px 0; width: 300px; }
+.diagram.small { width: 220px; }
+.diagram.medium { width: 320px; }
+.diagram.large { width: 100%; }
+
+.task-card::after { content: ''; display: block; clear: both; }
+
+/* Сетки */
+.two-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.task-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; }
+
+/* Адаптивность для подборок */
+@media (max-width: 768px) {
+    .diagram.float-right, .diagram.float-left { 
+        float: none; 
+        width: 100%; 
+        max-width: 400px; 
+        margin: 16px auto; 
+    }
+    .two-columns { grid-template-columns: 1fr; }
+}
+
+@media print {
+    .task-card { break-inside: avoid; }
+    .diagram.float-right, .diagram.float-left { 
+        float: none; 
+        width: 100%; 
+        max-width: 400px; 
+        margin: 16px auto; 
+    }
+}
