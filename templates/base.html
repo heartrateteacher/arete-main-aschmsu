@@ -4,6 +4,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, shrink-to-fit=no">
     <title>АРЕТЕ</title>
+    
+    <!-- Основные стили -->
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 
     <!-- JSXGraph для интерактивных чертежей -->
@@ -12,49 +14,46 @@
 
     <!-- jQuery -->
     <script src="https://code.jquery.com/jquery-3.5.1.slim.min.js"></script>
+    
     <!-- Marked.js -->
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 
-    <!-- MathJax с поддержкой TikZ -->
+    <!-- TikZJax -->
+    <script src="https://tikzjax.com/v1/tikzjax.js"></script>
+
+    <!-- MathJax -->
     <script>
         window.MathJax = {
             tex: {
-                inlineMath: [['$', '$'], ['\\(', '\\)']],
-                displayMath: [['$$', '$$'], ['\\[', '\\]']],
+                inlineMath: [['$', '$'], ['\$$', '\$$']],
+                displayMath: [['$$', '$$'], ['\$$', '\$$']],
                 packages: {'[+]': ['base', 'tikz', 'xcolor']}
             },
             options: {
-                skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre']
-            },
-            startup: {
-                ready: function() {
-                    MathJax.startup.defaultReady();
-                }
+                skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'button', 'option']
             }
         };
     </script>
     <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg-full.js"></script>
-    <!-- JXG -->
-    <script src="https://jsxgraph.org/shapes/jsxgraphcore.js"></script>
-    <script src="https://jsxgraph.org/shapes/jsxgraphgrid.js"></script>
-
-    <!-- MathJax -->
-    <script src="https://polyfill.io/v3/polyfill.min.js?features=es6"></script>
-    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
-
-    <!-- Наши скрипты -->
-    <script src="{{ url_for('static', filename='js/scripts.js') }}"></script>
 </head>
 <body>
 
     <!-- ШАПКА -->
     <header class="main-header no-print">
         <div class="header-left">
-            <a href="/" class="header-btn {% if request.path == '/' %}active{% endif %}">Панель управления</a>
-            <a href="/catalog" class="header-btn {% if request.path == '/catalog' %}active{% endif %}">Каталог</a>
             <span class="menu-toggle" onclick="openNav('leftSidenav')">&#9776;</span>
+            <a href="/" class="header-btn {% if request.path == '/' %}active{% endif %}">Главная</a>
+            <a href="/chat/new" class="header-btn {% if request.path.startswith('/chat') %}active{% endif %}">Генератор</a>
+            
+            <!-- Каталог: только для админа и тестовых юзеров -->
+            {% set is_test_user = current_user.email in ['test@test.ru', 'demo@arete.ru'] %}
+            {% if current_user.role == 'admin' or is_test_user %}
+            <a href="/catalog" class="header-btn {% if request.path == '/catalog' %}active{% endif %}">Каталог</a>
+            {% endif %}
         </div>
-        <a href="/" class="header-logo">АРЕТ<span>Е</span></a>
+        
+        <a href="/" class="header-logo">АРЕТЕ</a>
+        
         <div class="header-right">
             {% if current_user.is_authenticated %}
             <div class="dropdown-wrapper">
@@ -67,14 +66,12 @@
                     </div>
                     <div class="menu-divider"></div>
 
-
-
                     <div class="menu-section">
                         <div class="menu-section-title" onclick="toggleMenuSection(this)">Генератор</div>
                         <div class="menu-section-content">
-                            <a href="/generate">Создать материал</a>
+                            <a href="/chat/new">Создать материал</a>
                             <a href="/my/collections">Мои материалы</a>
-                            <a href="/my/favorites" class="menu-flat-link">Избранные запросы</a>
+                            <a href="/my/favorites">Избранные запросы</a>
                         </div>
                     </div>
 
@@ -111,10 +108,8 @@
                     {% else %}
                     <a href="/my/teachers" class="menu-flat-link">Мои учителя</a>
                     <a href="/my/student/groups" class="menu-flat-link">Мои группы</a>
-                    <a href="/my/student/assigned" class="menu-flat-link">📬 Присланное</a>
+                    <a href="/my/student/assigned" class="menu-flat-link">Присланное</a>
                     {% endif %}
-
-
 
                     {% if current_user.role == 'admin' %}
                     <a href="/admin" class="menu-flat-link">Админ-панель</a>
@@ -138,9 +133,9 @@
     <!-- МОБИЛЬНЫЕ МЕНЮ -->
     <div id="leftSidenav" class="sidenav sidenav-left">
         <a href="javascript:void(0)" class="closebtn" onclick="closeNav('leftSidenav')">&times;</a>
-        <a href="/">Панель управления</a>
-        <a href="/catalog">Каталог</a>
-        <a href="/generate">Генератор</a>
+        <a href="/">Главная</a>
+        <a href="/chat/new">Генератор</a>
+        <a href="/my/collections">Мои материалы</a>
         {% if current_user.role == 'admin' %}
             <a href="/constructor">Конструктор подборок</a>
             <a href="/quiz-constructor">Тесты</a>
@@ -157,11 +152,10 @@
                 <a href="/switch_mode/student" class="{% if current_mode == 'student' %}active{% endif %}">Ученик</a>
             </div>
 
-
             <div class="menu-section">
                 <div class="menu-section-title" onclick="toggleMenuSection(this)">Генератор</div>
                 <div class="menu-section-content">
-                    <a href="/generate">Создать материал</a>
+                    <a href="/chat/new">Создать материал</a>
                     <a href="/my/collections">Мои материалы</a>
                     <a href="/my/favorites">Избранные запросы</a>
                 </div>
@@ -197,7 +191,7 @@
             {% else %}
             <a href="/my/teachers">Мои учителя</a>
             <a href="/my/student/groups">Мои группы</a>
-            <a href="/my/student/assigned">📬 Присланное</a>
+            <a href="/my/student/assigned">Присланное</a>
             {% endif %}
 
             {% if current_user.role == 'admin' %}
@@ -251,165 +245,8 @@
         </div>
     </div>
 
-    <script src="{{ url_for('static', filename='scripts.js') }}"></script>
-    <!-- TikZJax для рендеринга TikZ -->
-    <script src="https://tikzjax.com/v1/tikzjax.js"></script>
-
-    <style>
-    .tikzjax-container {
-        display: inline-block;
-        margin: 10px 0;
-    }
-    svg.tikzjax {
-        max-width: 100%;
-        height: auto;
-    }
-    .mode-switch {
-        display: flex;
-        align-items: center;
-        padding: 5px 15px;
-        gap: 10px;
-    }
-    .mode-label {
-        color: #888;
-        font-size: 0.85em;
-    }
-    .mode-switch a {
-        padding: 3px 10px;
-        border-radius: 12px;
-        font-size: 0.85em;
-        color: #666;
-        text-decoration: none;
-    }
-    .mode-switch a:hover {
-        background: #f0f0f0;
-    }
-    .mode-switch a.active {
-        background: var(--primary-green, #4CAF50);
-        color: white;
-    }
-    .menu-divider {
-        border-top: 1px solid #eee;
-        margin: 5px 0;
-    }
-    .mode-switch-mobile {
-        display: flex;
-        padding: 10px 25px;
-        gap: 10px;
-        border-bottom: 1px solid #eee;
-    }
-    .mode-switch-mobile a {
-        flex: 1;
-        text-align: center;
-        padding: 8px;
-        border-radius: 5px;
-        color: #666;
-        text-decoration: none;
-    }
-    .mode-switch-mobile a:hover {
-        background: #f0f0f0;
-    }
-    .mode-switch-mobile a.active {
-        background: var(--primary-green, #4CAF50);
-        color: white;
-    }
-
-    /* === ВЫПАДАЮЩЕЕ МЕНЮ (ДЕСКТОП) === */
-    .dropdown-wrapper {
-        position: relative;
-        display: inline-block;
-    }
-    .dropdown-menu-custom {
-        display: none;
-        position: absolute;
-        right: 0;
-        top: 100%;
-        background: white;
-        border: 1px solid #ddd;
-        border-radius: 8px;
-        box-shadow: 0 4px 16px rgba(0,0,0,0.15);
-        min-width: 240px;
-        z-index: 1000;
-        padding: 0;
-        margin-top: 5px;
-    }
-    .dropdown-menu-custom.show {
-        display: block;
-    }
-
-    /* Плоские ссылки в меню */
-    .menu-flat-link {
-        display: block;
-        padding: 10px 15px;
-        color: #333;
-        text-decoration: none;
-        font-size: 0.95em;
-        border-bottom: 1px solid #f5f5f5;
-    }
-    .menu-flat-link:hover {
-        background: #f8f9fa;
-        text-decoration: none;
-    }
-    .menu-email {
-        color: #888 !important;
-        font-size: 0.85em !important;
-        pointer-events: none;
-    }
-    .menu-logout {
-        color: #d9534f !important;
-    }
-
-    /* Раскрывающиеся разделы меню */
-    .menu-section {
-        border-bottom: 1px solid #f0f0f0;
-    }
-    .menu-section-title {
-        padding: 10px 15px;
-        cursor: pointer;
-        font-weight: 500;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        transition: background 0.15s;
-        user-select: none;
-        font-size: 0.95em;
-        color: #333;
-    }
-    .menu-section-title:hover {
-        background: #f8f9fa;
-    }
-    .menu-section-title::after {
-        content: '▸';
-        font-size: 0.75em;
-        color: #999;
-        transition: transform 0.2s;
-    }
-    .menu-section.open .menu-section-title::after {
-        content: '▾';
-    }
-    .menu-section-content {
-        display: none;
-        background: #fafafa;
-    }
-    .menu-section.open .menu-section-content {
-        display: block;
-    }
-    .menu-section-content a {
-        display: block;
-        padding: 8px 15px 8px 30px;
-        color: #555;
-        font-size: 0.9em;
-        text-decoration: none;
-        border-bottom: 1px solid #f5f5f5;
-    }
-    .menu-section-content a:hover {
-        background: #f0f0f0;
-        color: #333;
-    }
-    .menu-section-content a:last-child {
-        border-bottom: none;
-    }
-    </style>
+    <!-- ОСНОВНОЙ СКРИПТ ПРОЕКТА -->
+    <script src="{{ url_for('static', filename='js/scripts.js') }}"></script>
 
     <script>
     // === УПРАВЛЕНИЕ ВЫПАДАЮЩИМ МЕНЮ (ДЕСКТОП) ===
@@ -420,7 +257,6 @@
         }
     }
 
-    // Закрытие меню только при клике ВНЕ меню
     document.addEventListener('click', function(e) {
         var menu = document.getElementById('desktopMenu');
         var wrapper = document.querySelector('.dropdown-wrapper');
@@ -429,7 +265,6 @@
         }
     });
 
-    // Остановка всплытия кликов внутри меню — чтобы клики по пунктам не закрывали меню
     var desktopMenu = document.getElementById('desktopMenu');
     if (desktopMenu) {
         desktopMenu.addEventListener('click', function(e) {
@@ -437,19 +272,16 @@
         });
     }
 
-    // === АККОРДЕОН РАЗДЕЛОВ МЕНЮ ===
     function toggleMenuSection(titleElement) {
         var section = titleElement.parentElement;
         var isOpen = section.classList.contains('open');
         var container = section.parentElement;
 
-        // Закрываем все разделы в этом контейнере
         var allSections = container.querySelectorAll('.menu-section');
         for (var i = 0; i < allSections.length; i++) {
             allSections[i].classList.remove('open');
         }
 
-        // Открываем текущий, если он был закрыт
         if (!isOpen) {
             section.classList.add('open');
         }
