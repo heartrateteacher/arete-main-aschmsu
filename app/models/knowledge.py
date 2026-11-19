@@ -25,10 +25,17 @@ def get_knowledge_by_id(k_id):
 def add_knowledge(title, content, keywords, k_type='rules'):
     conn = get_db()
     cursor = conn.cursor()
+    
+    # Включаем теги в текст для эмбеддинга
+    text_for_embedding = f"{title}. {content}"
+    if keywords:
+        text_for_embedding += f"\n\nТеги: {keywords}"
+        
     embedding_json = None
-    embedding = get_embedding(f"{title}. {content}")
+    embedding = get_embedding(text_for_embedding)
     if embedding:
         embedding_json = json.dumps(embedding)
+        
     cursor.execute(
         "INSERT INTO knowledge_base (title, content, keywords, embedding, type) VALUES (%s, %s, %s, %s, %s)",
         (title, content, keywords, embedding_json, k_type)
@@ -40,10 +47,17 @@ def add_knowledge(title, content, keywords, k_type='rules'):
 def update_knowledge(k_id, title, content, keywords, k_type='rules'):
     conn = get_db()
     cursor = conn.cursor()
+    
+    # Включаем теги в текст для эмбеддинга
+    text_for_embedding = f"{title}. {content}"
+    if keywords:
+        text_for_embedding += f"\n\nТеги: {keywords}"
+        
     embedding_json = None
-    embedding = get_embedding(f"{title}. {content}")
+    embedding = get_embedding(text_for_embedding)
     if embedding:
         embedding_json = json.dumps(embedding)
+        
     cursor.execute(
         "UPDATE knowledge_base SET title=%s, content=%s, keywords=%s, embedding=%s, type=%s WHERE id=%s",
         (title, content, keywords, embedding_json, k_type, k_id)
@@ -187,16 +201,20 @@ def search_knowledge(query):
 def vectorize_all_knowledge():
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT id, title, content FROM knowledge_base")
+    # Не забываем извлекать keywords
+    cursor.execute("SELECT id, title, content, keywords FROM knowledge_base")
     rows = cursor.fetchall()
     updated_count = 0
     for row in rows:
-        text_to_embed = f"{row['title']}. {row['content']}"
-        embedding = get_embedding(text_to_embed)
+        text_for_embedding = f"{row['title']}. {row['content']}"
+        if row.get('keywords'):
+            text_for_embedding += f"\n\nТеги: {row['keywords']}"
+            
+        embedding = get_embedding(text_for_embedding)
         if embedding:
             embedding_json = json.dumps(embedding)
             cursor.execute("UPDATE knowledge_base SET embedding=%s WHERE id=%s", (embedding_json, row['id']))
             updated_count += 1
     conn.commit()
     conn.close()
-    return f"Обновлено {updated_count} статей."
+    return f"Обновлено {updated_count} статей (с учётом тегов)."
