@@ -202,7 +202,12 @@ async function fetchSuggestions(query) {
         var response = await fetch('/api/knowledge_keywords?q=' + encodeURIComponent(query));
         
         if (!response.ok) {
-            console.error('API error:', response.status);
+            console.error('API error:', response.status, response.statusText);
+            // Если 404 — роут не найден, проверь admin.py
+            if (response.status === 404) {
+                suggestionsDiv.innerHTML = '<div class="suggestion-hint">API не найден. Проверьте, что роут /api/knowledge_keywords существует в admin.py</div>';
+                suggestionsDiv.style.display = 'block';
+            }
             suggestionsDiv.style.display = 'none';
             return;
         }
@@ -231,7 +236,6 @@ async function fetchSuggestions(query) {
                 suggestionsDiv.appendChild(item);
             });
         } else {
-            // Нет совпадений — показываем подсказку
             suggestionsDiv.style.display = 'block';
             var hint = document.createElement('div');
             hint.className = 'suggestion-hint';
@@ -240,7 +244,8 @@ async function fetchSuggestions(query) {
         }
     } catch(err) {
         console.error('Autocomplete error:', err);
-        suggestionsDiv.style.display = 'none';
+        suggestionsDiv.innerHTML = '<div class="suggestion-hint">Ошибка загрузки: ' + err.message + '</div>';
+        suggestionsDiv.style.display = 'block';
     }
 }
 </script>
