@@ -2,70 +2,88 @@
 {% block title %}База знаний{% endblock %}
 
 {% block content %}
-<h2>📚 База знаний</h2>
-<a href="/admin">← Админка</a>
-<p>Статьи и примеры, которые ИИ использует для генерации.</p>
+<div class="page-header">
+    <h2>База знаний</h2>
+    <p class="text-muted">Статьи и примеры, которые ИИ использует для генерации.</p>
+</div>
 
-<a href="/admin/knowledge/add" class="btn btn-success" style="margin:10px 0;">+ Добавить</a>
-<a href="/admin/vectorize" class="btn btn-secondary" style="margin:10px 0;">🔄 Пере-векторизовать</a>
+<a href="/admin" class="back-link">← Назад в админку</a>
+
+<div class="page-actions">
+    <a href="/admin/knowledge/add" class="btn btn-success">Добавить</a>
+    <a href="/admin/vectorize" class="btn btn-secondary">Пере-векторизовать</a>
+</div>
 
 <!-- Фильтр по типу -->
-<div style="margin: 15px 0;">
-    <label><b>Тип:</b></label>
-    <a href="/admin/knowledge" class="tag-pill" style="margin: 2px; {% if not current_type %}background: var(--primary-green); color: white;{% endif %}">Все</a>
-    <a href="/admin/knowledge?type=rules" class="tag-pill" style="margin: 2px; {% if current_type == 'rules' %}background: var(--primary-green); color: white;{% endif %}">📋 Статьи</a>
-    <a href="/admin/knowledge?type=example" class="tag-pill" style="margin: 2px; {% if current_type == 'example' %}background: var(--primary-green); color: white;{% endif %}">📝 Примеры</a>
+<div class="filter-block">
+    <span class="filter-label">Тип:</span>
+    <div class="filter-tags">
+        <a href="/admin/knowledge{% if current_tag %}?tag={{ current_tag }}{% endif %}" 
+           class="filter-tag {% if not current_type %}active{% endif %}">Все</a>
+        <a href="/admin/knowledge?type=rules{% if current_tag %}&tag={{ current_tag }}{% endif %}" 
+           class="filter-tag {% if current_type == 'rules' %}active{% endif %}">Статьи</a>
+        <a href="/admin/knowledge?type=example{% if current_tag %}&tag={{ current_tag }}{% endif %}" 
+           class="filter-tag {% if current_type == 'example' %}active{% endif %}">Примеры</a>
+    </div>
 </div>
 
 <!-- Фильтр по тегам -->
 {% if all_tags %}
-<div style="margin: 15px 0; padding: 12px; background: #f8f9fa; border-radius: 6px;">
-    <label><b>Теги:</b></label><br>
-    <a href="/admin/knowledge{% if current_type %}?type={{ current_type }}{% endif %}" class="tag-pill" style="margin: 2px; {% if not current_tag %}background: var(--primary-green); color: white;{% endif %}">Все теги</a>
-    {% for tag in all_tags %}
-    <a href="/admin/knowledge?tag={{ tag }}{% if current_type %}&type={{ current_type }}{% endif %}" class="tag-pill" style="margin: 2px; {% if current_tag == tag %}background: var(--primary-green); color: white;{% endif %}">{{ tag }}</a>
-    {% endfor %}
+<div class="filter-block">
+    <span class="filter-label">Теги:</span>
+    <div class="filter-tags">
+        <a href="/admin/knowledge{% if current_type %}?type={{ current_type }}{% endif %}" 
+           class="filter-tag {% if not current_tag %}active{% endif %}">Все теги</a>
+        {% for tag in all_tags %}
+        <a href="/admin/knowledge?tag={{ tag }}{% if current_type %}&type={{ current_type }}{% endif %}" 
+           class="filter-tag {% if current_tag == tag %}active{% endif %}">{{ tag }}</a>
+        {% endfor %}
+    </div>
 </div>
 {% endif %}
 
-<table class="table table-bordered">
-    <thead>
-        <tr>
-            <th>Заголовок</th>
-            <th>Тип</th>
-            <th>Теги</th>
-            <th>Действия</th>
-        </tr>
-    </thead>
-    <tbody>
-        {% for a in articles %}
-        <tr>
-            <td>{{ a.title }}</td>
-            <td>
-                {% if a.type == 'example' %}
-                <span style="color: #e67e22;">📝 Пример</span>
-                {% else %}
-                <span style="color: #2c5f2d;">📋 Статья</span>
-                {% endif %}
-            </td>
-            <td>
-                {% if a.keywords %}
-                {% for kw in a.keywords.split(',') %}
-                {% if kw.strip() %}
-                <span class="tag-pill" style="font-size: 0.75em; margin: 1px;">{{ kw.strip() }}</span>
-                {% endif %}
-                {% endfor %}
-                {% endif %}
-            </td>
-            <td>
-                <a href="/admin/knowledge/edit/{{ a.id }}" class="btn btn-sm btn-primary">✏️</a>
-                <a href="/admin/knowledge/delete/{{ a.id }}" class="btn btn-sm btn-danger" onclick="return confirm('Удалить?')">❌</a>
-            </td>
-        </tr>
-        {% endfor %}
-        {% if not articles %}
-        <tr><td colspan="4" style="text-align: center; color: #888; padding: 30px;">Ничего не найдено</td></tr>
-        {% endif %}
-    </tbody>
-</table>
+<div class="table-wrapper">
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Заголовок</th>
+                <th>Тип</th>
+                <th>Теги</th>
+                <th class="col-actions">Действия</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for a in articles %}
+            <tr>
+                <td class="col-title">{{ a.title }}</td>
+                <td>
+                    {% if a.type == 'example' %}
+                    <span class="type-badge type-example">Пример</span>
+                    {% else %}
+                    <span class="type-badge type-rules">Статья</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if a.keywords %}
+                    <div class="tags-cell">
+                        {% for kw in a.keywords.split(',') %}
+                        {% if kw.strip() %}
+                        <span class="tag-pill-sm">{{ kw.strip() }}</span>
+                        {% endif %}
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                </td>
+                <td class="col-actions">
+                    <a href="/admin/knowledge/edit/{{ a.id }}" class="btn btn-sm btn-outline">Редактировать</a>
+                    <a href="/admin/knowledge/delete/{{ a.id }}" class="btn btn-sm btn-link" onclick="return confirm('Удалить?')">Удалить</a>
+                </td>
+            </tr>
+            {% endfor %}
+            {% if not articles %}
+            <tr><td colspan="4" class="empty-row">Ничего не найдено</td></tr>
+            {% endif %}
+        </tbody>
+    </table>
+</div>
 {% endblock %}
