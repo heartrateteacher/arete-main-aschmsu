@@ -804,3 +804,20 @@ h2 { font-size: 1.75rem; margin-bottom: 1.5rem; }
     font-size: 0.75em;
     color: var(--text-muted);
 }
+
+/* Кнопки-картинки */
+.btn-image {
+    background: var(--bg-light);
+    border: 1px solid var(--border-color);
+    padding: 8px 16px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.9em;
+    color: var(--text-muted);
+    transition: var(--transition);
+}
+.btn-image:hover {
+    background: #e9ecef;
+    border-color: #ced4da;
+    color: var(--text-main);
+}
