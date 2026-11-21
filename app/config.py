@@ -23,9 +23,16 @@ class Config:
         if match:
             SUPABASE_URL = f'https://{match.group(1)}.supabase.co'
 
-    # Настройки Venice.ai
+    # === Настройки Venice.ai API ===
     API_KEY = os.environ.get('VENICE_API_KEY', '')
     API_URL = "https://api.venice.ai/api/v1/chat/completions"
     MODEL_NAME = "openai-gpt-6-luna"
+    
+    # Эмбеддинги (RAG)
     EMBEDDING_URL = "https://api.venice.ai/api/v1/embeddings"
     EMBEDDING_MODEL = "text-embedding-bge-m3"
+    
+    # === Генерация изображений ===
+    # Документация: https://docs.venice.ai/api-reference/api-images-generate
+    IMAGE_API_URL = "https://api.venice.ai/api/v1/images/generation"
+    IMAGE_MODEL = "flux"  # Можно использовать 'flux' или 'sdxl' или другие доступные
