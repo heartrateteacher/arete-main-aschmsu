@@ -1722,24 +1722,32 @@ function renderHTMLContent(container, html) {
     // Рендерим JSXGraph блоки с data-jsxgraph
     var jsxBlocks = container.querySelectorAll('[data-jsxgraph]');
     
+    if (jsxBlocks.length === 0) {
+        // Рендерим MathJax даже если нет чертежей
+        renderMathJax(container);
+        return;
+    }
+    
     // Если JXG ещё не загружен, ждём
     if (typeof JXG === 'undefined') {
+        console.log('[JSXGraph] JXG not found, waiting...');
         var checkJXG = setInterval(function() {
             if (typeof JXG !== 'undefined') {
                 clearInterval(checkJXG);
+                console.log('[JSXGraph] JXG loaded, initializing...');
                 initAllJSXGraphs(jsxBlocks);
+                renderMathJax(container);
             }
         }, 100);
-        setTimeout(function() { clearInterval(checkJXG); }, 5000);
+        // Таймаут 10 секунд
+        setTimeout(function() { 
+            clearInterval(checkJXG); 
+            console.error('[JSXGraph] Timeout waiting for JXG');
+        }, 10000);
     } else {
+        console.log('[JSXGraph] JXG already loaded, initializing...');
         initAllJSXGraphs(jsxBlocks);
-    }
-    
-    // Рендерим MathJax
-    if (window.MathJax && window.MathJax.typesetPromise) {
-        MathJax.typesetPromise([container]).catch(function(err) {
-            console.log('MathJax error:', err);
-        });
+        renderMathJax(container);
     }
 }
 
