@@ -311,6 +311,56 @@ d. **Размеры чертежей:**
 
     return system_prompt
 
+def fix_jsxgraph_boundingbox(json_str):
+    """Автоматически уменьшает boundingbox до компактных размеров."""
+    try:
+        config = json.loads(json_str)
+        if config.get('format') != 'jsxgraph':
+            return json_str
+        
+        board = config.get('board', {})
+        points = config.get('points', [])
+        
+        if not points:
+            return json_str
+        
+        # Находим реальные min/max координат
+        xs = [p['x'] for p in points if 'x' in p]
+        ys = [p['y'] for p in points if 'y' in p]
+        
+        if not xs or not ys:
+            return json_str
+        
+        real_min_x = min(xs)
+        real_max_x = max(xs)
+        real_min_y = min(ys)
+        real_max_y = max(ys)
+        
+        # Вычисляем новый boundingbox с отступом 1.5 единицы
+        board['xmin'] = real_min_x - 1.5
+        board['xmax'] = real_max_x + 1.5
+        board['ymin'] = real_min_y - 1.5
+        board['ymax'] = real_max_y + 1.5
+        
+        # Удаляем aspectRatio, если ИИ его зачем-то добавил
+        if 'aspectRatio' in board:
+            del board['aspectRatio']
+            
+        return json.dumps(config)
+    except Exception as e:
+        print(f"[JSON FIX ERROR] {e}")
+        return json_str
+
+def fix_jsxgraph_in_html(html_content):
+    """Находит все data-jsxgraph в HTML и делает их boundingbox компактными."""
+    def fix_match(match):
+        json_str = match.group(1)
+        fixed_json = fix_jsxgraph_boundingbox(json_str)
+        return f'data-jsxgraph=\'{fixed_json}\''
+    
+    # Ищем data-jsxgraph='...' (одинарные кавычки)
+    pattern = r'data-jsxgraph=\'([^\']*)\''
+    return re.sub(pattern, fix_match, html_content)
 
 def process_chat_with_tools(chat_id, messages, max_iterations=5):
     """
@@ -356,6 +406,9 @@ def process_chat_with_tools(chat_id, messages, max_iterations=5):
                 has_update_collection = True
                 content = tc['args'].get('content', '')
                 if content:
+                    # === ФИКС ЧЕРТЕЖЕЙ ===
+                    content = fix_jsxgraph_in_html(content)
+                    
                     update_chat_collection(chat_id, content)
                     collection_updated = True
                     collection_content = content
@@ -500,9 +553,12 @@ def chat_send(chat_id):
     # Fallback: если tool_calls не было, но текст содержит HTML-подборку
     if not collection_updated and assistant_text and len(assistant_text) > 100:
         if looks_like_collection(assistant_text):
+            # === ФИКС ЧЕРТЕЖЕЙ В FALLBACK ===
+            assistant_text = fix_jsxgraph_in_html(assistant_text)
+            
             update_chat_collection(chat_id, assistant_text)
             collection_updated = True
-            assistant_text = "Подборка обновлена. Смотрите вкладку «Подборка»."
+            assistant_text = "Подборка обновлена. Смотрите вкладку «Подборку»."
 
     # Если ответ совсем пустой — выдаём понятное сообщение
     if not assistant_text.strip():
