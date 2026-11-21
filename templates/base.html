@@ -11,18 +11,9 @@
     <!-- JSXGraph для интерактивных чертежей -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/jsxgraph@1.8.0/distrib/jsxgraph.css">
     <script src="https://cdn.jsdelivr.net/npm/jsxgraph@1.8.0/distrib/jsxgraphcore.js"></script>
+
+    <!-- Marked.js (Markdown парсер) -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/4.3.0/marked.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/jsxgraph@0.99.8/dist/jsxgraphcore.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
-
-    <!-- jQuery -->
-    <script src="https://code.jquery.com/jquery-3.5.1.slim.min.js"></script>
-    
-    <!-- Marked.js -->
-    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-
-    <!-- TikZJax -->
-    <script src="https://tikzjax.com/v1/tikzjax.js"></script>
 
     <!-- MathJax -->
     <script>
@@ -38,7 +29,7 @@
         };
     </script>
     <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg-full.js"></script>
-    <script src="/static/scripts.js"></script>
+    <script src="{{ url_for('static', filename='scripts.js') }}"></script>
 </head>
 <body>
 
@@ -246,9 +237,6 @@
             </div>
         </div>
     </div>
-
-    <!-- ОСНОВНОЙ СКРИПТ ПРОЕКТА -->
-    <script src="{{ url_for('static', filename='js/scripts.js') }}"></script>
 
     <script>
     // === УПРАВЛЕНИЕ ВЫПАДАЮЩИМ МЕНЮ (ДЕСКТОП) ===
