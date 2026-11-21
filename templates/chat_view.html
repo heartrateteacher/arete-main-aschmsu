@@ -202,7 +202,14 @@ function handleKeyDown(e) {
 function sendMessage() {
     var input = document.getElementById('messageInput');
     var text = input.value.trim();
-    if (!text && !pendingImageUrl) return;
+    
+    console.log('[SEND] text:', text.substring(0, 50));
+    console.log('[SEND] pendingImageUrl:', pendingImageUrl);
+    
+    if (!text && !pendingImageUrl) {
+        console.log('[SEND] Пустое сообщение, отмена');
+        return;
+    }
 
     var btn = document.getElementById('sendBtn');
     btn.disabled = true;
@@ -220,13 +227,20 @@ function sendMessage() {
     input.value = '';
     clearImagePreview();
 
+    var payload = {text: text, image_url: pendingImageUrl};
+    console.log('[SEND] Payload:', JSON.stringify(payload).substring(0, 200));
+
     fetch('/chat/' + chatId + '/send', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({text: text, image_url: pendingImageUrl})
+        body: JSON.stringify(payload)
     })
-    .then(function(r) { return r.json(); })
+    .then(function(r) { 
+        console.log('[SEND] Статус ответа:', r.status);
+        return r.json(); 
+    })
     .then(function(data) {
+        console.log('[SEND] Ответ:', data);
         btn.disabled = false;
         btn.textContent = 'Отправить';
 
@@ -253,6 +267,7 @@ function sendMessage() {
         pendingImageUrl = null;
     })
     .catch(function(err) {
+        console.error('[SEND] Ошибка:', err);
         btn.disabled = false;
         btn.textContent = 'Отправить';
         alert('Ошибка соединения: ' + err.message);
@@ -268,10 +283,13 @@ function updateCollectionEditor(content, title) {
     renderEditorPreviewHTML('collection');
 }
 
+
 // === ЗАГРУЗКА ИЗОБРАЖЕНИЙ ===
 function handleImageSelect(input) {
     var file = input.files[0];
     if (!file) return;
+
+    console.log('[UPLOAD] Файл выбран:', file.name, 'размер:', file.size, 'тип:', file.type);
 
     var reader = new FileReader();
     reader.onload = function(e) {
@@ -283,20 +301,37 @@ function handleImageSelect(input) {
     var formData = new FormData();
     formData.append('file', file);
 
+    console.log('[UPLOAD] Отправка на /chat/' + chatId + '/upload');
+
     fetch('/chat/' + chatId + '/upload', {
         method: 'POST',
         body: formData
     })
-    .then(function(r) { return r.json(); })
-    .then(function(data) {
-        if (data.url) {
-            pendingImageUrl = data.url;
-        } else {
-            alert('Ошибка загрузки: ' + (data.error || 'неизвестная'));
+    .then(function(r) {
+        console.log('[UPLOAD] Статус ответа:', r.status);
+        return r.text();  // Получаем как текст, чтобы увидеть даже если не JSON
+    })
+    .then(function(text) {
+        console.log('[UPLOAD] Сырой ответ:', text.substring(0, 500));
+        try {
+            var data = JSON.parse(text);
+            console.log('[UPLOAD] Распарсенный JSON:', data);
+            if (data.url) {
+                pendingImageUrl = data.url;
+                console.log('[UPLOAD] pendingImageUrl установлен:', pendingImageUrl);
+            } else {
+                console.error('[UPLOAD] Нет поля url в ответе!');
+                alert('Ошибка загрузки: ' + (data.error || 'неизвестная'));
+                clearImagePreview();
+            }
+        } catch(e) {
+            console.error('[UPLOAD] Ошибка парсинга JSON:', e);
+            alert('Ошибка: сервер вернул некорректный ответ');
             clearImagePreview();
         }
     })
     .catch(function(err) {
+        console.error('[UPLOAD] Ошибка сети:', err);
         alert('Ошибка загрузки изображения');
         clearImagePreview();
     });
@@ -307,6 +342,7 @@ function handleImageSelect(input) {
 function clearImagePreview() {
     document.getElementById('imagePreviewArea').innerHTML = '';
     pendingImageUrl = null;
+    console.log('[UPLOAD] Preview очищен, pendingImageUrl=null');
 }
 
 function openImageFull(src) {
