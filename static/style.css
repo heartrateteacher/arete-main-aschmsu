@@ -420,14 +420,75 @@ h2 { font-size: 1.75rem; margin-bottom: 1.5rem; }
     border-radius: 8px;
     overflow: hidden;
     background: #fafafa;
+    max-width: 100%;
+    height: auto;
 }
-.diagram.float-right { float: right; margin: 0 0 16px 20px; width: 300px; }
-.diagram.float-left { float: left; margin: 0 20px 16px 0; width: 300px; }
-.diagram.small { width: 220px; }
-.diagram.medium { width: 320px; }
-.diagram.large { width: 100%; }
-
+.diagram.float-right { 
+    float: right; 
+    margin: 0 0 16px 20px; 
+    width: 280px; 
+    max-width: 40%;
+}
+.diagram.float-left { 
+    float: left; 
+    margin: 0 20px 16px 0; 
+    width: 280px; 
+    max-width: 40%;
+}
+.diagram.small { 
+    width: 220px; 
+    max-width: 30%;
+}
+.diagram.medium { 
+    width: 320px; 
+    max-width: 50%;
+}
+.diagram.large { 
+    width: 100%; 
+    max-width: 100%;
+}
+.diagram.inline {
+    display: inline-block;
+    vertical-align: middle;
+    margin: 0 10px;
+    max-width: 200px;
+    height: auto;
+}
 .task-card::after { content: ''; display: block; clear: both; }
+
+/* === ВСПОМОГАТЕЛЬНЫЕ СТИЛИ ДЛЯ JSXGRAPH === */
+.jsxgraph-container {
+    width: 100% !important;
+    height: auto !important;
+    min-height: 200px !important;
+    position: relative !important;
+}
+
+.diagram .jsxgraph-container {
+    min-height: 180px !important;
+}
+
+@media (max-width: 768px) {
+    .diagram.float-right, .diagram.float-left { 
+        float: none; 
+        width: 100%; 
+        max-width: 400px; 
+        margin: 16px auto; 
+    }
+}
+
+@media print {
+    .diagram.float-right, .diagram.float-left { 
+        float: none; 
+        width: 100%; 
+        max-width: 400px; 
+        margin: 16px auto; 
+    }
+    .diagram.inline {
+        display: block;
+        margin: 16px auto;
+    }
+}
 
 /* Сетки */
 .two-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
