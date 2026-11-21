@@ -3,7 +3,13 @@
 
 {% block content %}
 <div class="chat-page">
-    <!-- Шапка -->
+    <!-- Шапка с навигацией -->
+    <div class="chat-nav-bar">
+        <a href="/chat" class="chat-back-btn">← Список чатов</a>
+        <a href="/chat/new" class="btn btn-sm btn-outline">+ Новый чат</a>
+    </div>
+
+    <!-- Шапка чата -->
     <div class="chat-top-bar">
         <div class="chat-title-area">
             <input type="text" id="chatTitleInput" value="{{ chat.title or 'Новый чат' }}"
@@ -181,10 +187,7 @@ function switchTab(tab) {
     } else {
         document.getElementById('tabCollection').classList.add('active');
         document.getElementById('panelCollection').classList.add('active');
-        // Принудительно перерендерить HTML-подборку
-        setTimeout(function() {
-            renderEditorPreviewHTML('collection');
-        }, 100);
+        renderEditorPreviewHTML('collection');
     }
 }
 
@@ -357,7 +360,6 @@ function changePrompt() {
 
 // === СОХРАНЕНИЕ В МОИ МАТЕРИАЛЫ ===
 function saveToCollections() {
-    // Сначала сохраняем текущий редактор в чат
     var content = document.getElementById('input-collection').value;
     var title = document.getElementById('collectionTitleInput').value;
     
@@ -368,7 +370,6 @@ function saveToCollections() {
     })
     .then(function(r) { return r.json(); })
     .then(function(data) {
-        // Затем сохраняем в коллекции
         return fetch('/chat/' + chatId + '/save-collection', {method: 'POST'});
     })
     .then(function(r) { return r.json(); })
@@ -383,7 +384,6 @@ function saveToCollections() {
 
 // === ОТПРАВКА УЧЕНИКУ ===
 function openAssignModal() {
-    // Сохраняем текущий редактор
     var content = document.getElementById('input-collection').value;
     var title = document.getElementById('collectionTitleInput').value;
     
@@ -514,6 +514,16 @@ document.getElementById('messageInput').addEventListener('paste', function(e) {
     
 .chat-page { max-width: 100%; margin: 0; }
 
+/* Навигация */
+.chat-nav-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+.chat-back-btn { 
+    color: var(--text-muted); 
+    text-decoration: none; 
+    font-size: 0.9em; 
+    transition: var(--transition);
+}
+.chat-back-btn:hover { color: var(--primary-green); }
+
 /* Шапка */
 .chat-top-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
 .chat-title-input { font-size: 1.2em; font-weight: 600; border: none; background: transparent; border-bottom: 1px solid transparent; padding: 2px 4px; outline: none; flex: 1; min-width: 200px; }
@@ -598,7 +608,7 @@ document.getElementById('messageInput').addEventListener('paste', function(e) {
 }
 
 @media print {
-    .chat-tabs, .chat-top-bar, .chat-input-area, .collection-toolbar, .collection-actions { display: none !important; }
+    .chat-tabs, .chat-top-bar, .chat-input-area, .collection-toolbar, .collection-actions, .chat-nav-bar { display: none !important; }
     .messages-container { display: none !important; }
     .editor-tabs { display: none !important; }
     #pane-collection-editor { display: none !important; }
