@@ -181,7 +181,10 @@ function switchTab(tab) {
     } else {
         document.getElementById('tabCollection').classList.add('active');
         document.getElementById('panelCollection').classList.add('active');
-        renderEditorPreviewHTML('collection');
+        // Принудительно перерендерить HTML-подборку
+        setTimeout(function() {
+            renderEditorPreviewHTML('collection');
+        }, 100);
     }
 }
 
