@@ -77,6 +77,7 @@ def touch_chat(chat_id):
 def add_message(chat_id, role, content, image_url=None):
     conn = get_db()
     cursor = conn.cursor()
+    print(f"[MSG DEBUG] add_message: chat_id={chat_id}, role={role}, content_len={len(content) if content else 0}, image_url={image_url}")
     cursor.execute('''INSERT INTO chat_messages (chat_id, role, content, image_url)
                       VALUES (%s, %s, %s, %s) RETURNING id''',
                    (chat_id, role, content, image_url))
@@ -84,6 +85,8 @@ def add_message(chat_id, role, content, image_url=None):
     conn.commit()
     conn.close()
     return msg_id
+
+
 
 def get_messages(chat_id):
     conn = get_db()
@@ -105,15 +108,19 @@ def get_messages_for_ai(chat_id, limit=20):
     rows.reverse()  # хронологический порядок
 
     messages = []
+    images_found = 0
     for row in rows:
         if row['image_url']:
+            images_found += 1
             # Мультимодальное сообщение с картинкой
             content = []
             if row['content']:
                 content.append({"type": "text", "text": row['content']})
             content.append({"type": "image_url", "image_url": {"url": row['image_url']}})
             messages.append({"role": row['role'], "content": content})
-            print(f"[MSG DEBUG] Image message: role={row['role']}, url={row['image_url'][:50]}...")
+            print(f"[MSG DEBUG] Image message: role={row['role']}, url={row['image_url'][:80]}...")
         else:
             messages.append({"role": row['role'], "content": row['content'] or ""})
+    
+    print(f"[MSG DEBUG] Total messages: {len(messages)}, with images: {images_found}")
     return messages
