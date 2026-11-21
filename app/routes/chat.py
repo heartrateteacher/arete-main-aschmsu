@@ -528,6 +528,8 @@ def chat_send(chat_id):
         user_text = data.get('text', '').strip()
         image_url = data.get('image_url', None)
 
+        print(f"[CHAT DEBUG] Received: text='{user_text[:50]}...', image_url={image_url}")
+
         if not user_text and not image_url:
             return jsonify({"error": "Пустое сообщение"}), 400
 
@@ -542,6 +544,15 @@ def chat_send(chat_id):
         # Собираем историю
         history = get_messages_for_ai(chat_id, limit=20)
         print(f"[CHAT DEBUG] History messages: {len(history)}")
+
+        # Логируем последние 3 сообщения
+        for i, msg in enumerate(history[-3:]):
+            content = msg.get('content')
+            if isinstance(content, list):
+                types = [item.get('type') for item in content]
+                print(f"[CHAT DEBUG] Last msg {i}: role={msg['role']}, multimodal types={types}")
+            else:
+                print(f"[CHAT DEBUG] Last msg {i}: role={msg['role']}, text_len={len(content) if content else 0}")
 
         messages = [{"role": "system", "content": system_prompt}] + history
 
