@@ -217,7 +217,6 @@ function sendMessage() {
 
     var container = document.getElementById('messagesContainer');
     var userMsg = document.createElement('div');
-    userMsg.className = 'message message-user';
     var imgHtml = pendingImageUrl ? '<div class="message-image-wrapper"><img src="' + pendingImageUrl + '" class="message-image" onclick="openImageFull(this.src)"></div>' : '';
     userMsg.innerHTML = '<div class="message-meta"><span class="message-role">Вы</span></div>' + imgHtml +
                         (text ? '<div class="message-text">' + safeMarkdown(text) + '</div>' : '');
@@ -225,8 +224,7 @@ function sendMessage() {
     scrollToBottom();
 
     input.value = '';
-    clearImagePreview();
-
+    
     var payload = {text: text, image_url: pendingImageUrl};
     console.log('[SEND] Payload:', JSON.stringify(payload).substring(0, 200));
 
@@ -264,7 +262,8 @@ function sendMessage() {
             updateCollectionEditor(data.collection_content, data.collection_title);
         }
 
-        pendingImageUrl = null;
+        pendingImageUrl = null;  
+        clearImagePreview();  
     })
     .catch(function(err) {
         console.error('[SEND] Ошибка:', err);
