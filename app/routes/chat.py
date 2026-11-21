@@ -158,32 +158,19 @@ def build_system_prompt(chat, user_message):
 
     # === АНАЛИЗ ПРИКРЕПЛЕННЫХ ИЗОБРАЖЕНИЙ ===
     visual_analysis = """
-    ### ВАЖНО: Анализ прикреплённых изображений
+### ВАЖНО: Анализ прикреплённых изображений
 
-    Пользователь может прикрепить изображение с заданиями, схемами, формулами или любыми другими материалами.
+Пользователь может прикрепить изображение с заданиями, схемами, формулами или любыми другими материалами.
 
-    ПРАВИЛА:
-    1. **ВСЕГДА** анализируй все изображения, которые прикрепил пользователь в сообщении
-    2. Если на картинке есть задания — используй ИХ как основу для создания аналогов, не придумывай новые темы
-    3. Если пользователь просит "аналоги", "похожие задачи", "решить" — используй контент картинки
-    4. Если пользователь прикрепил формулы/схемы — сохрани их стиль и формат в аналогах
-    5. Если пользователь прикрепил текст/задания — используй именно эти темы, не отклоняйся
-    
-    ПРИМЕРЫ:
-    - Пользователь: [картинка с 4 задачами по производным] + "Составь аналоги"
-      ТЫ: Проанализируй 4 задачи на картинке → создай по 3 аналога к КАЖДОМУ из них → всего 12 задач
-    - Пользователь: [картинка с геометрической схемой] + "Объясни"
-      ТЫ: Опиши схему, объясни, что на ней изображено, дай теорию по этой теме
-    - Пользователь: [картинка с формулой] + "Решить"
-      ТЫ: Проанализируй формулу, объясни её, дай примеры применения
-    
-    КРИТИЧЕСКИ ВАЖНО:
-    - НЕ игнорируй картинки! Если пользователь прикрепил изображение — ТЫ ОБЯЗАН его проанализировать
-    - НЕ создавай задачи "из головы", если есть картинка с конкретными заданиями
-    - НЕ путай количество заданий на картинке — посчитай точно (1, 2, 3, 4, 5, 6...)
-    """
-    
+ПРАВИЛА:
+1. **ВСЕГДА** анализируй все изображения, которые прикрепил пользователь в сообщении
+2. Если на картинке есть задания — используй ИХ как основу для создания аналогов, не придумывай новые темы
+3. Если пользователь просит "аналоги", "похожие задачи", "решить" — используй контент картинки
+4. Если пользователь прикрепил формулы/схемы — сохрани их стиль и формат в аналогах
+5. Если пользователь прикрепил текст/задания — используй именно эти темы, не отклоняйся
+"""
     system_prompt += visual_analysis
+
     # === ГЛАВНАЯ ИНСТРУКЦИЯ ПО ВИЗУАЛЬНЫМ ЭЛЕМЕНТАМ ===
     visual_guide = """
 ### Визуальные элементы — ВАЖНО!
@@ -360,92 +347,108 @@ def process_chat_with_tools(chat_id, messages, max_iterations=7):
 
     result = None
 
-    for iteration in range(max_iterations):
-        print(f"[CHAT DEBUG] === Iteration {iteration + 1}/{max_iterations} ===")
-        
-        result = chat_with_ai(messages, tools=TOOLS, temperature=0.7)
+    try:
+        for iteration in range(max_iterations):
+            print(f"[CHAT DEBUG] === Iteration {iteration + 1}/{max_iterations} ===")
+            
+            result = chat_with_ai(messages, tools=TOOLS, temperature=0.7)
 
-        print(f"[CHAT DEBUG] Tool calls: {len(result['tool_calls'])}")
-        print(f"[CHAT DEBUG] Text length: {len(result['text'])}")
+            print(f"[CHAT DEBUG] Tool calls: {len(result['tool_calls'])}")
+            print(f"[CHAT DEBUG] Text length: {len(result['text'])}")
 
-        # Если ИИ не вызвал инструменты — цикл закончен
-        if not result['tool_calls']:
-            break
+            # Если ИИ не вызвал инструменты — цикл закончен
+            if not result['tool_calls']:
+                break
 
-        # Получаем raw tool_calls с ID
-        raw_msg = result['raw']['choices'][0]['message'] if result.get('raw') else {}
-        tool_calls_raw = raw_msg.get('tool_calls', [])
+            # Получаем raw tool_calls с ID
+            raw_msg = result['raw']['choices'][0]['message'] if result.get('raw') else {}
+            tool_calls_raw = raw_msg.get('tool_calls', [])
 
-        # Добавляем assistant message с tool_calls
-        assistant_msg = {
-            'role': 'assistant',
-            'content': result['text'] or '',
-        }
-        if tool_calls_raw:
-            assistant_msg['tool_calls'] = tool_calls_raw
-        messages.append(assistant_msg)
+            # Добавляем assistant message с tool_calls
+            assistant_msg = {
+                'role': 'assistant',
+                'content': result['text'] or '',
+            }
+            if tool_calls_raw:
+                assistant_msg['tool_calls'] = tool_calls_raw
+            messages.append(assistant_msg)
 
-        # Обрабатываем каждый tool call
-        for i, tc in enumerate(result['tool_calls']):
-            # Получаем ID из raw
-            tool_call_id = ''
-            if i < len(tool_calls_raw):
-                tool_call_id = tool_calls_raw[i].get('id', '')
+            # Обрабатываем каждый tool call
+            for i, tc in enumerate(result['tool_calls']):
+                # Получаем ID из raw
+                tool_call_id = ''
+                if i < len(tool_calls_raw):
+                    tool_call_id = tool_calls_raw[i].get('id', '')
 
-            tool_result = None
+                tool_result = None
 
-            if tc['name'] == 'update_collection':
-                content = tc['args'].get('content', '')
-                if content:
-                    # Постпроцессинг JSXGraph
-                    content = fix_jsxgraph_in_html(content)
-                    update_chat_collection(chat_id, content)
-                    collection_updated = True
-                    collection_content = content
-                    tool_result = {'success': True, 'message': 'Подборка обновлена'}
-                    print(f"[CHAT DEBUG] update_collection: saved {len(content)} chars")
-                else:
-                    tool_result = {'error': 'Пустое содержимое подборки'}
-
-            elif tc['name'] == 'generate_image':
-                prompt = tc['args'].get('prompt', '')
-                if not prompt:
-                    tool_result = {'error': 'Пустой промпт для генерации'}
-                else:
-                    print(f"[CHAT DEBUG] Generating image: {prompt[:100]}...")
-                    image_url = generate_image_via_venice(prompt)
-                    if image_url:
-                        generated_images.append(image_url)
-                        tool_result = {
-                            'success': True,
-                            'url': image_url,
-                            'instruction': f'Изображение готово. URL: {image_url}. Вставь его в HTML подборки так: <div class="diagram float-right"><img src="{image_url}" alt="описание на русском"></div>. Теперь вызови update_collection с ПОЛНОЙ подборкой, включающей это изображение.'
-                        }
-                        print(f"[CHAT DEBUG] Image generated: {image_url}")
+                if tc['name'] == 'update_collection':
+                    content = tc['args'].get('content', '')
+                    if content:
+                        # Постпроцессинг JSXGraph
+                        content = fix_jsxgraph_in_html(content)
+                        update_chat_collection(chat_id, content)
+                        collection_updated = True
+                        collection_content = content
+                        tool_result = {'success': True, 'message': 'Подборка обновлена'}
+                        print(f"[CHAT DEBUG] update_collection: saved {len(content)} chars")
                     else:
-                        tool_result = {'error': 'Не удалось сгенерировать изображение. API вернул ошибку. Создай подборку без картинки или попробуй другой промпт.'}
-                        print(f"[CHAT DEBUG] Image generation FAILED")
+                        tool_result = {'error': 'Пустое содержимое подборки'}
 
-            else:
-                tool_result = {'error': f'Неизвестный инструмент: {tc["name"]}'}
+                elif tc['name'] == 'generate_image':
+                    prompt = tc['args'].get('prompt', '')
+                    if not prompt:
+                        tool_result = {'error': 'Пустой промпт для генерации'}
+                    else:
+                        print(f"[CHAT DEBUG] Generating image: {prompt[:100]}...")
+                        try:
+                            image_url = generate_image_via_venice(prompt)
+                            if image_url:
+                                generated_images.append(image_url)
+                                tool_result = {
+                                    'success': True,
+                                    'url': image_url,
+                                    'instruction': f'Изображение готово. URL: {image_url}. Вставь его в HTML подборки так: <div class="diagram float-right"><img src="{image_url}" alt="описание на русском"></div>. Теперь вызови update_collection с ПОЛНОЙ подборкой, включающей это изображение.'
+                                }
+                                print(f"[CHAT DEBUG] Image generated: {image_url}")
+                            else:
+                                tool_result = {'error': 'Не удалось сгенерировать изображение. API вернул ошибку. Создай подборку без картинки или попробуй другой промпт.'}
+                                print(f"[CHAT DEBUG] Image generation FAILED")
+                        except Exception as e:
+                            print(f"[CHAT DEBUG] Image generation exception: {e}")
+                            tool_result = {'error': f'Ошибка генерации: {str(e)}'}
 
-            # Добавляем результат инструмента в историю
-            messages.append({
-                'role': 'tool',
-                'tool_call_id': tool_call_id,
-                'name': tc['name'],
-                'content': json.dumps(tool_result, ensure_ascii=False)
-            })
+                else:
+                    tool_result = {'error': f'Неизвестный инструмент: {tc["name"]}'}
 
-        # НЕ прерываем цикл после update_collection!
-        # Даём ИИ возможность сделать ещё вызовы (например, generate_image)
-        # Цикл прерывается только когда ИИ не возвращает tool_calls
+                # Добавляем результат инструмента в историю
+                messages.append({
+                    'role': 'tool',
+                    'tool_call_id': tool_call_id,
+                    'name': tc['name'],
+                    'content': json.dumps(tool_result, ensure_ascii=False)
+                })
 
-    # Если последняя итерация вернула tool_calls (а не текст) — делаем финальный запрос
-    # без инструментов, чтобы получить текстовый ответ
-    if result and result['tool_calls']:
-        print(f"[CHAT DEBUG] Final text request (no tools)")
-        result = chat_with_ai(messages, tools=None, temperature=0.7)
+            # НЕ прерываем цикл после update_collection!
+            # Даём ИИ возможность сделать ещё вызовы (например, generate_image)
+            # Цикл прерывается только когда ИИ не возвращает tool_calls
+
+        # Если последняя итерация вернула tool_calls (а не текст) — делаем финальный запрос
+        # без инструментов, чтобы получить текстовый ответ
+        if result and result['tool_calls']:
+            print(f"[CHAT DEBUG] Final text request (no tools)")
+            result = chat_with_ai(messages, tools=None, temperature=0.7)
+
+    except Exception as e:
+        print(f"[CHAT DEBUG] Exception in process_chat_with_tools: {e}")
+        import traceback
+        traceback.print_exc()
+        return {
+            'text': f'Ошибка обработки: {str(e)}',
+            'collection_updated': False,
+            'collection_content': None,
+            'generated_images': []
+        }
 
     return {
         'text': result['text'] if result else '',
@@ -512,74 +515,87 @@ def chat_view(chat_id):
 @chat_bp.route('/chat/<int:chat_id>/send', methods=['POST'])
 @login_required
 def chat_send(chat_id):
-    chat = get_chat(chat_id, current_user.id)
-    if not chat:
-        return jsonify({"error": "Чат не найден"}), 404
+    """Отправка сообщения в чат с полной обработкой ошибок."""
+    try:
+        chat = get_chat(chat_id, current_user.id)
+        if not chat:
+            return jsonify({"error": "Чат не найден"}), 404
 
-    data = request.get_json()
-    user_text = data.get('text', '').strip()
-    image_url = data.get('image_url', None)
+        data = request.get_json()
+        if not data:
+            return jsonify({"error": "Неверный формат данных"}), 400
+            
+        user_text = data.get('text', '').strip()
+        image_url = data.get('image_url', None)
 
-    if not user_text and not image_url:
-        return jsonify({"error": "Пустое сообщение"}), 400
+        if not user_text and not image_url:
+            return jsonify({"error": "Пустое сообщение"}), 400
 
-    # Сохраняем сообщение пользователя
-    add_message(chat_id, 'user', user_text, image_url)
-    touch_chat(chat_id)
+        # Сохраняем сообщение пользователя
+        add_message(chat_id, 'user', user_text, image_url)
+        touch_chat(chat_id)
 
-    # Собираем system prompt
-    system_prompt = build_system_prompt(chat, user_text)
-    print(f"[CHAT DEBUG] System prompt length: {len(system_prompt)}")
+        # Собираем system prompt
+        system_prompt = build_system_prompt(chat, user_text)
+        print(f"[CHAT DEBUG] System prompt length: {len(system_prompt)}")
 
-    # Собираем историю
-    history = get_messages_for_ai(chat_id, limit=20)
-    print(f"[CHAT DEBUG] History messages: {len(history)}")
+        # Собираем историю
+        history = get_messages_for_ai(chat_id, limit=20)
+        print(f"[CHAT DEBUG] History messages: {len(history)}")
 
-    messages = [{"role": "system", "content": system_prompt}] + history
+        messages = [{"role": "system", "content": system_prompt}] + history
 
-    # === МУЛЬТИ-ТУР ВЫЗОВ С ИНСТРУМЕНТАМИ ===
-    tool_result = process_chat_with_tools(chat_id, messages)
+        # === МУЛЬТИ-ТУР ВЫЗОВ С ИНСТРУМЕНТАМИ ===
+        tool_result = process_chat_with_tools(chat_id, messages)
 
-    assistant_text = tool_result['text']
-    collection_updated = tool_result['collection_updated']
+        assistant_text = tool_result['text']
+        collection_updated = tool_result['collection_updated']
 
-    print(f"[CHAT DEBUG] Final assistant text length: {len(assistant_text)}")
-    print(f"[CHAT DEBUG] Collection updated: {collection_updated}")
-    print(f"[CHAT DEBUG] Generated images: {len(tool_result['generated_images'])}")
+        print(f"[CHAT DEBUG] Final assistant text length: {len(assistant_text)}")
+        print(f"[CHAT DEBUG] Collection updated: {collection_updated}")
+        print(f"[CHAT DEBUG] Generated images: {len(tool_result['generated_images'])}")
 
-    # Если ИИ вернул tool_call без текста — добавляем заглушку
-    if not assistant_text.strip() and collection_updated:
-        if tool_result['generated_images']:
-            assistant_text = "Подборка обновлена с иллюстрацией ✅ Переключитесь на вкладку «Подборка»."
-        else:
-            assistant_text = "Подборка обновлена ✅ Переключитесь на вкладку «Подборка»."
+        # Если ИИ вернул tool_call без текста — добавляем заглушку
+        if not assistant_text.strip() and collection_updated:
+            if tool_result['generated_images']:
+                assistant_text = "Подборка обновлена с иллюстрацией ✅ Переключитесь на вкладку «Подборка»."
+            else:
+                assistant_text = "Подборка обновлена ✅ Переключитесь на вкладку «Подборка»."
 
-    # Fallback: если tool_calls не было, но текст содержит HTML-подборку
-    if not collection_updated and assistant_text and len(assistant_text) > 100:
-        if looks_like_collection(assistant_text):
-            # Постпроцессинг JSXGraph
-            assistant_text = fix_jsxgraph_in_html(assistant_text)
-            update_chat_collection(chat_id, assistant_text)
-            collection_updated = True
-            assistant_text = "Подборка обновлена. Смотрите вкладку «Подборка»."
+        # Fallback: если tool_calls не было, но текст содержит HTML-подборку
+        if not collection_updated and assistant_text and len(assistant_text) > 100:
+            if looks_like_collection(assistant_text):
+                # Постпроцессинг JSXGraph
+                assistant_text = fix_jsxgraph_in_html(assistant_text)
+                update_chat_collection(chat_id, assistant_text)
+                collection_updated = True
+                assistant_text = "Подборка обновлена. Смотрите вкладку «Подборка»."
 
-    # Если ответ совсем пустой — выдаём понятное сообщение
-    if not assistant_text.strip():
-        assistant_text = "ИИ вернул пустой ответ. Попробуйте переформулировать запрос."
+        # Если ответ совсем пустой — выдаём понятное сообщение
+        if not assistant_text.strip():
+            assistant_text = "ИИ вернул пустой ответ. Попробуйте переформулировать запрос."
 
-    # Сохраняем ответ ассистента
-    add_message(chat_id, 'assistant', assistant_text)
-    touch_chat(chat_id)
+        # Сохраняем ответ ассистента
+        add_message(chat_id, 'assistant', assistant_text)
+        touch_chat(chat_id)
 
-    # Подгружаем обновлённый чат
-    chat = get_chat(chat_id, current_user.id)
+        # Подгружаем обновлённый чат
+        chat = get_chat(chat_id, current_user.id)
 
-    return jsonify({
-        "assistant_text": assistant_text,
-        "collection_updated": collection_updated,
-        "collection_content": chat.get('collection_content') or "",
-        "collection_title": chat.get('collection_title') or ""
-    })
+        return jsonify({
+            "assistant_text": assistant_text,
+            "collection_updated": collection_updated,
+            "collection_content": chat.get('collection_content') or "",
+            "collection_title": chat.get('collection_title') or ""
+        })
+
+    except Exception as e:
+        print(f"[CHAT DEBUG] Exception in chat_send: {e}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({
+            "error": f"Ошибка сервера: {str(e)}"
+        }), 500
 
 
 def looks_like_collection(text):
