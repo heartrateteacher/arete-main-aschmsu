@@ -314,7 +314,7 @@ function handleImageSelect(input) {
     })
     .then(function(r) {
         console.log('[UPLOAD] Статус ответа:', r.status);
-        return r.text();  // Получаем как текст, чтобы увидеть даже если не JSON
+        return r.text();
     })
     .then(function(text) {
         console.log('[UPLOAD] Сырой ответ:', text.substring(0, 500));
@@ -341,7 +341,6 @@ function handleImageSelect(input) {
         clearImagePreview();
     });
 
-    input.value = '';
 }
 
 function clearImagePreview() {
