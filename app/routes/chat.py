@@ -628,25 +628,33 @@ def looks_like_collection(text):
 def chat_upload_image(chat_id):
     chat = get_chat(chat_id, current_user.id)
     if not chat:
+        print("[UPLOAD DEBUG] Чат не найден")
         return jsonify({"error": "Чат не найден"}), 404
 
     if 'file' not in request.files:
+        print("[UPLOAD DEBUG] Нет файла в request.files")
         return jsonify({"error": "Нет файла"}), 400
 
     file = request.files['file']
     if not file.filename:
+        print("[UPLOAD DEBUG] Пустое имя файла")
         return jsonify({"error": "Файл не выбран"}), 400
 
     if not allowed_file(file.filename):
+        print(f"[UPLOAD DEBUG] Недопустимый формат: {file.filename}")
         return jsonify({"error": "Недопустимый формат"}), 400
 
     content_type = file.content_type or 'image/png'
     file_data = file.read()
+    
+    print(f"[UPLOAD DEBUG] Загрузка файла: {file.filename}, размер={len(file_data)}, тип={content_type}")
 
     public_url = upload_image_to_storage(file_data, file.filename, content_type)
     if public_url:
+        print(f"[UPLOAD DEBUG] Успех, URL: {public_url}")
         return jsonify({"url": public_url})
     else:
+        print("[UPLOAD DEBUG] Ошибка загрузки в Supabase")
         return jsonify({"error": "Ошибка загрузки в хранилище. Проверьте SUPABASE_KEY."}), 500
 
 
