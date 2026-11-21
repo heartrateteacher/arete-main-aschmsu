@@ -1894,6 +1894,7 @@ function initJSXGraphInElement(container, config) {
 }
 
 // Рендер превью для HTML-редактора (для подборок)
+// Рендер превью для HTML-редактора (для подборок)
 function renderEditorPreviewHTML(editorName) {
     var textarea = document.getElementById('input-' + editorName);
     var previewDiv = document.getElementById('pane-' + editorName + '-preview');
