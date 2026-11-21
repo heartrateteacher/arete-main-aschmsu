@@ -38,7 +38,7 @@
         <div class="header-left">
             <span class="menu-toggle" onclick="openNav('leftSidenav')">&#9776;</span>
             <a href="/" class="header-btn {% if request.path == '/' %}active{% endif %}">Главная</a>
-            <a href="/chat/new" class="header-btn {% if request.path.startswith('/chat') %}active{% endif %}">Генератор</a>
+            <a href="/chat" class="header-btn {% if request.path.startswith('/chat') %}active{% endif %}">Генератор</a>
             
             {% if current_user.role in ['admin', 'tester'] %}
             <a href="/catalog" class="header-btn {% if request.path == '/catalog' %}active{% endif %}">Каталог</a>
