@@ -1880,3 +1880,35 @@ function renderEditorPreviewHTML(editorName) {
     
     renderHTMLContent(previewDiv, html);
 }
+
+// === ДОПОЛНИТЕЛЬНАЯ ФУНКЦИЯ: ИСПРАВЛЕНИЕ JSXGRAPH JSON ===
+function fixJSXGraphJSON(jsonStr) {
+    try {
+        var config = JSON.parse(jsonStr);
+        
+        // Вычисляем естественный aspect ratio из boundingbox
+        var board = config.board || {};
+        var width = board.xmax - board.xmin;
+        var height = board.ymax - board.ymin;
+        
+        // Если aspectRatio явно не задан, считаем его
+        if (!config.aspectRatio && width > 0 && height > 0) {
+            config.aspectRatio = width / height;
+        }
+        
+        // Уменьшаем boundingbox для более компактных чертежей
+        if (width > 10 || height > 10) {
+            // Масштабируем до разумных пределов
+            var scaleFactor = Math.min(10 / width, 10 / height) || 1;
+            board.xmin *= scaleFactor;
+            board.xmax *= scaleFactor;
+            board.ymin *= scaleFactor;
+            board.ymax *= scaleFactor;
+        }
+        
+        return JSON.stringify(config);
+    } catch(e) {
+        console.error('JSXGraph JSON fix error:', e);
+        return jsonStr;
+    }
+}
