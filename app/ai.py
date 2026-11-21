@@ -197,95 +197,80 @@ def vectorize_all_knowledge():
     return f"Обновлено {updated_count} статей."
 
 def generate_image_via_venice(prompt, width=768, height=768):
-    """Генерация изображения через Venice API."""
+    """Генерация изображения через Venice API и загрузка в Supabase Storage."""
     import base64
+    from app.models.storage import upload_image_to_storage
 
     headers = {
         "Content-Type": "application/json",
         "Authorization": f"Bearer {Config.API_KEY}"
     }
 
-    # Определяем URL для генерации изображений
-    if hasattr(Config, 'IMAGE_API_URL') and Config.IMAGE_API_URL:
-        image_api_url = Config.IMAGE_API_URL
-    else:
-        # Выводим из chat API URL
-        # Если API_URL = "https://api.venice.ai/api/v1/chat/completions"
-        # То image URL = "https://api.venice.ai/api/v1/images/generation"
-        parts = Config.API_URL.split('/')
-        if 'chat' in parts:
-            chat_idx = parts.index('chat')
-            image_api_url = '/'.join(parts[:chat_idx]) + '/images/generation'
-        else:
-            base = Config.API_URL.rsplit('/', 2)[0]
-            image_api_url = base + '/images/generation'
-
     data = {
-        "model": "flux",
+        "model": Config.IMAGE_MODEL,
         "prompt": prompt,
         "width": width,
         "height": height,
         "steps": 30,
         "cfg_scale": 7.5,
-        "negative_prompt": "text, watermark, low quality, blurry, distorted",
+        "negative_prompt": "text, watermark, low quality, blurry, distorted, deformed",
         "hide_watermark": True,
         "safe_mode": False,
-        "public": False
+        "public": False,
+        "return_binary": False
     }
 
     try:
-        print(f"[IMAGE DEBUG] Requesting: {image_api_url}")
+        print(f"[IMAGE DEBUG] Sending request to: {Config.IMAGE_API_URL}")
+        print(f"[IMAGE DEBUG] Model: {Config.IMAGE_MODEL}")
         print(f"[IMAGE DEBUG] Prompt: {prompt[:200]}")
 
-        response = requests.post(image_api_url, headers=headers, json=data, timeout=120)
+        response = requests.post(Config.IMAGE_API_URL, headers=headers, json=data, timeout=120)
         print(f"[IMAGE DEBUG] Status: {response.status_code}")
 
         if response.status_code == 200:
             result = response.json()
             print(f"[IMAGE DEBUG] Response keys: {list(result.keys()) if isinstance(result, dict) else type(result)}")
 
-            # Формат 1: {"images": [{"url": "..."}]}
+            # Стандартный ответ Venice API: {"images": [{"image": "base64", "image_type": "..."}]}
             if isinstance(result, dict) and 'images' in result:
                 images = result['images']
-                if images and isinstance(images, list):
+                if images and isinstance(images, list) and len(images) > 0:
                     img = images[0]
-                    if isinstance(img, dict):
-                        if 'url' in img:
-                            return img['url']
-                        elif 'image' in img and isinstance(img['image'], str):
-                            if img['image'].startswith('http'):
-                                return img['image']
-                            elif img['image'].startswith('data:'):
-                                b64_data = img['image'].split(',')[1]
-                                img_bytes = base64.b64decode(b64_data)
-                                from app.models.storage import upload_image_to_storage
-                                return upload_image_to_storage(img_bytes, 'generated.png', 'image/png')
-                        elif 'b64_json' in img:
-                            img_bytes = base64.b64decode(img['b64_json'])
-                            from app.models.storage import upload_image_to_storage
-                            return upload_image_to_storage(img_bytes, 'generated.png', 'image/png')
-                    elif isinstance(img, str):
-                        if img.startswith('http'):
-                            return img
-
-            # Формат 2: {"data": [{"url": "..."}]} (OpenAI-совместимый)
+                    if isinstance(img, dict) and 'image' in img and isinstance(img['image'], str):
+                        # img['image'] содержит base64 строку
+                        b64_data = img['image'].split(',')[-1] if ',' in img['image'] else img['image']
+                        img_bytes = base64.b64decode(b64_data)
+                        content_type = img.get('image_type', 'image/png')
+                        ext = content_type.split('/')[-1] if '/' in content_type else 'png'
+                        filename = f"generated_{uuid.uuid4().hex[:8]}.{ext}"
+                        
+                        print(f"[IMAGE DEBUG] Uploading to Supabase: {filename}")
+                        public_url = upload_image_to_storage(img_bytes, filename, content_type)
+                        
+                        if public_url:
+                            print(f"[IMAGE DEBUG] Success: {public_url}")
+                            return public_url
+                        else:
+                            print(f"[IMAGE ERROR] Failed to upload to Supabase")
+                            return None
+            
+            # OpenAI-совместимый формат: {"data": [{"url": "..."}]} или {"data": [{"b64_json": "..."}]}
             elif isinstance(result, dict) and 'data' in result:
                 data_list = result['data']
-                if data_list and isinstance(data_list, list):
+                if data_list and isinstance(data_list, list) and len(data_list) > 0:
                     img = data_list[0]
                     if isinstance(img, dict):
                         if 'url' in img:
+                            print(f"[IMAGE DEBUG] Got direct URL: {img['url']}")
                             return img['url']
                         elif 'b64_json' in img:
                             img_bytes = base64.b64decode(img['b64_json'])
-                            from app.models.storage import upload_image_to_storage
-                            return upload_image_to_storage(img_bytes, 'generated.png', 'image/png')
+                            filename = f"generated_{uuid.uuid4().hex[:8]}.png"
+                            print(f"[IMAGE DEBUG] Uploading b64_json to Supabase: {filename}")
+                            return upload_image_to_storage(img_bytes, filename, 'image/png')
 
-            # Формат 3: прямой URL
-            elif isinstance(result, dict) and 'url' in result:
-                return result['url']
-
-            print(f"[IMAGE DEBUG] Unexpected response: {str(result)[:500]}")
+            print(f"[IMAGE ERROR] Unexpected response format: {str(result)[:500]}")
         else:
             print(f"[IMAGE ERROR] {response.status_code}: {response.text[:500]}")
 
