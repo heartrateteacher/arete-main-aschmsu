@@ -113,6 +113,7 @@ def get_messages_for_ai(chat_id, limit=20):
                 content.append({"type": "text", "text": row['content']})
             content.append({"type": "image_url", "image_url": {"url": row['image_url']}})
             messages.append({"role": row['role'], "content": content})
+            print(f"[MSG DEBUG] Image message: role={row['role']}, url={row['image_url'][:50]}...")
         else:
             messages.append({"role": row['role'], "content": row['content'] or ""})
     return messages
