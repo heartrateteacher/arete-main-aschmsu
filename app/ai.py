@@ -9,6 +9,18 @@ from app.config import Config
 def query_ai_raw(messages, tools=None, temperature=0.7, max_tokens=8192):
     """Низкоуровневый вызов API. Возвращает полный JSON-ответ."""
     headers = {"Content-Type": "application/json", "Authorization": f"Bearer {Config.API_KEY}"}
+    
+    # Логируем типы контента в сообщениях
+    multimodal_count = 0
+    for i, msg in enumerate(messages):
+        content = msg.get('content')
+        if isinstance(content, list):
+            multimodal_count += 1
+            types = [item.get('type', 'unknown') for item in content]
+            print(f"[AI DEBUG] Message {i} (role={msg['role']}): multimodal types={types}")
+    
+    print(f"[AI DEBUG] Multimodal messages: {multimodal_count} из {len(messages)}")
+    
     data = {
         "model": Config.MODEL_NAME,
         "messages": messages,
