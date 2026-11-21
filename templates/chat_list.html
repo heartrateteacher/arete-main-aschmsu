@@ -2,38 +2,134 @@
 {% block title %}Чаты генерации{% endblock %}
 
 {% block content %}
-<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
-    <h2>Чаты генерации</h2>
+<div class="page-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+    <h2 style="margin:0;">Чаты генерации</h2>
     <a href="/chat/new" class="btn btn-success">+ Новый чат</a>
 </div>
 
+<div class="chat-search-bar" style="margin: 20px 0;">
+    <input type="text" id="chatSearch" class="form-control" placeholder="🔍 Поиск по названию чата..." oninput="filterChats()">
+</div>
+
 {% if chats %}
-<div class="chat-list">
+<div class="chat-list" id="chatList">
     {% for c in chats %}
-    <a href="/chat/{{ c.id }}" class="chat-list-item">
-        <div class="chat-list-title">{{ c.title or 'Без названия' }}</div>
-        <div class="chat-list-meta">
-            <span>{{ c.created_at.strftime('%d.%m.%Y %H:%M') if c.created_at else '' }}</span>
-            <span>{{ c.msg_count }} сообщ.</span>
-            {% if c.collection_title %}<span class="badge">📋 {{ c.collection_title }}</span>{% endif %}
-        </div>
-    </a>
+    <div class="chat-list-item-wrapper" data-title="{{ (c.title or 'Без названия')|lower }}">
+        <a href="/chat/{{ c.id }}" class="chat-list-item">
+            <div class="chat-list-main">
+                <div class="chat-list-title">{{ c.title or 'Без названия' }}</div>
+                <div class="chat-list-meta">
+                    <span class="chat-meta-date">{{ c.updated_at.strftime('%d.%m.%Y %H:%M') if c.updated_at else '' }}</span>
+                    <span class="chat-meta-count">{{ c.msg_count }} сообщ.</span>
+                    {% if c.student_profile_id %}<span class="chat-meta-student">👤 Ученик привязан</span>{% endif %}
+                    {% if c.collection_title %}<span class="chat-meta-badge">📋 {{ c.collection_title }}</span>{% endif %}
+                </div>
+            </div>
+            <div class="chat-list-actions">
+                <button type="button" class="chat-delete-btn" onclick="deleteChat(event, {{ c.id }})" title="Удалить чат">🗑</button>
+            </div>
+        </a>
+    </div>
     {% endfor %}
 </div>
 {% else %}
 <div class="empty-state">
-    <p>У вас пока нет чатов.</p>
+    <p style="font-size:1.1em; margin-bottom:20px;">У вас пока нет чатов.</p>
     <a href="/chat/new" class="btn btn-success">Создать первый чат</a>
 </div>
 {% endif %}
 
+<script>
+function filterChats() {
+    var query = document.getElementById('chatSearch').value.toLowerCase();
+    var items = document.querySelectorAll('.chat-list-item-wrapper');
+    items.forEach(function(item) {
+        var title = item.getAttribute('data-title');
+        if (title.indexOf(query) !== -1) {
+            item.style.display = '';
+        } else {
+            item.style.display = 'none';
+        }
+    });
+}
+
+function deleteChat(event, chatId) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!confirm('Удалить чат? Все сообщения и подборка будут потеряны.')) return;
+    fetch('/chat/' + chatId + '/delete', { method: 'POST' })
+        .then(function(r) {
+            if (r.ok) {
+                var wrapper = event.target.closest('.chat-list-item-wrapper');
+                if (wrapper) wrapper.remove();
+            } else {
+                alert('Ошибка удаления');
+            }
+        })
+        .catch(function() { alert('Ошибка сети'); });
+}
+</script>
+
 <style>
+.chat-search-bar input {
+    max-width: 400px;
+}
+
 .chat-list { display: flex; flex-direction: column; gap: 10px; }
-.chat-list-item { display: block; padding: 15px 20px; background: white; border: 1px solid #ddd; border-radius: 8px; text-decoration: none; color: inherit; transition: all 0.15s; }
-.chat-list-item:hover { border-color: var(--primary-green); box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
-.chat-list-title { font-weight: 600; font-size: 1.05em; margin-bottom: 4px; }
-.chat-list-meta { display: flex; gap: 12px; font-size: 0.85em; color: #888; }
-.badge { background: #e7f3ff; color: #0066cc; padding: 2px 8px; border-radius: 10px; }
-.empty-state { text-align: center; padding: 60px 20px; color: #888; }
+
+.chat-list-item-wrapper {
+    position: relative;
+}
+
+.chat-list-item { 
+    display: flex; 
+    justify-content: space-between;
+    align-items: center;
+    padding: 15px 20px; 
+    background: white; 
+    border: 1px solid var(--border-color); 
+    border-radius: var(--radius-md); 
+    text-decoration: none; 
+    color: inherit; 
+    transition: var(--transition); 
+}
+.chat-list-item:hover { 
+    border-color: var(--primary-green); 
+    box-shadow: 0 4px 12px rgba(0,0,0,0.08); 
+    transform: translateY(-1px);
+}
+
+.chat-list-main { flex: 1; }
+.chat-list-title { font-weight: 600; font-size: 1.05em; margin-bottom: 4px; color: var(--text-main); }
+.chat-list-meta { display: flex; gap: 12px; font-size: 0.85em; color: var(--text-muted); flex-wrap: wrap; }
+.chat-meta-date { font-weight: 500; }
+.chat-meta-student { color: var(--primary-green); }
+.chat-meta-badge { 
+    background: var(--primary-green-light); 
+    color: var(--primary-green-dark); 
+    padding: 2px 8px; 
+    border-radius: 10px; 
+    font-size: 0.85em;
+}
+
+.chat-list-actions {
+    margin-left: 15px;
+}
+
+.chat-delete-btn {
+    background: none;
+    border: 1px solid transparent;
+    cursor: pointer;
+    font-size: 1.1em;
+    padding: 6px 8px;
+    border-radius: 6px;
+    opacity: 0.4;
+    transition: var(--transition);
+}
+.chat-delete-btn:hover {
+    opacity: 1;
+    background: #fee;
+    border-color: #fcc;
+}
 </style>
 {% endblock %}
