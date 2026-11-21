@@ -264,7 +264,7 @@ def home():
 @main_bp.route('/generate')
 @login_required
 def generate():
-    return redirect('/chat/new')
+    return redirect('/chat')
 
 @main_bp.route('/switch_mode/<mode>')
 @login_required
