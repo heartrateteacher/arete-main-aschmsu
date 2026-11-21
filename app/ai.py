@@ -195,3 +195,103 @@ def vectorize_all_knowledge():
     conn.commit()
     conn.close()
     return f"Обновлено {updated_count} статей."
+
+def generate_image_via_venice(prompt, width=768, height=768):
+    """Генерация изображения через Venice API."""
+    import base64
+
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {Config.API_KEY}"
+    }
+
+    # Определяем URL для генерации изображений
+    if hasattr(Config, 'IMAGE_API_URL') and Config.IMAGE_API_URL:
+        image_api_url = Config.IMAGE_API_URL
+    else:
+        # Выводим из chat API URL
+        # Если API_URL = "https://api.venice.ai/api/v1/chat/completions"
+        # То image URL = "https://api.venice.ai/api/v1/images/generation"
+        parts = Config.API_URL.split('/')
+        if 'chat' in parts:
+            chat_idx = parts.index('chat')
+            image_api_url = '/'.join(parts[:chat_idx]) + '/images/generation'
+        else:
+            base = Config.API_URL.rsplit('/', 2)[0]
+            image_api_url = base + '/images/generation'
+
+    data = {
+        "model": "flux",
+        "prompt": prompt,
+        "width": width,
+        "height": height,
+        "steps": 30,
+        "cfg_scale": 7.5,
+        "negative_prompt": "text, watermark, low quality, blurry, distorted",
+        "hide_watermark": True,
+        "safe_mode": False,
+        "public": False
+    }
+
+    try:
+        print(f"[IMAGE DEBUG] Requesting: {image_api_url}")
+        print(f"[IMAGE DEBUG] Prompt: {prompt[:200]}")
+
+        response = requests.post(image_api_url, headers=headers, json=data, timeout=120)
+        print(f"[IMAGE DEBUG] Status: {response.status_code}")
+
+        if response.status_code == 200:
+            result = response.json()
+            print(f"[IMAGE DEBUG] Response keys: {list(result.keys()) if isinstance(result, dict) else type(result)}")
+
+            # Формат 1: {"images": [{"url": "..."}]}
+            if isinstance(result, dict) and 'images' in result:
+                images = result['images']
+                if images and isinstance(images, list):
+                    img = images[0]
+                    if isinstance(img, dict):
+                        if 'url' in img:
+                            return img['url']
+                        elif 'image' in img and isinstance(img['image'], str):
+                            if img['image'].startswith('http'):
+                                return img['image']
+                            elif img['image'].startswith('data:'):
+                                b64_data = img['image'].split(',')[1]
+                                img_bytes = base64.b64decode(b64_data)
+                                from app.models.storage import upload_image_to_storage
+                                return upload_image_to_storage(img_bytes, 'generated.png', 'image/png')
+                        elif 'b64_json' in img:
+                            img_bytes = base64.b64decode(img['b64_json'])
+                            from app.models.storage import upload_image_to_storage
+                            return upload_image_to_storage(img_bytes, 'generated.png', 'image/png')
+                    elif isinstance(img, str):
+                        if img.startswith('http'):
+                            return img
+
+            # Формат 2: {"data": [{"url": "..."}]} (OpenAI-совместимый)
+            elif isinstance(result, dict) and 'data' in result:
+                data_list = result['data']
+                if data_list and isinstance(data_list, list):
+                    img = data_list[0]
+                    if isinstance(img, dict):
+                        if 'url' in img:
+                            return img['url']
+                        elif 'b64_json' in img:
+                            img_bytes = base64.b64decode(img['b64_json'])
+                            from app.models.storage import upload_image_to_storage
+                            return upload_image_to_storage(img_bytes, 'generated.png', 'image/png')
+
+            # Формат 3: прямой URL
+            elif isinstance(result, dict) and 'url' in result:
+                return result['url']
+
+            print(f"[IMAGE DEBUG] Unexpected response: {str(result)[:500]}")
+        else:
+            print(f"[IMAGE ERROR] {response.status_code}: {response.text[:500]}")
+
+        return None
+    except Exception as e:
+        print(f"[IMAGE ERROR] Exception: {e}")
+        import traceback
+        traceback.print_exc()
+        return None
