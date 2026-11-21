@@ -225,8 +225,8 @@ function sendMessage() {
 
     input.value = '';
     
-    // ВАЖНО: НЕ вызываем clearImagePreview() здесь!
-    // pendingImageUrl должен остаться до завершения fetch
+    // === ОЧИСТИТЬ ПРЕВЬЮ СРАЗУ, НО ОСТАВИТЬ pendingImageUrl ===
+    clearPreviewOnly();
 
     var payload = {text: text, image_url: pendingImageUrl};
     console.log('[SEND] Payload:', JSON.stringify(payload));
@@ -265,9 +265,8 @@ function sendMessage() {
             updateCollectionEditor(data.collection_content, data.collection_title);
         }
 
-        // === СЮДА ПЕРЕМЕСТИТЬ СБРОС ===
+        // === СЮДА СБРОСИТЬ pendingImageUrl ===
         pendingImageUrl = null;
-        clearImagePreview();  // ← Теперь после успешной отправки
     })
     .catch(function(err) {
         console.error('[SEND] Ошибка:', err);
@@ -277,6 +276,12 @@ function sendMessage() {
         pendingImageUrl = null;
         clearImagePreview();
     });
+}
+
+// === НОВАЯ ФУНКЦИЯ: очистить только превью, не трогая pendingImageUrl ===
+function clearPreviewOnly() {
+    document.getElementById('imagePreviewArea').innerHTML = '';
+    console.log('[SEND] Preview очищен, pendingImageUrl сохранен:', pendingImageUrl);
 }
 
 function updateCollectionEditor(content, title) {
