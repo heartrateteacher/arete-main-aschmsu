@@ -1,5 +1,6 @@
 import json
 import re
+import uuid
 from flask import Blueprint, render_template, redirect, request, jsonify
 from flask_login import login_required, current_user
 from app.db import get_db
@@ -52,6 +53,48 @@ TOOLS = [
         }
     }
 ]
+
+
+# === ПОСТ-ПРОЦЕССИНГ JSXGRAPH ===
+
+def fix_jsxgraph_boundingbox(json_str):
+    """Обрезает boundingbox до минимальных размеров +1.5 единицы от краев фигуры."""
+    try:
+        config = json.loads(json_str)
+        if config.get('format') != 'jsxgraph':
+            return json_str
+        
+        board = config.get('board', {})
+        points = config.get('points', [])
+        if not points:
+            return json_str
+        
+        xs = [p['x'] for p in points if 'x' in p]
+        ys = [p['y'] for p in points if 'y' in p]
+        if not xs or not ys:
+            return json_str
+        
+        board['xmin'] = min(xs) - 1.5
+        board['xmax'] = max(xs) + 1.5
+        board['ymin'] = min(ys) - 1.5
+        board['ymax'] = max(ys) + 1.5
+        
+        if 'aspectRatio' in board:
+            del board['aspectRatio']
+            
+        return json.dumps(config)
+    except Exception as e:
+        print(f"[JSON FIX ERROR] {e}")
+        return json_str
+
+
+def fix_jsxgraph_in_html(html_content):
+    """Применяет fix_jsxgraph_boundingbox ко всем data-jsxgraph атрибутам в HTML."""
+    def fix_match(match):
+        return f"data-jsxgraph='{fix_jsxgraph_boundingbox(match.group(1))}'"
+    
+    pattern = r"data-jsxgraph=\'([^\']*)\'"
+    return re.sub(pattern, fix_match, html_content)
 
 
 def build_system_prompt(chat, user_message):
@@ -125,66 +168,15 @@ def build_system_prompt(chat, user_message):
 
 ПРАВИЛА JSXGRAPH:
 1. Bounding box = минимальный размер фигуры + 1-1.5 единицы отступа с каждой стороны
-   ПЛОХО: xmin:-1, xmax:11, ymin:-1, ymax:14 — слишком большой для треугольника 0-10, 0-12
-   ХОРОШО: xmin:-1, xmax:7, ymin:-1, ymax:6 — компактно для треугольника с вершинами до (6,5)
-
-**КРИТИЧЕСКИ ВАЖНО: КОМПАКТНЫЙ BOUNDING BOX!**
-
-Вычисляй boundingbox из координат точек с минимальным отступом:
-
-a. **Найди мин/макс координат:**
-   - xmin = min(x всех точек) - 1 или 1.5
-   - xmax = max(x всех точек) + 1 или 1.5
-   - ymin = min(y всех точек) - 1 или 1.5
-   - ymax = max(y всех точек) + 1 или 1.5
-
-b. **ПРИМЕРЫ КОМПАКТНЫХ BOUNDING BOX:**
-   
-   **Треугольник с вершинами (0,0), (6,0), (2,5):**
-   ❌ ПЛОХО: xmin:-1, xmax:11, ymin:-1, ymax:14 (слишком большой!)
-   ✅ ХОРОШО: xmin:-1, xmax:7, ymin:-1, ymax:6 (компактно!)
-   
-   **Треугольник с вершинами (0,0), (10,0), (9,12):**
-   ❌ ПЛОХО: xmin:-1, xmax:11, ymin:-1, ymax:13 (слишком большой!)
-   ✅ ХОРОШО: xmin:-1, xmax:10, ymin:-1, ymax:13 (отступ 1 единица)
-   
-   **График функции y=x² от -5 до 5:**
-   ✅ ХОРОШО: xmin:-5.5, xmax:5.5, ymin:-2, ymax:27
-
-c. **Правила:**
-   - boundingbox должен быть МАКСИМАЛЬНО компактным
-   - Отступ от крайних точек: НЕ БОЛЬШЕ 1.5 единиц
-   - НЕ задавай aspectRatio (пропорции определяются автоматически)
-   - Для прямоугольных треугольников координаты должны соответствовать условию задачи
-
-d. **Размеры чертежей:**
-   - diagram float-right — ширина 280px (по CSS)
-   - diagram float-left — ширина 280px (по CSS)
-   - diagram small — ширина 220px
-   - diagram medium — ширина 320px
-   - diagram large — ширина 100%
-
-Пример компактного треугольника:
-<div class="diagram float-right" data-jsxgraph='{"format":"jsxgraph","board":{"xmin":-1,"xmax":7,"ymin":-1,"ymax":6,"axis":false,"grid":false},"points":[{"id":"A","x":0,"y":0,"name":"A"},{"id":"B","x":6,"y":0,"name":"B"},{"id":"C","x":2,"y":5,"name":"C"}],"elements":[{"type":"segment","points":["A","B"]},{"type":"segment","points":["B","C"]},{"type":"segment","points":["C","A"]}]}'></div>
-
 2. НЕ задавай aspectRatio — пропорции определяются bounding box автоматически
-
-3. Для треугольников: используй РЕАЛЬНЫЕ координаты.
-   Не делай треугольники прямоугольными, если это не сказано в условии или не вытекает из него — это грубая ошибка! 
-   То же касается равнобедренных, равносторонних треугольников.
-   То же касается любых фигур с особенностями. Если эти особенности не прописаны в условии задачи или не вытекают из него, то этого не должно быть на чертеже. 
+3. Для треугольников: используй РЕАЛЬНЫЕ координаты, чтобы треугольник выглядел правильно!
+   Не делай все треугольники прямоугольными — это грубая ошибка!
    Произвольный треугольник: A(0,0), B(6,0), C(2,5) — НЕ прямоугольный
    Прямоугольный: A(0,0), B(6,0), C(0,4) — ТОЛЬКО если в условии прямой угол
-
-4. Координаты точек должны соответствовать условию задачи (если даны длины сторон)
-
-5. Точки по умолчанию видны с подписями (name). Не скрывай их без необходимости. Координаты точек не должны быть видны на чертеже. 
+4. Координаты точек должны соответствовать условию задачи
 
 Пример компактного НЕпрямоугольного треугольника:
 <div class="diagram float-right" data-jsxgraph='{"format":"jsxgraph","board":{"xmin":-1,"xmax":7,"ymin":-1,"ymax":6,"axis":false,"grid":false},"points":[{"id":"A","x":0,"y":0,"name":"A"},{"id":"B","x":6,"y":0,"name":"B"},{"id":"C","x":2,"y":5,"name":"C"}],"elements":[{"type":"segment","points":["A","B"]},{"type":"segment","points":["B","C"]},{"type":"segment","points":["C","A"]}]}'></div>
-
-Пример графика функции:
-<div class="diagram float-right" data-jsxgraph='{"format":"jsxgraph","board":{"xmin":-5,"xmax":5,"ymin":-3,"ymax":10,"axis":true,"grid":false},"functions":[{"expr":"x*x","color":"#2c5f2d"}]}'></div>
 
 #### Инструмент 2: SVG — ПРОСТЫЕ СХЕМЫ, ДЕРЕВЬЯ, БЛОК-СХЕМЫ
 Используй для: дерево событий (теория вероятностей), блок-схемы, схемы движения, простые схемы
@@ -195,10 +187,8 @@ d. **Размеры чертежей:**
 2. viewBox: "0 0 W H" (рекомендуется не более 300x250)
 3. Используй атрибуты (stroke, fill, font-size), НЕ style="..."
 4. Текст: <text x="..." y="..." font-size="13" text-anchor="middle">...</text>
-5. Линии: <line x1="..." y1="..." x2="..." y2="..." stroke="#333" stroke-width="1.5"/>
-6. Круги (узлы): <circle cx="..." cy="..." r="4" fill="#333"/>
 
-Пример дерева событий для теории вероятностей:
+Пример дерева событий:
 <div class="diagram float-right"><svg viewBox="0 0 280 200" xmlns="http://www.w3.org/2000/svg">
   <line x1="20" y1="100" x2="120" y2="50" stroke="#333" stroke-width="1.5"/>
   <line x1="20" y1="100" x2="120" y2="150" stroke="#333" stroke-width="1.5"/>
@@ -215,35 +205,52 @@ d. **Размеры чертежей:**
   <text x="250" y="180" font-size="13" text-anchor="middle">D</text>
 </svg></div>
 
-Пример схемы движения (два объекта навстречу):
-<div class="diagram float-right"><svg viewBox="0 0 280 100" xmlns="http://www.w3.org/2000/svg">
-  <line x1="20" y1="50" x2="260" y2="50" stroke="#333" stroke-width="2"/>
-  <polygon points="20,45 20,55 30,50" fill="#2c5f2d"/>
-  <polygon points="260,45 260,55 250,50" fill="#c0392b"/>
-  <text x="30" y="35" font-size="14" text-anchor="middle">A</text>
-  <text x="250" y="35" font-size="14" text-anchor="middle">B</text>
-  <text x="140" y="80" font-size="12" text-anchor="middle">S</text>
-</svg></div>
-
 #### Инструмент 3: generate_image — СЛОЖНЫЕ ИЛЛЮСТРАЦИИ
-Используй для: физические эксперименты, реальные объекты, сложные сцены, которые нельзя нарисовать SVG
-НЕ используй для: геометрии, графиков, простых схем (для этого есть JSXGraph и SVG)
 
-ПРОЦЕСС:
-1. Вызови функцию generate_image с детальным промптом на АНГЛИЙСКОМ ЯЗЫКЕ
+У тебя ЕСТЬ функция generate_image для генерации изображений! Это реальный инструмент, не симуляция.
+
+КОГДА ИСПОЛЬЗОВАТЬ:
+- Физические эксперименты (блоки, рычаги, маятники, электрические цепи, оптика)
+- Реальные объекты (предметы быта, техника, природа, лаборатории)
+- Сложные сцены, которые нельзя нарисовать SVG или JSXGraph
+- Когда пользователь явно просит "иллюстрацию", "рисунок", "картинку"
+
+КАК ИСПОЛЬЗОВАТЬ:
+1. ВЫЗОВИ функцию generate_image с детальным промптом на АНГЛИЙСКОМ ЯЗЫКЕ
+   Пример промпта: "technical drawing of a pulley system with a lever, schematic style, clean lines, labeled parts, physics textbook illustration"
 2. Получишь ответ с URL изображения
-3. Вставь в подборку: <div class="diagram float-right"><img src="URL" alt="описание"></div>
+3. Вставь в подборку: <div class="diagram float-right"><img src="URL" alt="описание на русском"></div>
+4. ВЫЗОВИ update_collection с ПОЛНОЙ подборкой (включая картинку)
 
-Промпт должен описывать: объекты, их расположение, стиль (technical drawing, schematic), цвета.
+ПОРЯДОК ДЕЙСТВИЙ ПРИ СОЗДАНИИ ПОДБОРКИ С КАРТИНКОЙ:
+1. СНАЧАЛА вызови generate_image
+2. Дождись ответа с URL
+3. ЗАТЕМ вызови update_collection с ПОЛНОЙ подборкой, включающей <img src="URL">
+
+КРИТИЧЕСКИ ВАЖНЫЕ ПРАВИЛА:
+- НЕ говори "не удалось создать изображение" если ты НЕ вызвал generate_image
+- НЕ говори "генератор не создал" если ты НЕ пытался его вызвать
+- НЕ пропускай генерацию если пользователь просит иллюстрацию
+- Если generate_image вернул ошибку — скажи об этом честно, но СНАЧАЛА ПОПРОБУЙ
+- Если пользователь просит картинку — ТЫ ОБЯЗАН вызвать generate_image
+- НЕ вызывай update_collection пока не получил URL от generate_image (если картинка нужна)
+
+Пример правильного порядка:
+Пользователь: "Составь задачу про блок с иллюстрацией"
+Ты: [вызываешь generate_image с промптом "physics pulley system diagram..."]
+Получаешь: {"success": true, "url": "https://..."}
+Ты: [вызываешь update_collection с HTML, включающим <img src="https://...">]
+Ты: "Добавил задачу с иллюстрацией блока."
 
 #### Сводка выбора инструмента:
-- Геометрическая фигура (треугольник, круг, многоугольник) → JSXGraph
+- Геометрическая фигура → JSXGraph
 - График функции → JSXGraph
 - Дерево событий / вероятности → SVG
 - Блок-схема / алгоритм → SVG
 - Схема движения (простая) → SVG
-- Физический эксперимент → generate_image
-- Реальный объект / сложная сцена → generate_image
+- Физический эксперимент → generate_image (ОБЯЗАТЕЛЬНО!)
+- Реальный объект / сложная сцена → generate_image (ОБЯЗАТЕЛЬНО!)
+- Пользователь просит "иллюстрацию" → generate_image (ОБЯЗАТЕЛЬНО!)
 - Таблица → обычный HTML <table>
 """
 
@@ -268,12 +275,12 @@ d. **Размеры чертежей:**
 </div>
 
 #### Доступные CSS-классы:
-- task-card — карточка задачи (рамка, отступы)
-- task-number — номер задачи (зелёный, жирный)
+- task-card — карточка задачи
+- task-number — номер задачи
 - task-condition — условие задачи
-- task-hint — подсказка (жёлтый фон)
+- task-hint — подсказка
 - task-solution — решение
-- task-answer — ответ (жирный, с разделителем)
+- task-answer — ответ
 - diagram — контейнер чертежа/схемы/картинки
 - diagram float-right — справа с обтеканием (ИСПОЛЬЗУЙ ПО УМОЛЧАНИЮ)
 - diagram float-left — слева с обтеканием
@@ -287,7 +294,7 @@ d. **Размеры чертежей:**
 #### Правила:
 1. Каждая задача — в отдельном task-card
 2. Визуальные элементы ставь ВНУТРИ task-card, ПЕРЕД task-condition
-3. По умолчанию используй diagram float-right (компактно, текст обтекает)
+3. По умолчанию используй diagram float-right
 4. Формулы: $...$ для инлайн, $$...$$ для блочных
 5. Нумерация задач сквозная: №1, №2, №3...
 
@@ -301,71 +308,23 @@ d. **Размеры чертежей:**
     rules = """
 ### Правила работы:
 1. Когда пользователь просит создать или изменить подборку — вызывай функцию update_collection с ПОЛНЫМ HTML-содержимым.
-2. ОБЯЗАТЕЛЬНО сопровождай вызов функции кратким текстовым комментарием (что сделал, сколько задач).
+2. ОБЯЗАТЕЛЬНО сопровождай вызов функции кратким текстовым комментарием.
 3. Если пользователь просто задаёт вопрос — отвечай текстом без вызова функции.
 4. Формулы в LaTeX: $...$ для инлайн, $$...$$ для блочных.
 5. Не используй <script>, <iframe>, inline-стили или <style>.
-6. Если нужна картинка — сначала вызови generate_image, дождись URL, затем включи его в update_collection.
+6. Если нужна картинка — СНАЧАЛА вызови generate_image, получи URL, ЗАТЕМ вызови update_collection с URL.
+7. НИКОГДА не говори что "не удалось" создать изображение, если не вызвал generate_image.
 """
     system_prompt += rules
 
     return system_prompt
 
-def fix_jsxgraph_boundingbox(json_str):
-    """Автоматически уменьшает boundingbox до компактных размеров."""
-    try:
-        config = json.loads(json_str)
-        if config.get('format') != 'jsxgraph':
-            return json_str
-        
-        board = config.get('board', {})
-        points = config.get('points', [])
-        
-        if not points:
-            return json_str
-        
-        # Находим реальные min/max координат
-        xs = [p['x'] for p in points if 'x' in p]
-        ys = [p['y'] for p in points if 'y' in p]
-        
-        if not xs or not ys:
-            return json_str
-        
-        real_min_x = min(xs)
-        real_max_x = max(xs)
-        real_min_y = min(ys)
-        real_max_y = max(ys)
-        
-        # Вычисляем новый boundingbox с отступом 1.5 единицы
-        board['xmin'] = real_min_x - 1.5
-        board['xmax'] = real_max_x + 1.5
-        board['ymin'] = real_min_y - 1.5
-        board['ymax'] = real_max_y + 1.5
-        
-        # Удаляем aspectRatio, если ИИ его зачем-то добавил
-        if 'aspectRatio' in board:
-            del board['aspectRatio']
-            
-        return json.dumps(config)
-    except Exception as e:
-        print(f"[JSON FIX ERROR] {e}")
-        return json_str
 
-def fix_jsxgraph_in_html(html_content):
-    """Находит все data-jsxgraph в HTML и делает их boundingbox компактными."""
-    def fix_match(match):
-        json_str = match.group(1)
-        fixed_json = fix_jsxgraph_boundingbox(json_str)
-        return f'data-jsxgraph=\'{fixed_json}\''
-    
-    # Ищем data-jsxgraph='...' (одинарные кавычки)
-    pattern = r'data-jsxgraph=\'([^\']*)\''
-    return re.sub(pattern, fix_match, html_content)
-
-def process_chat_with_tools(chat_id, messages, max_iterations=5):
+def process_chat_with_tools(chat_id, messages, max_iterations=7):
     """
     Мульти-тур чат с обработкой tool calls.
-    Поддерживает последовательные вызовы инструментов (generate_image → update_collection).
+    Поддерживает последовательные вызовы: generate_image → update_collection.
+    НЕ прерывается после update_collection — даёт ИИ закончить все вызовы.
     """
     collection_updated = False
     collection_content = None
@@ -374,8 +333,14 @@ def process_chat_with_tools(chat_id, messages, max_iterations=5):
     result = None
 
     for iteration in range(max_iterations):
+        print(f"[CHAT DEBUG] === Iteration {iteration + 1}/{max_iterations} ===")
+        
         result = chat_with_ai(messages, tools=TOOLS, temperature=0.7)
 
+        print(f"[CHAT DEBUG] Tool calls: {len(result['tool_calls'])}")
+        print(f"[CHAT DEBUG] Text length: {len(result['text'])}")
+
+        # Если ИИ не вызвал инструменты — цикл закончен
         if not result['tool_calls']:
             break
 
@@ -392,8 +357,7 @@ def process_chat_with_tools(chat_id, messages, max_iterations=5):
             assistant_msg['tool_calls'] = tool_calls_raw
         messages.append(assistant_msg)
 
-        has_update_collection = False
-
+        # Обрабатываем каждый tool call
         for i, tc in enumerate(result['tool_calls']):
             # Получаем ID из raw
             tool_call_id = ''
@@ -403,16 +367,15 @@ def process_chat_with_tools(chat_id, messages, max_iterations=5):
             tool_result = None
 
             if tc['name'] == 'update_collection':
-                has_update_collection = True
                 content = tc['args'].get('content', '')
                 if content:
-                    # === ФИКС ЧЕРТЕЖЕЙ ===
+                    # Постпроцессинг JSXGraph
                     content = fix_jsxgraph_in_html(content)
-                    
                     update_chat_collection(chat_id, content)
                     collection_updated = True
                     collection_content = content
                     tool_result = {'success': True, 'message': 'Подборка обновлена'}
+                    print(f"[CHAT DEBUG] update_collection: saved {len(content)} chars")
                 else:
                     tool_result = {'error': 'Пустое содержимое подборки'}
 
@@ -425,15 +388,20 @@ def process_chat_with_tools(chat_id, messages, max_iterations=5):
                     image_url = generate_image_via_venice(prompt)
                     if image_url:
                         generated_images.append(image_url)
-                        tool_result = {'success': True, 'url': image_url}
+                        tool_result = {
+                            'success': True,
+                            'url': image_url,
+                            'instruction': f'Изображение готово. URL: {image_url}. Вставь его в HTML подборки так: <div class="diagram float-right"><img src="{image_url}" alt="описание на русском"></div>. Теперь вызови update_collection с ПОЛНОЙ подборкой, включающей это изображение.'
+                        }
                         print(f"[CHAT DEBUG] Image generated: {image_url}")
                     else:
-                        tool_result = {'error': 'Не удалось сгенерировать изображение. Создай подборку без картинки.'}
+                        tool_result = {'error': 'Не удалось сгенерировать изображение. API вернул ошибку. Создай подборку без картинки или попробуй другой промпт.'}
+                        print(f"[CHAT DEBUG] Image generation FAILED")
 
             else:
                 tool_result = {'error': f'Неизвестный инструмент: {tc["name"]}'}
 
-            # Добавляем результат инструмента
+            # Добавляем результат инструмента в историю
             messages.append({
                 'role': 'tool',
                 'tool_call_id': tool_call_id,
@@ -441,10 +409,15 @@ def process_chat_with_tools(chat_id, messages, max_iterations=5):
                 'content': json.dumps(tool_result, ensure_ascii=False)
             })
 
-        # Если был вызван update_collection — делаем последний запрос без tools для текстового ответа
-        if has_update_collection:
-            result = chat_with_ai(messages, tools=None, temperature=0.7)
-            break
+        # НЕ прерываем цикл после update_collection!
+        # Даём ИИ возможность сделать ещё вызовы (например, generate_image)
+        # Цикл прерывается только когда ИИ не возвращает tool_calls
+
+    # Если последняя итерация вернула tool_calls (а не текст) — делаем финальный запрос
+    # без инструментов, чтобы получить текстовый ответ
+    if result and result['tool_calls']:
+        print(f"[CHAT DEBUG] Final text request (no tools)")
+        result = chat_with_ai(messages, tools=None, temperature=0.7)
 
     return {
         'text': result['text'] if result else '',
@@ -542,23 +515,25 @@ def chat_send(chat_id):
     assistant_text = tool_result['text']
     collection_updated = tool_result['collection_updated']
 
-    print(f"[CHAT DEBUG] Assistant text length: {len(assistant_text)}")
+    print(f"[CHAT DEBUG] Final assistant text length: {len(assistant_text)}")
     print(f"[CHAT DEBUG] Collection updated: {collection_updated}")
     print(f"[CHAT DEBUG] Generated images: {len(tool_result['generated_images'])}")
 
     # Если ИИ вернул tool_call без текста — добавляем заглушку
     if not assistant_text.strip() and collection_updated:
-        assistant_text = "Подборка обновлена ✅ Переключитесь на вкладку «Подборка»."
+        if tool_result['generated_images']:
+            assistant_text = "Подборка обновлена с иллюстрацией ✅ Переключитесь на вкладку «Подборка»."
+        else:
+            assistant_text = "Подборка обновлена ✅ Переключитесь на вкладку «Подборка»."
 
     # Fallback: если tool_calls не было, но текст содержит HTML-подборку
     if not collection_updated and assistant_text and len(assistant_text) > 100:
         if looks_like_collection(assistant_text):
-            # === ФИКС ЧЕРТЕЖЕЙ В FALLBACK ===
+            # Постпроцессинг JSXGraph
             assistant_text = fix_jsxgraph_in_html(assistant_text)
-            
             update_chat_collection(chat_id, assistant_text)
             collection_updated = True
-            assistant_text = "Подборка обновлена. Смотрите вкладку «Подборку»."
+            assistant_text = "Подборка обновлена. Смотрите вкладку «Подборка»."
 
     # Если ответ совсем пустой — выдаём понятное сообщение
     if not assistant_text.strip():
