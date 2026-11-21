@@ -1701,12 +1701,14 @@ function safeRenderHTML(html) {
     html = html.replace(/<iframe\b[^<]*(?:(?!<\/iframe>)<[^<]*)*<\/iframe>/gi, '');
     html = html.replace(/<object\b[^<]*(?:(?!<\/object>)<[^<]*)*<\/object>/gi, '');
     html = html.replace(/<embed\b[^<]*(?:(?!<\/embed>)<[^<]*)*<\/embed>/gi, '');
+    html = html.replace(/<link\b[^<]*(?:(?!<\/link>)<[^<]*)*<\/link>/gi, '');
     
     // Удаляем on* атрибуты
     html = html.replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '');
     
     // Удаляем javascript: URLs
     html = html.replace(/href\s*=\s*("javascript:[^"]*"|'javascript:[^']*')/gi, 'href="#"');
+    html = html.replace(/xlink:href\s*=\s*("javascript:[^"]*"|'javascript:[^']*')/gi, 'xlink:href="#"');
     
     return html;
 }
@@ -1759,7 +1761,6 @@ function initAllJSXGraphs(blocks) {
 function initJSXGraphInElement(container, config) {
     if (!container || !config || config.format !== 'jsxgraph') return;
     
-    // Создаём ID если нет
     var id = container.id;
     if (!id) {
         id = 'jsx-' + Date.now() + '-' + Math.random().toString(36).substr(2, 9);
@@ -1772,16 +1773,23 @@ function initJSXGraphInElement(container, config) {
             container.style.minHeight = config.height || '300px';
             container.className = (container.className || '') + ' jsxgraph-container';
             
-            var board = JXG.JSXGraph.initBoard(id, {
+            // Базовые опции доски
+            var boardOpts = {
                 boundingbox: [config.board.xmin, config.board.ymax, config.board.xmax, config.board.ymin],
                 axis: config.board.axis || false,
                 grid: config.board.grid || false,
                 showNavigation: false,
                 showCopyright: false,
-                aspectRatio: 1,
                 pan: {x: false, y: false},
                 zoom: {wheel: false}
-            });
+            };
+            
+            // aspectRatio — только если явно задан в конфиге
+            if (config.board.aspectRatio !== undefined) {
+                boardOpts.aspectRatio = config.board.aspectRatio;
+            }
+            
+            var board = JXG.JSXGraph.initBoard(id, boardOpts);
             
             var elements = {};
             
@@ -1804,29 +1812,30 @@ function initJSXGraphInElement(container, config) {
                 config.elements.forEach(function(el) {
                     try {
                         var pts = el.points ? el.points.map(function(id) { return elements[id]; }) : [];
+                        var style = el.style || {};
                         
                         switch(el.type) {
                             case 'segment':
-                                if (pts.length >= 2) board.create('segment', [pts[0], pts[1]], el.style || {});
+                                if (pts.length >= 2) board.create('segment', [pts[0], pts[1]], style);
                                 break;
                             case 'line':
-                                if (pts.length >= 2) board.create('line', [pts[0], pts[1]], el.style || {});
+                                if (pts.length >= 2) board.create('line', [pts[0], pts[1]], style);
                                 break;
                             case 'circle':
                                 var center = elements[el.center] || pts[0];
                                 if (center) {
                                     if (el.radius !== undefined) {
-                                        board.create('circle', [center, el.radius], el.style || {});
+                                        board.create('circle', [center, el.radius], style);
                                     } else if (pts.length >= 2) {
-                                        board.create('circle', [center, pts[1]], el.style || {});
+                                        board.create('circle', [center, pts[1]], style);
                                     }
                                 }
                                 break;
                             case 'polygon':
-                                if (pts.length >= 3) board.create('polygon', pts, el.style || {});
+                                if (pts.length >= 3) board.create('polygon', pts, style);
                                 break;
                             case 'arc':
-                                if (pts.length >= 3) board.create('arc', [pts[0], pts[1], pts[2]], el.style || {});
+                                if (pts.length >= 3) board.create('arc', [pts[0], pts[1], pts[2]], style);
                                 break;
                             case 'angle':
                                 if (pts.length >= 3) {
@@ -1844,18 +1853,29 @@ function initJSXGraphInElement(container, config) {
                                     var expr = el.expr;
                                     board.create('functiongraph', [function(x) {
                                         try { return eval(expr); } catch(e) { return 0; }
-                                    }], el.style || {});
+                                    }], style);
                                 }
                                 break;
                             case 'text':
                                 if (el.x !== undefined && el.y !== undefined && el.text) {
-                                    board.create('text', [el.x, el.y, el.text], el.style || {});
+                                    board.create('text', [el.x, el.y, el.text], style);
                                 }
                                 break;
                         }
                     } catch(e) {
                         console.error('Элемент error:', el, e);
                     }
+                });
+            }
+            
+            // Функции
+            if (config.functions) {
+                config.functions.forEach(function(f) {
+                    var style = f.style || {};
+                    var expr = f.expr;
+                    board.create('functiongraph', [function(x) {
+                        try { return eval(expr); } catch(e) { return 0; }
+                    }], style);
                 });
             }
         } catch(e) {
