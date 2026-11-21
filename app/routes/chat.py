@@ -2,6 +2,7 @@ import json
 import re
 from flask import Blueprint, render_template, redirect, request, jsonify
 from flask_login import login_required, current_user
+from app.db import get_db
 from app.models.chat import (create_chat, get_chat, get_user_chats, update_chat_title,
                              update_chat_collection, delete_chat, add_message,
                              get_messages, get_messages_for_ai, touch_chat)
@@ -10,28 +11,48 @@ from app.models.catalog import get_generation_prompts, get_prompt_by_id
 from app.models.knowledge import search_knowledge_advanced, search_examples
 from app.models.students import get_students_by_teacher, get_student, get_all_student_notes
 from app.models.collections import save_collection
-from app.ai import chat_with_ai
+from app.ai import chat_with_ai, generate_image_via_venice
 
 chat_bp = Blueprint('chat', __name__)
 
-# Инструмент для function calling — обновление подборки
-UPDATE_COLLECTION_TOOL = [{
-    "type": "function",
-    "function": {
-        "name": "update_collection",
-        "description": "Обновить содержимое подборки задач. Вызывай когда пользователь просит создать или изменить подборку.",
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "content": {
-                    "type": "string",
-                    "description": "Полное новое содержимое подборки в Markdown. Включай все задачи, не только новые."
-                }
-            },
-            "required": ["content"]
+# === ИНСТРУМЕНТЫ ДЛЯ FUNCTION CALLING ===
+TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "update_collection",
+            "description": "Обновить содержимое подборки задач. Вызывай когда пользователь просит создать или изменить подборку. Всегда передавай ПОЛНОЕ содержимое.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "content": {
+                        "type": "string",
+                        "description": "Полное новое содержимое подборки в HTML. Включай все задачи, не только новые."
+                    }
+                },
+                "required": ["content"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "generate_image",
+            "description": "Сгенерировать изображение через ИИ. Используй для сложных визуальных элементов, которые нельзя создать через JSXGraph или SVG: физические эксперименты, реальные объекты, сложные иллюстрации. НЕ используй для геометрических чертежей, графиков функций, деревьев событий — для этого есть JSXGraph и SVG.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "prompt": {
+                        "type": "string",
+                        "description": "Детальное описание изображения на английском. Опиши: объекты, их взаимное расположение, стиль (technical drawing, schematic diagram), цвета, подписи если нужны."
+                    }
+                },
+                "required": ["prompt"]
+            }
         }
     }
-}]
+]
+
 
 def build_system_prompt(chat, user_message):
     """Собирает system prompt с контекстом."""
@@ -83,7 +104,6 @@ def build_system_prompt(chat, user_message):
                 system_prompt += "\n--- " + article['title'] + " ---\n" + article['content'] + "\n"
 
         # 2. Примеры (type='example') — 5 случайных из 15 релевантных
-        from app.models.knowledge import search_examples
         found_examples = search_examples(user_message, search_config)
         if found_examples:
             system_prompt += "\n\n### Примеры заданий (референс УСЛОВИЙ, не оформления):"
@@ -93,47 +113,140 @@ def build_system_prompt(chat, user_message):
                     system_prompt += f" ({example['title']})"
                 system_prompt += " ---\n" + example['content'] + "\n"
 
-    # Инструкция по HTML-формату (используем тройные кавычки во избежание ошибок экранирования)
+    # === ГЛАВНАЯ ИНСТРУКЦИЯ ПО ВИЗУАЛЬНЫМ ЭЛЕМЕНТАМ ===
+    visual_guide = """
+### Визуальные элементы — ВАЖНО!
+
+У тебя есть 3 инструмента для создания визуальных элементов. ВЫБИРАЙ ПРАВИЛЬНЫЙ:
+
+#### Инструмент 1: JSXGraph (data-jsxgraph) — ГЕОМЕТРИЯ и ГРАФИКИ ФУНКЦИЙ
+Используй для: треугольники, окружности, многоугольники, графики функций, координатная плоскость
+НЕ используй для: деревьев событий, блок-схем, физических схем, реальных объектов
+
+ПРАВИЛА JSXGRAPH:
+1. Bounding box = минимальный размер фигуры + 1-1.5 единицы отступа с каждой стороны
+   ПЛОХО: xmin:-1, xmax:11, ymin:-1, ymax:14 — слишком большой для треугольника 0-10, 0-12
+   ХОРОШО: xmin:-1, xmax:7, ymin:-1, ymax:6 — компактно для треугольника с вершинами до (6,5)
+
+2. НЕ задавай aspectRatio — пропорции определяются bounding box автоматически
+
+3. Для треугольников: используй РЕАЛЬНЫЕ координаты, чтобы треугольник выглядел правильно!
+   Не делай все треугольники прямоугольными — это грубая ошибка!
+   Произвольный треугольник: A(0,0), B(6,0), C(2,5) — НЕ прямоугольный
+   Прямоугольный: A(0,0), B(6,0), C(0,4) — ТОЛЬКО если в условии прямой угол
+
+4. Координаты точек должны соответствовать условию задачи (если даны длины сторон)
+
+5. Точки по умолчанию видны с подписями (name). Не скрывай их без необходимости.
+
+Пример компактного НЕпрямоугольного треугольника:
+<div class="diagram float-right" data-jsxgraph='{"format":"jsxgraph","board":{"xmin":-1,"xmax":7,"ymin":-1,"ymax":6,"axis":false,"grid":false},"points":[{"id":"A","x":0,"y":0,"name":"A"},{"id":"B","x":6,"y":0,"name":"B"},{"id":"C","x":2,"y":5,"name":"C"}],"elements":[{"type":"segment","points":["A","B"]},{"type":"segment","points":["B","C"]},{"type":"segment","points":["C","A"]}]}'></div>
+
+Пример графика функции:
+<div class="diagram float-right" data-jsxgraph='{"format":"jsxgraph","board":{"xmin":-5,"xmax":5,"ymin":-3,"ymax":10,"axis":true,"grid":false},"functions":[{"expr":"x*x","color":"#2c5f2d"}]}'></div>
+
+#### Инструмент 2: SVG — ПРОСТЫЕ СХЕМЫ, ДЕРЕВЬЯ, БЛОК-СХЕМЫ
+Используй для: дерево событий (теория вероятностей), блок-схемы, схемы движения, простые схемы
+НЕ используй для: геометрии, графиков функций, сложных иллюстраций
+
+ПРАВИЛА SVG:
+1. Inline SVG внутри <div class="diagram float-right">
+2. viewBox: "0 0 W H" (рекомендуется не более 300x250)
+3. Используй атрибуты (stroke, fill, font-size), НЕ style="..."
+4. Текст: <text x="..." y="..." font-size="13" text-anchor="middle">...</text>
+5. Линии: <line x1="..." y1="..." x2="..." y2="..." stroke="#333" stroke-width="1.5"/>
+6. Круги (узлы): <circle cx="..." cy="..." r="4" fill="#333"/>
+
+Пример дерева событий для теории вероятностей:
+<div class="diagram float-right"><svg viewBox="0 0 280 200" xmlns="http://www.w3.org/2000/svg">
+  <line x1="20" y1="100" x2="120" y2="50" stroke="#333" stroke-width="1.5"/>
+  <line x1="20" y1="100" x2="120" y2="150" stroke="#333" stroke-width="1.5"/>
+  <line x1="120" y1="50" x2="220" y2="25" stroke="#333" stroke-width="1.5"/>
+  <line x1="120" y1="50" x2="220" y2="75" stroke="#333" stroke-width="1.5"/>
+  <line x1="120" y1="150" x2="220" y2="125" stroke="#333" stroke-width="1.5"/>
+  <line x1="120" y1="150" x2="220" y2="175" stroke="#333" stroke-width="1.5"/>
+  <circle cx="20" cy="100" r="4" fill="#333"/>
+  <text x="70" y="70" font-size="12" text-anchor="middle">0.6</text>
+  <text x="70" y="135" font-size="12" text-anchor="middle">0.4</text>
+  <text x="250" y="30" font-size="13" text-anchor="middle">A</text>
+  <text x="250" y="80" font-size="13" text-anchor="middle">B</text>
+  <text x="250" y="130" font-size="13" text-anchor="middle">C</text>
+  <text x="250" y="180" font-size="13" text-anchor="middle">D</text>
+</svg></div>
+
+Пример схемы движения (два объекта навстречу):
+<div class="diagram float-right"><svg viewBox="0 0 280 100" xmlns="http://www.w3.org/2000/svg">
+  <line x1="20" y1="50" x2="260" y2="50" stroke="#333" stroke-width="2"/>
+  <polygon points="20,45 20,55 30,50" fill="#2c5f2d"/>
+  <polygon points="260,45 260,55 250,50" fill="#c0392b"/>
+  <text x="30" y="35" font-size="14" text-anchor="middle">A</text>
+  <text x="250" y="35" font-size="14" text-anchor="middle">B</text>
+  <text x="140" y="80" font-size="12" text-anchor="middle">S</text>
+</svg></div>
+
+#### Инструмент 3: generate_image — СЛОЖНЫЕ ИЛЛЮСТРАЦИИ
+Используй для: физические эксперименты, реальные объекты, сложные сцены, которые нельзя нарисовать SVG
+НЕ используй для: геометрии, графиков, простых схем (для этого есть JSXGraph и SVG)
+
+ПРОЦЕСС:
+1. Вызови функцию generate_image с детальным промптом на АНГЛИЙСКОМ ЯЗЫКЕ
+2. Получишь ответ с URL изображения
+3. Вставь в подборку: <div class="diagram float-right"><img src="URL" alt="описание"></div>
+
+Промпт должен описывать: объекты, их расположение, стиль (technical drawing, schematic), цвета.
+
+#### Сводка выбора инструмента:
+- Геометрическая фигура (треугольник, круг, многоугольник) → JSXGraph
+- График функции → JSXGraph
+- Дерево событий / вероятности → SVG
+- Блок-схема / алгоритм → SVG
+- Схема движения (простая) → SVG
+- Физический эксперимент → generate_image
+- Реальный объект / сложная сцена → generate_image
+- Таблица → обычный HTML <table>
+"""
+
+    system_prompt += visual_guide
+
+    # === ФОРМАТ ПОДБОРКИ ===
     html_format = """
 ### Формат подборки (HTML с CSS-классами):
 
 Подборка должна быть в HTML. Используй ТОЛЬКО разрешённые CSS-классы.
-НЕ используй <script>, <iframe>, inline-стили (style="...") или тег <style>.
+ЗАПРЕЩЕНО: <script>, <iframe>, inline-стили (style="..."), тег <style>.
+ИСКЛЮЧЕНИЕ: inline SVG разрешён (атрибуты stroke, fill, font-size — НЕ style="...").
 
 #### Структура одной задачи:
 <div class="task-card">
   <div class="task-number">№1</div>
-  <div class="task-condition">Условие задачи. Формулы внутри текста: $x^2 + y^2 = r^2$</div>
+  [ЧЕРТЁЖ/СХЕМА/КАРТИНКА — если нужен, перед условием]
+  <div class="task-condition">Условие задачи. Формулы: $x^2 + y^2 = r^2$</div>
   <div class="task-hint">Подсказка (если нужна)</div>
   <div class="task-solution">Решение. Блочные формулы: $$S = \\pi r^2$$</div>
   <div class="task-answer">Ответ: 42</div>
 </div>
 
-#### Чертежи (JSXGraph через data-jsxgraph):
-<div class="diagram float-right" data-jsxgraph='{"format":"jsxgraph","board":{"xmin":-5,"xmax":5,"ymin":-5,"ymax":5,"axis":false,"grid":false},"points":[{"id":"A","x":0,"y":0},{"id":"B","x":3,"y":0},{"id":"C","x":0,"y":4}],"elements":[{"type":"segment","points":["A","B"]},{"type":"segment","points":["B","C"]},{"type":"segment","points":["A","C"]}]}'></div>
-
-#### Классы для чертежей:
-- float-right — справа с обтеканием текстом (по умолчанию 300px)
-- float-left — слева с обтеканием текстом
-- small — 220px
-- medium — 320px
-- large — на всю ширину
-
 #### Доступные CSS-классы:
-- task-card — карточка задачи (рамка, отступы, тень)
-- task-number — номер задачи (зелёный, жирный, с подчёркиванием)
+- task-card — карточка задачи (рамка, отступы)
+- task-number — номер задачи (зелёный, жирный)
 - task-condition — условие задачи
-- task-hint — подсказка (жёлтый фон, левая полоса)
+- task-hint — подсказка (жёлтый фон)
 - task-solution — решение
 - task-answer — ответ (жирный, с разделителем)
-- diagram — контейнер чертежа
+- diagram — контейнер чертежа/схемы/картинки
+- diagram float-right — справа с обтеканием (ИСПОЛЬЗУЙ ПО УМОЛЧАНИЮ)
+- diagram float-left — слева с обтеканием
+- diagram small — 220px
+- diagram medium — 320px
+- diagram large — на всю ширину
+- diagram inline — встроенный в текст
 - two-columns — сетка из двух колонок
 - task-grid — адаптивная сетка задач
 
 #### Правила:
 1. Каждая задача — в отдельном task-card
-2. Чертежи ставь ВНУТЬ task-card, перед task-condition
-3. Для простых чертежей используй float-right (текст обтекает слева)
+2. Визуальные элементы ставь ВНУТРИ task-card, ПЕРЕД task-condition
+3. По умолчанию используй diagram float-right (компактно, текст обтекает)
 4. Формулы: $...$ для инлайн, $$...$$ для блочных
 5. Нумерация задач сквозная: №1, №2, №3...
 
@@ -151,10 +264,101 @@ def build_system_prompt(chat, user_message):
 3. Если пользователь просто задаёт вопрос — отвечай текстом без вызова функции.
 4. Формулы в LaTeX: $...$ для инлайн, $$...$$ для блочных.
 5. Не используй <script>, <iframe>, inline-стили или <style>.
+6. Если нужна картинка — сначала вызови generate_image, дождись URL, затем включи его в update_collection.
 """
     system_prompt += rules
 
     return system_prompt
+
+
+def process_chat_with_tools(chat_id, messages, max_iterations=5):
+    """
+    Мульти-тур чат с обработкой tool calls.
+    Поддерживает последовательные вызовы инструментов (generate_image → update_collection).
+    """
+    collection_updated = False
+    collection_content = None
+    generated_images = []
+
+    result = None
+
+    for iteration in range(max_iterations):
+        result = chat_with_ai(messages, tools=TOOLS, temperature=0.7)
+
+        if not result['tool_calls']:
+            break
+
+        # Получаем raw tool_calls с ID
+        raw_msg = result['raw']['choices'][0]['message'] if result.get('raw') else {}
+        tool_calls_raw = raw_msg.get('tool_calls', [])
+
+        # Добавляем assistant message с tool_calls
+        assistant_msg = {
+            'role': 'assistant',
+            'content': result['text'] or '',
+        }
+        if tool_calls_raw:
+            assistant_msg['tool_calls'] = tool_calls_raw
+        messages.append(assistant_msg)
+
+        has_update_collection = False
+
+        for i, tc in enumerate(result['tool_calls']):
+            # Получаем ID из raw
+            tool_call_id = ''
+            if i < len(tool_calls_raw):
+                tool_call_id = tool_calls_raw[i].get('id', '')
+
+            tool_result = None
+
+            if tc['name'] == 'update_collection':
+                has_update_collection = True
+                content = tc['args'].get('content', '')
+                if content:
+                    update_chat_collection(chat_id, content)
+                    collection_updated = True
+                    collection_content = content
+                    tool_result = {'success': True, 'message': 'Подборка обновлена'}
+                else:
+                    tool_result = {'error': 'Пустое содержимое подборки'}
+
+            elif tc['name'] == 'generate_image':
+                prompt = tc['args'].get('prompt', '')
+                if not prompt:
+                    tool_result = {'error': 'Пустой промпт для генерации'}
+                else:
+                    print(f"[CHAT DEBUG] Generating image: {prompt[:100]}...")
+                    image_url = generate_image_via_venice(prompt)
+                    if image_url:
+                        generated_images.append(image_url)
+                        tool_result = {'success': True, 'url': image_url}
+                        print(f"[CHAT DEBUG] Image generated: {image_url}")
+                    else:
+                        tool_result = {'error': 'Не удалось сгенерировать изображение. Создай подборку без картинки.'}
+
+            else:
+                tool_result = {'error': f'Неизвестный инструмент: {tc["name"]}'}
+
+            # Добавляем результат инструмента
+            messages.append({
+                'role': 'tool',
+                'tool_call_id': tool_call_id,
+                'name': tc['name'],
+                'content': json.dumps(tool_result, ensure_ascii=False)
+            })
+
+        # Если был вызван update_collection — делаем последний запрос без tools для текстового ответа
+        if has_update_collection:
+            result = chat_with_ai(messages, tools=None, temperature=0.7)
+            break
+
+    return {
+        'text': result['text'] if result else '',
+        'collection_updated': collection_updated,
+        'collection_content': collection_content,
+        'generated_images': generated_images
+    }
+
 
 @chat_bp.route('/chat')
 @login_required
@@ -238,36 +442,25 @@ def chat_send(chat_id):
 
     messages = [{"role": "system", "content": system_prompt}] + history
 
-    # Вызываем AI
-    result = chat_with_ai(messages, tools=UPDATE_COLLECTION_TOOL, temperature=0.7)
+    # === МУЛЬТИ-ТУР ВЫЗОВ С ИНСТРУМЕНТАМИ ===
+    tool_result = process_chat_with_tools(chat_id, messages)
 
-    assistant_text = result['text']
-    collection_updated = False
-    new_collection = None
+    assistant_text = tool_result['text']
+    collection_updated = tool_result['collection_updated']
 
     print(f"[CHAT DEBUG] Assistant text length: {len(assistant_text)}")
-    print(f"[CHAT DEBUG] Tool calls: {result['tool_calls']}")
+    print(f"[CHAT DEBUG] Collection updated: {collection_updated}")
+    print(f"[CHAT DEBUG] Generated images: {len(tool_result['generated_images'])}")
 
-    # Обрабатываем tool_calls
-    for tc in result['tool_calls']:
-        if tc['name'] == 'update_collection':
-            new_collection = tc['args'].get('content', '')
-            if new_collection:
-                update_chat_collection(chat_id, new_collection)
-                collection_updated = True
-              
     # Если ИИ вернул tool_call без текста — добавляем заглушку
     if not assistant_text.strip() and collection_updated:
         assistant_text = "Подборка обновлена ✅ Переключитесь на вкладку «Подборка»."
 
-    # Fallback: если tool_calls не было, но текст содержит Markdown-подборку
-    # (ИИ мог просто вернуть Markdown без вызова функции)
+    # Fallback: если tool_calls не было, но текст содержит HTML-подборку
     if not collection_updated and assistant_text and len(assistant_text) > 100:
-        # Проверяем, похож ли ответ на подборку (есть нумерованные задачи)
         if looks_like_collection(assistant_text):
             update_chat_collection(chat_id, assistant_text)
             collection_updated = True
-            # Оставляем краткое пояснение вместо полного дублирования
             assistant_text = "Подборка обновлена. Смотрите вкладку «Подборка»."
 
     # Если ответ совсем пустой — выдаём понятное сообщение
@@ -290,8 +483,14 @@ def chat_send(chat_id):
 
 
 def looks_like_collection(text):
-    """Проверяет, похож ли текст на подборку задач."""
-    # Есть нумерованные задачи (1. 2. 3. или Задача 1 и т.д.)
+    """Проверяет, похож ли текст на подборку задач (HTML или Markdown)."""
+    # HTML-паттерны
+    has_task_cards = '<div class="task-card"' in text
+    has_task_number = '<div class="task-number"' in text
+    if has_task_cards or has_task_number:
+        return True
+
+    # Markdown-паттерны
     numbered = len(re.findall(r'^\s*\d+[\.$$]\s', text, re.MULTILINE))
     has_task_word = bool(re.search(r'(?i)задач[аиу]|задание|пример|вариант', text))
     return numbered >= 2 or (has_task_word and len(text) > 200)
