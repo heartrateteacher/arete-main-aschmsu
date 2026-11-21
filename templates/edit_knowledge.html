@@ -63,8 +63,31 @@
     <button type="submit" class="btn btn-success">Сохранить</button>
 </form>
 
+<!-- Модальное окно для изображений -->
+<div id="imageModal" class="modal-overlay" onclick="closeImageModal(event)" style="display:none;">
+    <div class="modal-card" onclick="event.stopPropagation()" style="max-width:700px; max-height:85vh; overflow-y:auto;">
+        <div class="modal-header">
+            <span>🖼 Вставить изображение</span>
+            <span class="modal-close" onclick="closeImageModal()">&times;</span>
+        </div>
+        <div class="modal-body">
+            <div style="text-align: center; margin-bottom: 20px;">
+                <label class="btn btn-secondary btn-sm">
+                    📁 Загрузить файл
+                    <input type="file" id="imageFileInput" accept="image/*" hidden onchange="uploadImage()">
+                </label>
+            </div>
+            <div id="imageGallery" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 15px;">
+                <p style="text-align:center; color:#888; grid-column:1/-1;">Загрузка...</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+
 <script>
 var selectedTags = [];
+var currentImageEditor = 'content'; // Для knowledge
 
 document.addEventListener('DOMContentLoaded', function() {
     // Загружаем существующие теги
@@ -203,7 +226,6 @@ async function fetchSuggestions(query) {
         
         if (!response.ok) {
             console.error('API error:', response.status, response.statusText);
-            // Если 404 — роут не найден, проверь admin.py
             if (response.status === 404) {
                 suggestionsDiv.innerHTML = '<div class="suggestion-hint">API не найден. Проверьте, что роут /admin/api/knowledge_keywords существует в admin.py</div>';
                 suggestionsDiv.style.display = 'block';
@@ -247,6 +269,122 @@ async function fetchSuggestions(query) {
         suggestionsDiv.innerHTML = '<div class="suggestion-hint">Ошибка загрузки: ' + err.message + '</div>';
         suggestionsDiv.style.display = 'block';
     }
+}
+
+// === ИЗОБРАЖЕНИЯ ===
+function openImageModal(editorName) {
+    currentImageEditor = editorName || 'content';
+    document.getElementById('imageModal').style.display = 'flex';
+    loadImageGallery();
+}
+
+function closeImageModal(e) {
+    var modal = document.getElementById('imageModal');
+    if (!e || e.target === modal) {
+        modal.style.display = 'none';
+        document.getElementById('imageFileInput').value = '';
+    }
+}
+
+function loadImageGallery() {
+    var gallery = document.getElementById('imageGallery');
+    gallery.innerHTML = '<p style="text-align:center; color:#888; grid-column:1/-1;">Загрузка...</p>';
+
+    fetch('/admin/images')
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            gallery.innerHTML = '';
+
+            if (!data.images || data.images.length === 0) {
+                gallery.innerHTML = '<p style="text-align:center; color:#888; grid-column:1/-1;">Нет загруженных изображений</p>';
+                return;
+            }
+
+            data.images.forEach(function(img) {
+                var div = document.createElement('div');
+                div.className = 'image-gallery-item';
+                div.onclick = function() { insertImageUrl(img.url); };
+                div.innerHTML = '<img src="' + img.url + '" alt="' + img.filename + '"><span class="image-filename">' + img.filename + '</span>';
+                gallery.appendChild(div);
+            });
+        })
+        .catch(function(err) {
+            gallery.innerHTML = '<p style="text-align:center; color:#dc3545; grid-column:1/-1;">Ошибка загрузки</p>';
+        });
+}
+
+function uploadImage() {
+    var fileInput = document.getElementById('imageFileInput');
+    if (!fileInput.files || !fileInput.files[0]) {
+        alert('Выберите файл');
+        return;
+    }
+
+    var file = fileInput.files[0];
+    var maxSize = 5 * 1024 * 1024; // 5 MB
+
+    if (file.size > maxSize) {
+        alert('Файл слишком большой. Максимум 5 MB');
+        return;
+    }
+
+    var formData = new FormData();
+    formData.append('file', file);
+
+    var uploadBtn = document.querySelector('label[for="imageFileInput"]');
+    if (uploadBtn) {
+        uploadBtn.disabled = true;
+        uploadBtn.textContent = 'Загрузка...';
+    }
+
+    fetch('/admin/upload-image', {
+        method: 'POST',
+        body: formData
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+        if (uploadBtn) {
+            uploadBtn.disabled = false;
+            uploadBtn.textContent = '📁 Загрузить файл';
+        }
+
+        if (data.error) {
+            alert('Ошибка: ' + data.error);
+            return;
+        }
+
+        // Вставляем ссылку в редактор
+        insertImageUrl(data.url);
+    })
+    .catch(function(err) {
+        if (uploadBtn) {
+            uploadBtn.disabled = false;
+            uploadBtn.textContent = '📁 Загрузить файл';
+        }
+        alert('Ошибка загрузки');
+    });
+}
+
+function insertImageUrl(url) {
+    var textarea = document.getElementById('input-content');
+    if (!textarea) {
+        alert('Ошибка: редактор не найден');
+        return;
+    }
+
+    var start = textarea.selectionStart;
+    var end = textarea.selectionEnd;
+    var text = textarea.value;
+
+    // Вставляем как Markdown-ссылку
+    var imgHtml = '\n\n![Изображение](' + url + ')\n\n';
+
+    textarea.value = text.substring(0, start) + imgHtml + text.substring(end);
+    textarea.selectionStart = textarea.selectionEnd = start + imgHtml.length;
+    textarea.focus();
+
+    closeImageModal();
+    renderEditorPreview('content');
 }
 </script>
 
@@ -313,6 +451,33 @@ async function fetchSuggestions(query) {
     color: var(--text-muted);
     font-size: 0.85em;
     font-style: italic;
+}
+
+.image-gallery-item {
+    cursor: pointer;
+    border: 2px solid transparent;
+    border-radius: 8px;
+    overflow: hidden;
+    transition: all 0.2s;
+}
+.image-gallery-item:hover {
+    border-color: var(--primary-green);
+    transform: scale(1.05);
+}
+.image-gallery-item img {
+    width: 100%;
+    height: 150px;
+    object-fit: cover;
+    display: block;
+}
+.image-filename {
+    display: block;
+    font-size: 0.8em;
+    color: var(--text-muted);
+    padding: 8px;
+    text-align: center;
+    background: #f8f9fa;
+    word-break: break-all;
 }
 </style>
 {% endblock %}
