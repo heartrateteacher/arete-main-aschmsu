@@ -2004,22 +2004,25 @@ async function downloadCollectionAsPDF(filename) {
     doc.write('<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/jsxgraph@1.8.0/distrib/jsxgraph.css">');
     // Print-стили
     doc.write('<style>');
-    doc.write('body { font-family: "Times New Roman", serif; font-size: 12pt; line-height: 1.5; margin: 0; padding: 2cm; color: #000; background: #fff; }');
-    doc.write('h1, h2, h3 { page-break-after: avoid; color: #000; }');
-    doc.write('.task-card { break-inside: avoid; page-break-inside: avoid; margin-bottom: 20px; border: 1px solid #ccc; padding: 15px; border-radius: 4px; }');
+    doc.write('@page { margin: 1.5cm; size: A4; }');
+    doc.write('@top-right { content: none; }');
+    doc.write('@bottom-right { content: none; }');
+    doc.write('body { font-family: "Times New Roman", serif; font-size: 12pt; line-height: 1.5; margin: 0; padding: 0; color: #000; background: #fff; }');
+    doc.write('.task-card { break-inside: avoid; page-break-inside: avoid; margin-bottom: 12px; border: 1px solid #ccc; padding: 12px 15px; border-radius: 4px; }');
     doc.write('.no-print, .editor-tabs, .action-bar, .modal-overlay { display: none !important; }');
-    doc.write('.diagram { max-width: 100%; margin: 15px 0; }');
-    doc.write('.diagram.float-right, .diagram.float-left { float: none; max-width: 400px; margin: 15px auto; }');
+    doc.write('.diagram { max-width: 100%; margin: 10px 0; }');
+    doc.write('.diagram.float-right, .diagram.float-left { float: none; max-width: 400px; margin: 10px auto; }');
     doc.write('img { max-width: 100%; height: auto; }');
     doc.write('svg { max-width: 100%; height: auto; }');
-    doc.write('.task-number { font-weight: bold; color: #2c5f2d; margin-bottom: 10px; }');
-    doc.write('.task-answer { font-weight: bold; margin-top: 10px; padding-top: 10px; border-top: 1px dashed #ccc; }');
-    doc.write('.task-hint { background: #fff8e1; padding: 10px 15px; border-left: 3px solid #ffc107; margin: 10px 0; }');
-    doc.write('.two-columns { grid-template-columns: 1fr 1fr; display: grid; gap: 20px; }');
-    doc.write('@page { margin: 2cm; size: A4; }');
+    doc.write('.task-number { font-weight: bold; color: #2c5f2d; margin-bottom: 8px; padding-bottom: 4px; border-bottom: 1px solid #e8f5e9; }');
+    doc.write('.task-answer { font-weight: bold; margin-top: 8px; padding-top: 8px; border-top: 1px dashed #ccc; }');
+    doc.write('.task-hint { background: #fff8e1; padding: 8px 12px; border-left: 3px solid #ffc107; margin: 8px 0; }');
+    doc.write('.two-columns { grid-template-columns: 1fr 1fr; display: grid; gap: 15px; }');
+    doc.write('h1 { text-align: center; margin: 0 0 20px 0; font-size: 18pt; font-weight: bold; color: #2c5f2d; page-break-after: avoid; }');
+    doc.write('.task-card { page-break-inside: avoid; break-inside: avoid; }');
     doc.write('</style>');
     doc.write('</head><body>');
-    doc.write('<h1 style="text-align: center; margin-bottom: 20pt; font-size: 18pt;">' + (filename || 'Подборка') + '</h1>');
+    doc.write('<h1>' + (filename || 'Подборка') + '</h1>');
     doc.write(contentHTML);
     doc.write('</body></html>');
     doc.close();
@@ -2040,7 +2043,16 @@ async function downloadCollectionAsPDF(filename) {
                 document.body.removeChild(iframe);
             }
         }, 2000);
-    }, 1500);
+    }, 1000);
+}
+
+// Получить название подборки из UI
+function getCollectionFilename() {
+    var titleInput = document.getElementById('collectionTitleInput') ||
+                     document.getElementById('chatTitleInput') ||
+                     document.getElementById('collectionTitle');
+    var title = titleInput ? titleInput.value.trim() : '';
+    return title || 'Подборка';
 }
 
 // Получить название подборки из UI
