@@ -2,22 +2,34 @@
 {% block title %}{{ assignment.title or 'Подборка для группы' }}{% endblock %}
 
 {% block content %}
-<h2 class="no-print">Подборка для группы</h2>
-
-<div class="no-print" style="background:#f8f9fa; padding:15px; border-radius:5px; margin-bottom:20px;">
-    <p style="margin:0;"><strong>Группа:</strong> {{ assignment.group_name }}</p>
-    <p style="margin:0;"><strong>Дата отправки:</strong> {{ assignment.assigned_date[:16] if assignment.assigned_date else '' }}</p>
-    <p style="margin:0;"><strong>Статус:</strong>
-        {% if assignment.status == 'assigned' %}🆕 Новая{% elif assignment.status == 'viewed' %}👁 Просмотрена{% else %}{{ assignment.status }}{% endif %}
-    </p>
+<div class="page-back">
+    <a href="/my/groups/{{ assignment.group_id }}" class="back-link">← Назад к группе</a>
 </div>
 
-<!-- Заголовок для печати -->
-<div id="print-content" style="display:none;">
-    <h1 style="text-align:center; margin-bottom:20px;">{{ assignment.title or 'Подборка' }}</h1>
-</div>
+<div class="content-card">
+    <div class="info-strip">
+        <div class="info-item">
+            <span class="info-label">Группа:</span>
+            <span class="info-value">{{ assignment.group_name }}</span>
+        </div>
+        <div class="info-item">
+            <span class="info-label">Дата:</span>
+            <span class="info-value">{{ assignment.assigned_date.strftime('%d.%m.%Y %H:%M') if assignment.assigned_date else '' }}</span>
+        </div>
+        <div class="info-item">
+            <span class="info-label">Статус:</span>
+            <span class="info-value">
+                {% if assignment.status == 'assigned' %}🆕 Новая
+                {% elif assignment.status == 'viewed' %}👁 Просмотрена
+                {% else %}{{ assignment.status }}{% endif %}
+            </span>
+        </div>
+    </div>
 
-<div class="form-group">
+    <div id="print-content" style="display:none;">
+        <h1 style="text-align:center; margin-bottom:20px;">{{ assignment.title or 'Подборка' }}</h1>
+    </div>
+
     <div class="editor-wrapper">
         <div class="editor-tabs no-print">
             <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'coll', 'preview')">Просмотр</button>
@@ -31,11 +43,10 @@
             </div>
         </div>
     </div>
-</div>
 
-<div class="action-bar no-print" style="margin-top:15px;">
-    <button type="button" onclick="printWithFilename('{{ assignment.title | e }}')" class="btn btn-info">Печать / PDF</button>
-    <a href="/my/groups/{{ assignment.group_id }}" class="btn btn-secondary">← Назад к группе</a>
+    <div class="action-bar no-print">
+        <button type="button" onclick="printWithFilename('{{ assignment.title | e }}')" class="btn btn-info">Печать / PDF</button>
+    </div>
 </div>
 
 <script>
