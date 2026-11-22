@@ -54,6 +54,7 @@ h2 { font-size: 1.75rem; margin-bottom: 1.5rem; }
     transition: var(--transition);
     text-decoration: none;
     min-height: 42px;
+    white-space: nowrap;
 }
 
 .form-control {
