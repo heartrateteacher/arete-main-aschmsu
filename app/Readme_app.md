@@ -1,4 +1,3 @@
-
 # Папка app/ — ядро приложения
 
 Содержит всю серверную логику: инициализацию Flask, конфигурацию, работу с БД, модели данных и маршруты.
@@ -12,6 +11,8 @@
 Конфигурация. Берёт значения из переменных окружения:
 - `SECRET_KEY`, `DATABASE_URL`, `VENICE_API_KEY`, `MODEL_NAME`, `EMBEDDING_MODEL`
 - `SUPABASE_KEY`, `SUPABASE_URL`, `SUPABASE_STORAGE_BUCKET`
+- `IMAGE_MODEL` — модель генерации изображений (Venice.ai)
+- `IMAGE_API_URL` — URL API генерации изображений
 
 ### `db.py`
 **Самый объёмный файл.** Содержит:
@@ -26,10 +27,12 @@
 
 ### `ai.py`
 Обёртки для Venice.ai API:
-- `query_ai_raw()`, `query_ai()`, `ask_ai_chat()`
+- `query_ai_raw()`, `query_ai()`, `ask_ai_chat()` — текстовый чат
 - `chat_with_ai()` — мульти-тур чат с поддержкой vision и function calling
+- `generate_image_via_venice()` — генерация изображений, загрузка в Supabase Storage
 - `get_embedding()` — embeddings для векторного поиска
 - `cosine_similarity()` — косинусное сходство через NumPy
+- Подробное логирование (`[AI DEBUG]`, `[IMAGE DEBUG]`)
 
 ### `utils.py`
 - `normalize_keywords()` — нормализация ключевых слов
