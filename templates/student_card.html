@@ -238,7 +238,7 @@
             <div class="assignment-card">
                 <div class="assignment-header">
                     <span class="assignment-title">{{ a.title }}</span>
-                    <span class="assignment-date">{{ a.assigned_date[:10] }}</span>
+                    <span class="assignment-date">{{ a.assigned_date.strftime('%d.%m.%Y') if a.assigned_date else '' }}</span>
                 </div>
                 <div class="assignment-status">
                     {% if a.status == 'assigned' %}
