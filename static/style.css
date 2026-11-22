@@ -118,12 +118,14 @@ h2 { font-size: 1.75rem; margin-bottom: 1.5rem; }
 .menu-toggle { display: none; font-size: 24px; cursor: pointer; color: white; padding: 5px; }
 .icon-user { width: 26px; height: 26px; fill: white; vertical-align: middle; }
 
+/* Шапка чата*/
 /* Шапка */
 .chat-top-bar { 
     display: flex; 
     flex-direction: column; 
     gap: 12px;
     margin-bottom: 12px; 
+    padding: 0 0 12px 0;
 }
 
 /* Первая строка: навигация */
@@ -131,6 +133,7 @@ h2 { font-size: 1.75rem; margin-bottom: 1.5rem; }
     display: flex; 
     justify-content: space-between; 
     align-items: center; 
+    width: 100%;
 }
 
 .chat-back-btn { 
@@ -148,14 +151,12 @@ h2 { font-size: 1.75rem; margin-bottom: 1.5rem; }
 .chat-actions-row { 
     display: flex; 
     gap: 8px; 
-    align-items: center;
+    align-items: center; 
     flex-wrap: wrap;
 }
 
-.chat-actions-row .form-control,
-.chat-actions-row .btn {
-    align-items: center;
-    padding: 10px 16px;
+.chat-actions-row .form-control {
+    min-width: 200px;
 }
 
 /* Название чата */
