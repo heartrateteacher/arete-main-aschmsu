@@ -2,19 +2,17 @@
 {% block title %}Мои группы{% endblock %}
 
 {% block content %}
-<h2>Мои группы</h2>
+<div class="page-header">
+    <h2>Мои группы</h2>
+</div>
 
 {% if groups %}
-<div class="groups-list">
+<div class="cards-grid">
     {% for group in groups %}
-    <div class="group-card">
+    <div class="card-item">
         <h3>{{ group.name }}</h3>
-        <p class="group-info">
-            <span>Учеников: {{ group.student_count or 0 }}</span>
-        </p>
-        <div class="group-actions">
-            <a href="/my/student/groups/{{ group.id }}" class="btn btn-secondary">Подробнее</a>
-        </div>
+        <p class="card-info-text">Учеников: {{ group.student_count or 0 }}</p>
+        <a href="/my/student/groups/{{ group.id }}" class="btn btn-secondary btn-sm">Подробнее</a>
     </div>
     {% endfor %}
 </div>
