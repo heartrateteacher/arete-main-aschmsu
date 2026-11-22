@@ -18,7 +18,7 @@
                 <span>{{ c.created_at.strftime('%d.%m.%Y') if c.created_at else '' }}</span>
             </div>
         </a>
-        <div class="card-actions no-print">
+        <div class="card-actions no-print" style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px;">
             <a href="/my/collections/{{ c.id }}" class="btn btn-sm btn-outline" title="Открыть и редактировать">
                 Открыть
             </a>
@@ -31,10 +31,10 @@
             <a href="/my/collections/{{ c.id }}/export/html" class="btn btn-sm btn-outline" title="Скачать как HTML">
                 ⬇ HTML
             </a>
-            <button class="btn btn-sm btn-outline" onclick="openAssignFromCollections({{ c.id }}, '{{ c.title|e }}')">
+            <button class="btn btn-sm btn-outline" onclick="openAssignFromCollections({{ c.id }}, '{{ c.title|e }}')" title="Отправить ученикам">
                 📤 Отправить
             </button>
-            <a href="/my/collections/delete/{{ c.id }}" class="btn btn-sm btn-link" onclick="return confirm('Удалить подборку?')">
+            <a href="/my/collections/delete/{{ c.id }}" class="btn btn-sm btn-link" onclick="return confirm('Удалить подборку?')" title="Удалить">
                 Удалить
             </a>
         </div>
