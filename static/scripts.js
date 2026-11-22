@@ -2075,3 +2075,26 @@ function getCollectionFilename() {
         return 'Подборка';
     }
 }
+
+// === ПЕЧАТЬ PDF БЕЗ СОХРАНЕНИЯ ===
+function printChatWithoutSaving() {
+    // 1. Берем название подборки, если оно есть, иначе — название чата
+    var title = document.getElementById('collectionTitleInput').value.trim() || 
+                document.getElementById('chatTitleInput').value.trim() || 
+                'Подборка';
+    
+    // 2. Берем контент из редактора
+    var content = document.getElementById('input-collection').value;
+    
+    if (!content.trim()) {
+        alert('Подборка пуста');
+        return;
+    }
+    
+    // 3. Заполняем скрытую форму
+    document.getElementById('printTitleHidden').value = title;
+    document.getElementById('printContentHidden').value = content;
+    
+    // 4. Отправляем форму в новую вкладку
+    document.getElementById('printChatForm').submit();
+}
