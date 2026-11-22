@@ -87,7 +87,7 @@
             </div>
             <div class="collection-actions">
                 <button onclick="saveCollectionEdit()" class="btn btn-sm btn-success" id="saveCollectionBtn">💾 Сохранить</button>
-                <button onclick="downloadCollectionAsPDF(getCollectionFilename())" class="btn btn-sm btn-info">📄 PDF</button>
+                <button onclick="downloadCollectionAsPDF(document.getElementById('collectionTitleInput').value)" class="btn btn-sm btn-info">📄 PDF</button>
                 <button onclick="saveToCollections()" class="btn btn-sm btn-primary">⬇ В мои материалы</button>
             </div>
         </div>
