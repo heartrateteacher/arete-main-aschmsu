@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ coll.title }}</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/jsxgraph@1.8.0/distrib/jsxgraph.css">
+    <script src="https://cdn.jsdelivr.net/npm/jsxgraph@1.8.0/distrib/jsxgraphcore.js"></script>
+    <script>
+        window.MathJax = {
+            tex: {
+                inlineMath: [['$', '$'], ['\$$', '\$$']],
+                displayMath: [['$$', '$$'], ['\$$', '\$$']]
+            },
+            options: {
+                skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'button', 'option']
+            }
+        };
+    </script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg-full.js"></script>
+    <style>
+        body {
+            font-family: "Times New Roman", serif;
+            font-size: 12pt;
+            line-height: 1.5;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 2cm;
+            color: #000;
+            background: #fff;
+        }
+        h1 { text-align: center; margin-bottom: 20pt; font-size: 18pt; }
+        .task-card {
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            padding: 15px;
+            margin-bottom: 20px;
+            page-break-inside: avoid;
+            break-inside: avoid;
+        }
+        .task-number {
+            font-weight: bold;
+            font-size: 1.1em;
+            color: #2c5f2d;
+            margin-bottom: 10px;
+            padding-bottom: 5px;
+            border-bottom: 2px solid #e8f5e9;
+        }
+        .task-condition { margin-bottom: 15px; line-height: 1.6; }
+        .task-hint {
+            background: #fff8e1;
+            padding: 10px 15px;
+            border-left: 3px solid #ffc107;
+            margin: 10px 0;
+            font-size: 0.95em;
+            color: #666;
+        }
+        .task-solution { margin: 10px 0; line-height: 1.6; }
+        .task-answer {
+            font-weight: bold;
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px dashed #ccc;
+            color: #2e7d32;
+        }
+        .diagram {
+            margin: 15px 0;
+            border: 1px solid #e0e0e0;
+            border-radius: 4px;
+            overflow: hidden;
+            background: #fafafa;
+            max-width: 100%;
+        }
+        .diagram.float-right { float: right; margin: 0 0 15px 15px; max-width: 40%; width: 280px; }
+        .diagram.float-left { float: left; margin: 0 15px 15px 0; max-width: 40%; width: 280px; }
+        .diagram.small { width: 220px; max-width: 30%; }
+        .diagram.medium { width: 320px; max-width: 50%; }
+        .diagram.large { width: 100%; max-width: 100%; }
+        .task-card::after { content: ''; display: block; clear: both; }
+        img { max-width: 100%; height: auto; }
+        svg { max-width: 100%; height: auto; }
+        .two-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .task-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 15px; }
+        .jsxgraph-container { width: 100% !important; min-height: 200px !important; }
+        .no-print { display: none !important; }
+        @page { margin: 2cm; size: A4; }
+        @media print {
+            body { margin: 0; padding: 0; max-width: 100%; }
+            .diagram.float-right, .diagram.float-left {
+                float: none;
+                max-width: 400px;
+                margin: 15px auto;
+            }
+        }
+    </style>
+</head>
+<body>
+    <h1>{{ coll.title }}</h1>
+    <div id="collectionContent">{{ coll.content | safe }}</div>
+
+    <script>
+        // Рендерим JSXGraph после загрузки
+        window.addEventListener('load', function() {
+            // Ждём MathJax
+            var mathJaxPromise = new Promise(function(resolve) {
+                if (window.MathJax && window.MathJax.typesetPromise) {
+                    MathJax.typesetPromise([document.body]).then(resolve).catch(resolve);
+                } else {
+                    setTimeout(resolve, 500);
+                }
+            });
+
+            mathJaxPromise.then(function() {
+                // Рендерим JSXGraph
+                document.querySelectorAll('[data-jsxgraph]').forEach(function(block) {
+                    try {
+                        var jsonStr = block.getAttribute('data-jsxgraph');
+                        jsonStr = jsonStr.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+                        var config = JSON.parse(jsonStr);
+                        if (config.format !== 'jsxgraph') return;
+
+                        var id = 'jsx-' + Math.random().toString(36).substr(2, 9);
+                        block.id = id;
+                        block.className = (block.className || '') + ' jsxgraph-container';
+                        block.style.minHeight = config.height || '300px';
+                        block.innerHTML = '';
+
+                        var boardOpts = {
+                            boundingbox: [config.board.xmin, config.board.ymax, config.board.xmax, config.board.ymin],
+                            axis: config.board.axis || false,
+                            grid: config.board.grid || false,
+                            showNavigation: false,
+                            showCopyright: false,
+                            pan: {x: false, y: false},
+                            zoom: {wheel: false}
+                        };
+                        if (config.board.aspectRatio !== undefined) {
+                            boardOpts.aspectRatio = config.board.aspectRatio;
+                        }
+
+                        var board = JXG.JSXGraph.initBoard(id, boardOpts);
+                        var elements = {};
+
+                        if (config.points) {
+                            config.points.forEach(function(p) {
+                                elements[p.id] = board.create('point', [p.x, p.y], {
+                                    name: p.name || p.id,
+                                    size: p.size || 3,
+                                    fixed: p.fixed !== false,
+                                    strokeColor: p.color || '#4a7c59',
+                                    fillColor: p.color || '#4a7c59',
+                                    withLabel: p.withLabel !== false
+                                });
+                            });
+                        }
+
+                        if (config.elements) {
+                            config.elements.forEach(function(el) {
+                                try {
+                                    var pts = el.points ? el.points.map(function(id) { return elements[id]; }) : [];
+                                    var style = el.style || {};
+
+                                    switch(el.type) {
+                                        case 'segment':
+                                            if (pts.length >= 2) board.create('segment', [pts[0], pts[1]], style);
+                                            break;
+                                        case 'line':
+                                            if (pts.length >= 2) board.create('line', [pts[0], pts[1]], style);
+                                            break;
+                                        case 'circle':
+                                            var center = elements[el.center] || pts[0];
+                                            if (center) {
+                                                if (el.radius !== undefined) board.create('circle', [center, el.radius], style);
+                                                else if (pts.length >= 2) board.create('circle', [center, pts[1]], style);
+                                            }
+                                            break;
+                                        case 'polygon':
+                                            if (pts.length >= 3) board.create('polygon', pts, style);
+                                            break;
+                                        case 'arc':
+                                            if (pts.length >= 3) board.create('arc', [pts[0], pts[1], pts[2]], style);
+                                            break;
+                                        case 'angle':
+                                            if (pts.length >= 3) {
+                                                board.create('angle', [pts[0], pts[1], pts[2]], {
+                                                    radius: el.radius || 0.5,
+                                                    name: el.name || '',
+                                                    fillColor: 'yellow',
+                                                    fillOpacity: 0.3,
+                                                    strokeColor: 'black',
+                                                    withLabel: true
+                                                });
+                                            }
+                                            break;
+                                        case 'functiongraph':
+                                            if (el.expr) {
+                                                var expr = el.expr;
+                                                board.create('functiongraph', [function(x) {
+                                                    try { return eval(expr); } catch(e) { return 0; }
+                                                }], style);
+                                            }
+                                            break;
+                                        case 'text':
+                                            if (el.x !== undefined && el.y !== undefined && el.text) {
+                                                board.create('text', [el.x, el.y, el.text], style);
+                                            }
+                                            break;
+                                    }
+                                } catch(e) { console.error('Element error:', e); }
+                            });
+                        }
+
+                        if (config.functions) {
+                            config.functions.forEach(function(f) {
+                                var style = f.style || {};
+                                var expr = f.expr;
+                                board.create('functiongraph', [function(x) {
+                                    try { return eval(expr); } catch(e) { return 0; }
+                                }], style);
+                            });
+                        }
+                    } catch(e) {
+                        console.error('JSXGraph error:', e);
+                        block.innerHTML = '<p style="color:#c00; padding:10px;">Ошибка чертежа</p>';
+                    }
+                });
+
+                // Автоматически открываем диалог печати
+                setTimeout(function() {
+                    window.print();
+                }, 1500);
+            });
+        });
+    </script>
+</body>
+</html>
