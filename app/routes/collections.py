@@ -3,6 +3,9 @@ from flask import Response
 import urllib.parse
 from flask_login import login_required, current_user
 from app.models.collections import get_user_collections, save_collection, get_collection, update_collection, delete_collection
+from app.models.groups import get_groups_by_teacher, assign_to_group
+from app.models.students import get_students_by_teacher
+from app.models.collections import assign_collection_to_students
 
 coll_bp = Blueprint('coll', __name__)
 
@@ -185,3 +188,57 @@ def print_collection_page(coll_id):
     if not coll or coll['user_id'] != current_user.id:
         return "Нет доступа", 403
     return render_template('print_collection.html', coll=coll)
+
+
+@coll_bp.route('/my/assign-modal-data')
+@login_required
+def assign_modal_data():
+    """Возвращает список учеников и групп для модального окна отправки."""
+    students = get_students_by_teacher(current_user.id)
+    groups = get_groups_by_teacher(current_user.id)
+    return {
+        'students': [
+            {'id': s['id'], 'name': s['name'], 'grade': s.get('grade')}
+            for s in students
+        ],
+        'groups': [
+            {'id': g['id'], 'name': g['name'], 'student_count': g['student_count']}
+            for g in groups
+        ]
+    }
+
+
+@coll_bp.route('/assign-collection', methods=['POST'])
+@login_required
+def assign_collection_route():
+    """Назначает подборку ученикам и/или группам."""
+    collection_id = request.form.get('collection_id')
+    title = request.form.get('title')
+    student_ids = request.form.getlist('student_ids')
+    group_ids = request.form.getlist('group_ids')
+
+    if not collection_id:
+        return {'success': False, 'message': 'Не указана подборка'}, 400
+
+    # Проверяем, что подборка принадлежит учителю
+    coll = get_collection(collection_id)
+    if not coll or coll['user_id'] != current_user.id:
+        return {'success': False, 'message': 'Нет доступа к подборке'}, 403
+
+    assigned_count = 0
+
+    # Индивидуальным ученикам
+    if student_ids:
+        assign_collection_to_students(current_user.id, collection_id, student_ids, title)
+        assigned_count += len(student_ids)
+
+    # Группам
+    if group_ids:
+        for gid in group_ids:
+            assign_to_group(collection_id, current_user.id, gid, title)
+            assigned_count += 1
+
+    if assigned_count == 0:
+        return {'success': False, 'message': 'Не выбрано получателей'}, 400
+
+    return {'success': True, 'count': assigned_count}
