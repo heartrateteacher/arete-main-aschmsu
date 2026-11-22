@@ -20,25 +20,22 @@
     <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg-full.js"></script>
     <style>
         @page {
-            margin: 1.5cm 1.5cm 1.5cm 1.5cm;
+            margin: 0;
             size: A4;
-            @top-right { content: none; }
-            @bottom-right { content: none; }
         }
         body {
             font-family: "Times New Roman", serif;
             font-size: 12pt;
             line-height: 1.5;
-            max-width: 800px;
-            margin: 0 auto;
-            padding: 0;
+            margin: 0;
+            padding: 1.5cm 1.5cm 1.5cm 1.5cm;
             color: #000;
             background: #fff;
         }
         h1 {
             text-align: center;
-            margin: 0 0 20px 0;
-            font-size: 18pt;
+            margin: 0 0 15px 0;
+            font-size: 16pt;
             font-weight: bold;
             color: #2c5f2d;
         }
@@ -59,11 +56,7 @@
             padding-bottom: 4px;
             border-bottom: 1px solid #e8f5e9;
         }
-        .task-condition { 
-            margin-bottom: 10px; 
-            line-height: 1.6;
-            font-size: 11pt;
-        }
+        .task-condition { margin-bottom: 10px; line-height: 1.6; }
         .task-hint {
             background: #fff8e1;
             padding: 8px 12px;
@@ -72,18 +65,13 @@
             font-size: 0.95em;
             color: #666;
         }
-        .task-solution { 
-            margin: 8px 0; 
-            line-height: 1.6;
-            font-size: 11pt;
-        }
+        .task-solution { margin: 8px 0; line-height: 1.6; }
         .task-answer {
             font-weight: bold;
             margin-top: 8px;
             padding-top: 8px;
             border-top: 1px dashed #ccc;
             color: #2e7d32;
-            font-size: 11pt;
         }
         .diagram {
             margin: 10px 0;
@@ -93,73 +81,18 @@
             background: #fafafa;
             max-width: 100%;
         }
-        .diagram.float-right { 
-            float: right; 
-            margin: 0 0 10px 10px; 
-            max-width: 40%; 
-            width: 280px; 
-        }
-        .diagram.float-left { 
-            float: left; 
-            margin: 0 10px 10px 0; 
-            max-width: 40%; 
-            width: 280px; 
-        }
-        .diagram.small { 
-            width: 220px; 
-            max-width: 30%;
-        }
-        .diagram.medium { 
-            width: 320px; 
-            max-width: 50%;
-        }
-        .diagram.large { 
-            width: 100%; 
-            max-width: 100%;
-        }
-        .task-card::after { 
-            content: ''; 
-            display: block; 
-            clear: both; 
-        }
+        .diagram.float-right { float: none; max-width: 400px; margin: 10px auto; }
+        .diagram.float-left { float: none; max-width: 400px; margin: 10px auto; }
+        .diagram.small { width: 220px; max-width: 30%; }
+        .diagram.medium { width: 320px; max-width: 50%; }
+        .diagram.large { width: 100%; max-width: 100%; }
+        .task-card::after { content: ''; display: block; clear: both; }
         img { max-width: 100%; height: auto; }
         svg { max-width: 100%; height: auto; }
-        .two-columns { 
-            display: grid; 
-            grid-template-columns: 1fr 1fr; 
-            gap: 15px;
-        }
-        .task-grid { 
-            display: grid; 
-            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); 
-            gap: 15px; 
-        }
-        .jsxgraph-container { 
-            width: 100% !important; 
-            min-height: 150px !important; 
-        }
+        .two-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+        .task-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 15px; }
+        .jsxgraph-container { width: 100% !important; min-height: 150px !important; }
         .no-print { display: none !important; }
-        
-        @media print {
-            body { 
-                margin: 0; 
-                padding: 0; 
-                max-width: 100%; 
-            }
-            .diagram.float-right, 
-            .diagram.float-left { 
-                float: none; 
-                max-width: 400px; 
-                margin: 10px auto; 
-            }
-            h1 { 
-                page-break-after: avoid; 
-            }
-            .task-card { 
-                page-break-inside: avoid; 
-                break-inside: avoid; 
-            }
-        }
     </style>
 </head>
 <body>
@@ -167,9 +100,7 @@
     <div id="collectionContent">{{ coll.content | safe }}</div>
 
     <script>
-        // Рендерим JSXGraph после загрузки
         window.addEventListener('load', function() {
-            // Ждём MathJax
             var mathJaxPromise = new Promise(function(resolve) {
                 if (window.MathJax && window.MathJax.typesetPromise) {
                     MathJax.typesetPromise([document.body]).then(resolve).catch(resolve);
@@ -179,7 +110,6 @@
             });
 
             mathJaxPromise.then(function() {
-                // Рендерим JSXGraph
                 document.querySelectorAll('[data-jsxgraph]').forEach(function(block) {
                     try {
                         var jsonStr = block.getAttribute('data-jsxgraph');
@@ -293,7 +223,6 @@
                     }
                 });
 
-                // Автоматически открываем диалог печати
                 setTimeout(function() {
                     window.print();
                 }, 1000);
