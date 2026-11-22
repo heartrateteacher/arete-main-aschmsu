@@ -58,7 +58,7 @@ def export_collection(coll_id, format):
         return Response(
             md_content,
             mimetype='text/markdown; charset=utf-8',
-            headers={'Content-disposition': f'attachment; filename="{title}.md"'}
+            headers={'Content-disposition': 'attachment; filename="{}"'.format(title + '.md')}
         )
     
     elif format == 'html':
@@ -169,10 +169,11 @@ window.addEventListener('load', function() {{
         return Response(
             html_content,
             mimetype='text/html; charset=utf-8',
-            headers={'Content-disposition': f'attachment; filename="{title}.html"'}
+            headers={'Content-disposition': 'attachment; filename="{}"'.format(title + '.html')}
         )
     
     return "Неподдерживаемый формат", 400
+
 
 @coll_bp.route('/my/collections/<int:coll_id>/print')
 @login_required
