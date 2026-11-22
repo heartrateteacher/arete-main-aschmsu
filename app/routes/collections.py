@@ -1,5 +1,6 @@
 from flask import Blueprint, render_template, redirect, request
 from flask import Response
+import urllib.parse
 from flask_login import login_required, current_user
 from app.models.collections import get_user_collections, save_collection, get_collection, update_collection, delete_collection
 
@@ -53,16 +54,16 @@ def export_collection(coll_id, format):
     title = (coll['title'] or 'Подборка').replace('/', '_').replace('\\', '_')
     
     if format == 'md':
-        # Markdown с встроенным HTML (чертежи и формулы сохраняются)
         md_content = f"# {coll['title'] or 'Подборка'}\n\n{content}\n"
-        return Response(
-            md_content,
-            mimetype='text/markdown; charset=utf-8',
-            headers={'Content-disposition': 'attachment; filename="{}"'.format(title + '.md')}
-        )
+        
+        # Кодируем имя файла для HTTP-заголовка
+        encoded_filename = urllib.parse.quote(title + '.md')
+        
+        response = Response(md_content, mimetype='text/markdown; charset=utf-8')
+        response.headers['Content-Disposition'] = f"attachment; filename*=UTF-8''{encoded_filename}"
+        return response
     
     elif format == 'html':
-        # Полный HTML-файл с подключенными скриптами для рендеринга
         html_content = f'''<!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -97,7 +98,6 @@ svg {{ max-width: 100%; height: auto; }}
 <h1 style="text-align:center;">{coll['title'] or 'Подборка'}</h1>
 {content}
 <script>
-// Рендерим JSXGraph после загрузки
 window.addEventListener('load', function() {{
     setTimeout(function() {{
         document.querySelectorAll('[data-jsxgraph]').forEach(function(block) {{
@@ -166,11 +166,13 @@ window.addEventListener('load', function() {{
 </script>
 </body>
 </html>'''
-        return Response(
-            html_content,
-            mimetype='text/html; charset=utf-8',
-            headers={'Content-disposition': 'attachment; filename="{}"'.format(title + '.html')}
-        )
+        
+        # Кодируем имя файла для HTTP-заголовка
+        encoded_filename = urllib.parse.quote(title + '.html')
+        
+        response = Response(html_content, mimetype='text/html; charset=utf-8')
+        response.headers['Content-Disposition'] = f"attachment; filename*=UTF-8''{encoded_filename}"
+        return response
     
     return "Неподдерживаемый формат", 400
 
