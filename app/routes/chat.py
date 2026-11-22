@@ -727,3 +727,22 @@ def chat_change_prompt(chat_id):
     conn.commit()
     conn.close()
     return jsonify({"success": True})
+
+
+@chat_bp.route('/chat/<int:chat_id>/print', methods=['POST'])
+@login_required
+def chat_print(chat_id):
+    """Открывает подборку из чата для печати (без сохранения в БД)."""
+    chat = get_chat(chat_id, current_user.id)
+    if not chat:
+        return "Чат не найден", 404
+    
+    # Берем название и контент из формы (отправлены из браузера)
+    title = request.form.get('title') or 'Подборка'
+    content = request.form.get('content') or ''
+    
+    coll = {
+        'title': title,
+        'content': content
+    }
+    return render_template('print_collection.html', coll=coll)
