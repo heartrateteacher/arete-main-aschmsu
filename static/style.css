@@ -513,7 +513,7 @@ h2 { font-size: 1.75rem; margin-bottom: 1.5rem; }
    АДАПТИВНОСТЬ (МОБИЛЬНЫЕ)
    ============================================ */
 @media (max-width: 768px) {
-    .container { margin: 0; padding: 20px; border-radius: 0; box-shadow: none; min-height: calc(100vh - 70px); }
+    .container { margin: 0; padding: 5px; border-radius: 0; box-shadow: none; min-height: calc(100vh - 70px); }
     .header-btn { display: none; }
     .menu-toggle { display: block; }
     .header-logo { font-size: 22px; }
