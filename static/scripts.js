@@ -2020,7 +2020,7 @@ async function downloadCollectionAsPDF(filename) {
     doc.write('<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8">');
     doc.write('<title>' + filename + '</title>');
     doc.write('<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/jsxgraph@1.8.0/distrib/jsxgraph.css">');
-    // КЛЮЧЕВОЕ: margin: 0 убирает колонтитулы, padding в body создаёт отступы
+    // margin: 0 убирает колонтитулы
     doc.write('<style>');
     doc.write('@page { margin: 0; size: A4; }');
     doc.write('body { font-family: "Times New Roman", serif; font-size: 12pt; line-height: 1.5; margin: 0; padding: 1.5cm 1.5cm 1.5cm 1.5cm; color: #000; background: #fff; }');
@@ -2034,6 +2034,7 @@ async function downloadCollectionAsPDF(filename) {
     doc.write('.diagram { max-width: 100%; margin: 10px 0; border: 1px solid #e0e0e0; border-radius: 4px; background: #fafafa; }');
     doc.write('.diagram.float-right, .diagram.float-left { float: none; max-width: 400px; margin: 10px auto; }');
     doc.write('.two-columns { grid-template-columns: 1fr 1fr; display: grid; gap: 15px; }');
+    doc.write('.task-grid { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 15px; }');
     doc.write('img { max-width: 100%; height: auto; }');
     doc.write('svg { max-width: 100%; height: auto; }');
     doc.write('.jsxgraph-container { width: 100% !important; min-height: 150px !important; }');
