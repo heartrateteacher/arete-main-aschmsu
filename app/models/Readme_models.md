@@ -7,7 +7,7 @@
 ### `users.py`
 - `create_user()`, `get_user_by_email()`, `get_user_by_id()`, `add_login_history()`, `find_user_by_email()`
 
-### `knowledge.py` — ОБНОВЛЕНО
+### `knowledge.py`
 База знаний для RAG. Разделена на `rules` (статьи) и `example` (примеры).
 - `get_all_knowledge()`, `get_knowledge_by_id()`, `add_knowledge(title, content, keywords, k_type)`, `update_knowledge()`, `delete_knowledge()`
 - `get_all_knowledge_tags()` — все уникальные теги (для автокомплита)
@@ -18,11 +18,13 @@
 ### `chat.py`
 CRUD для чатов генератора подборок.
 - `create_chat()`, `get_chat()`, `get_user_chats()`, `update_chat_title()`, `update_chat_collection()`, `delete_chat()`, `touch_chat()`
-- `add_message()`, `get_messages()`, `get_messages_for_ai()` (формирует мультимодальные сообщения)
+- `add_message()`, `get_messages()`, `get_messages_for_ai()` — формирует мультимодальные сообщения (text + image_url) для vision API
+- Логирование (`[MSG DEBUG]`)
 
 ### `storage.py`
 Загрузка изображений в Supabase Storage.
-- `allowed_file()`, `upload_image_to_storage()`, `delete_image_from_storage()`
+- `allowed_file()`, `upload_image_to_storage()` — возвращает публичный URL, `delete_image_from_storage()`
+- Бакет должен иметь public read policy
 
 ## Общие паттерны
 1. Плейсхолдеры: `%s` (PostgreSQL)
