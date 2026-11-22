@@ -47,7 +47,7 @@
 
     <div class="action-bar no-print" style="margin-top:15px; display: flex; gap: 8px; flex-wrap: wrap;">
         <button type="submit" class="btn btn-success">💾 Сохранить</button>
-        <button type="button" onclick="downloadCollectionAsPDF()" class="btn btn-info">📄 PDF</button>
+        <button type="button" onclick="window.open('/my/collections/{{ coll.id }}/print', '_blank')" class="btn btn-info">📄 PDF</button>
         <a href="/my/collections/{{ coll.id }}/export/md" class="btn btn-outline">⬇ MD</a>
         <a href="/my/collections/{{ coll.id }}/export/html" class="btn btn-outline">⬇ HTML</a>
         <button type="button" onclick="openAssignModalView()" class="btn btn-primary">📤 Отправить</button>
