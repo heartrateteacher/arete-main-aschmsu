@@ -7,7 +7,10 @@ Flask-приложение для управления учебным проце
 - **База данных:** Supabase (PostgreSQL)
 - **Хранилище изображений:** Supabase Storage (бакет `chat-images`)
 - **Деплой:** Render (gunicorn)
-- **ИИ:** Venice.ai API (`openai-gpt-6-luna`, `text-embedding-bge-m3`)
+- **ИИ:** Venice.ai API
+  - Чат: `openai-gpt-6-luna` (vision + function calling + reasoning)
+  - Эмбеддинги: `text-embedding-bge-m3`
+  - Генерация изображений: модель из конфига (`IMAGE_MODEL`)
 
 ## Роли пользователей
 - `teacher` — базовый доступ
@@ -39,13 +42,15 @@ Flask-приложение для управления учебным проце
 | `SUPABASE_KEY` | Service Role Key Supabase (для Storage) |
 | `SUPABASE_URL` | URL проекта Supabase |
 | `SUPABASE_STORAGE_BUCKET` | Имя бакета (по умолчанию `chat-images`) |
+| `IMAGE_MODEL` | Модель генерации изображений Venice.ai |
+| `IMAGE_API_URL` | URL API генерации изображений Venice.ai |
 
 ## Ключевые файлы для изучения
 1. `run.py` — точка входа
 2. `app/__init__.py` — фабрика приложения
 3. `app/db.py` — схема БД и подключение
 4. `app/routes/chat.py` — чат-генератор подборок (главный функционал)
-5. `app/ai.py` — обёртки Venice API
+5. `app/ai.py` — обёртки Venice API (чат + генерация изображений)
 6. `app/models/knowledge.py` — RAG: статьи и примеры
 7. `templates/chat_view.html` — интерфейс чата
-8. `static/js/scripts.js` — рендеринг Markdown/HTML
+8. `static/scripts.js` — рендеринг Markdown/HTML/JSXGraph
