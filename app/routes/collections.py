@@ -173,3 +173,12 @@ window.addEventListener('load', function() {{
         )
     
     return "Неподдерживаемый формат", 400
+
+@coll_bp.route('/my/collections/<int:coll_id>/print')
+@login_required
+def print_collection_page(coll_id):
+    """Открывает подборку в отдельной странице с автопечатью в PDF."""
+    coll = get_collection(coll_id)
+    if not coll or coll['user_id'] != current_user.id:
+        return "Нет доступа", 403
+    return render_template('print_collection.html', coll=coll)
