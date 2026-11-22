@@ -5,14 +5,14 @@
 <div class="chat-page">
     <!-- Шапка чата -->
     <div class="chat-top-bar">
-        <!-- Верхняя зона: навигация -->
-        <div class="chat-nav-zone">
+        <!-- Первая строка: навигация -->
+        <div class="chat-nav-row">
             <a href="/chat" class="chat-back-btn">← Список чатов</a>
             <a href="/chat/new" class="btn btn-success btn-sm">+ Новый чат</a>
         </div>
         
-        <!-- Нижняя зона: действия -->
-        <div class="chat-actions-zone">
+        <!-- Вторая строка: действия -->
+        <div class="chat-actions-row">
             <select id="promptSelect" onchange="changePrompt()" class="form-control">
                 {% for p in prompts %}
                 <option value="{{ p.id }}" {% if chat.prompt_id == p.id %}selected{% endif %}>{{ p.name }}</option>
