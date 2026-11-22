@@ -2,70 +2,40 @@
 {% block title %}{{ assignment.title }} — АРЕТЕ{% endblock %}
 
 {% block content %}
-<div class="assignment-view-header">
+<div class="page-back">
     <a href="/my/teachers/{{ teacher_id }}" class="back-link">← К учителю</a>
 </div>
 
-<div class="assignment-view">
-    <h2>{{ assignment.title }}</h2>
-    <p class="assignment-date">Получено: {{ assignment.assigned_date[:16] }}</p>
+<div class="content-card">
+    <div class="content-card-header">
+        <h2>{{ assignment.title }}</h2>
+        <p class="meta-date">Получено: {{ assignment.assigned_date.strftime('%d.%m.%Y %H:%M') if assignment.assigned_date else '' }}</p>
+    </div>
 
     <div class="assignment-content" id="assignment-content">
         {{ assignment.content }}
     </div>
 
-    <div class="assignment-actions no-print" style="margin-top:20px;">
+    <div class="action-bar no-print">
         <button onclick="printAssignment()" class="btn btn-info">Печать</button>
     </div>
 </div>
-
-<style>
-.assignment-view-header {
-    margin-bottom: 20px;
-}
-
-.assignment-view {
-    background: #fff;
-    border: 1px solid #ddd;
-    border-radius: 8px;
-    padding: 20px;
-}
-
-.assignment-date {
-    color: #666;
-    font-size: 0.9em;
-    margin-bottom: 15px;
-}
-
-.assignment-content {
-    line-height: 1.6;
-}
-
-.assignment-actions {
-    display: flex;
-    gap: 10px;
-}
-</style>
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     var contentEl = document.getElementById('assignment-content');
     var rawContent = contentEl.textContent.trim();
 
-    // Используем renderEditorPreview для рендера
     if (typeof safeMarkdown === 'function') {
         contentEl.innerHTML = safeMarkdown(rawContent);
 
-        // Рендерим MathJax
         if (window.MathJax && window.MathJax.typesetPromise) {
             MathJax.typesetPromise([contentEl]).catch(function(err) {
                 console.log('MathJax error:', err);
             });
         }
 
-        // Рендерим JSXGraph если есть
         if (window.JXG) {
-            // Ищем JSON блоки и рендерим их
             var jsonRegex = /```json\s*([\s\S]*?)```/g;
             var match;
             var jsonBlocks = [];
