@@ -1,4 +1,5 @@
 from flask import Blueprint, render_template, redirect, request
+from flask import Response
 from flask_login import login_required, current_user
 from app.models.collections import get_user_collections, save_collection, get_collection, update_collection, delete_collection
 
@@ -39,3 +40,136 @@ def view_collection(coll_id):
 def delete_coll_route(coll_id):
     delete_collection(coll_id)
     return redirect('/my/collections')
+
+@coll_bp.route('/my/collections/<int:coll_id>/export/<format>')
+@login_required
+def export_collection(coll_id, format):
+    """Экспорт сохранённой подборки в MD или HTML."""
+    coll = get_collection(coll_id)
+    if not coll or coll['user_id'] != current_user.id:
+        return "Нет доступа", 403
+    
+    content = coll['content'] or ''
+    title = (coll['title'] or 'Подборка').replace('/', '_').replace('\\', '_')
+    
+    if format == 'md':
+        # Markdown с встроенным HTML (чертежи и формулы сохраняются)
+        md_content = f"# {coll['title'] or 'Подборка'}\n\n{content}\n"
+        return Response(
+            md_content,
+            mimetype='text/markdown; charset=utf-8',
+            headers={'Content-disposition': f'attachment; filename="{title}.md"'}
+        )
+    
+    elif format == 'html':
+        # Полный HTML-файл с подключенными скриптами для рендеринга
+        html_content = f'''<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>{coll['title'] or 'Подборка'}</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/jsxgraph@1.8.0/distrib/jsxgraph.css">
+<script src="https://cdn.jsdelivr.net/npm/jsxgraph@1.8.0/distrib/jsxgraphcore.js"></script>
+<script>
+window.MathJax = {{
+    tex: {{
+        inlineMath: [['$', '$'], ['\\\$$', '\\\$$']],
+        displayMath: [['$$', '$$'], ['\\\$$', '\\\$$']]
+    }}
+}};
+</script>
+<script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg-full.js"></script>
+<style>
+body {{ font-family: "Times New Roman", serif; font-size: 12pt; line-height: 1.5; max-width: 800px; margin: 2cm auto; color: #333; }}
+.task-card {{ border: 1px solid #ccc; border-radius: 8px; padding: 20px; margin-bottom: 20px; page-break-inside: avoid; }}
+.task-number {{ font-weight: bold; font-size: 1.1em; color: #2c5f2d; margin-bottom: 10px; }}
+.task-answer {{ font-weight: bold; margin-top: 10px; padding-top: 10px; border-top: 1px dashed #ccc; }}
+.task-hint {{ background: #fff8e1; padding: 10px 15px; border-left: 3px solid #ffc107; margin: 10px 0; }}
+.diagram {{ margin: 15px 0; max-width: 100%; }}
+.diagram.float-right {{ float: right; margin: 0 0 15px 15px; max-width: 40%; }}
+.diagram.float-left {{ float: left; margin: 0 15px 15px 0; max-width: 40%; }}
+img {{ max-width: 100%; height: auto; }}
+svg {{ max-width: 100%; height: auto; }}
+.two-columns {{ display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }}
+</style>
+</head>
+<body>
+<h1 style="text-align:center;">{coll['title'] or 'Подборка'}</h1>
+{content}
+<script>
+// Рендерим JSXGraph после загрузки
+window.addEventListener('load', function() {{
+    setTimeout(function() {{
+        document.querySelectorAll('[data-jsxgraph]').forEach(function(block) {{
+            try {{
+                var jsonStr = block.getAttribute('data-jsxgraph');
+                jsonStr = jsonStr.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+                var config = JSON.parse(jsonStr);
+                if (config.format !== 'jsxgraph') return;
+                
+                var id = 'jsx-' + Math.random().toString(36).substr(2, 9);
+                block.id = id;
+                block.className = 'jsxgraph-container';
+                block.style.minHeight = config.height || '300px';
+                block.innerHTML = '';
+                
+                var board = JXG.JSXGraph.initBoard(id, {{
+                    boundingbox: [config.board.xmin, config.board.ymax, config.board.xmax, config.board.ymin],
+                    axis: config.board.axis || false,
+                    grid: config.board.grid || false,
+                    showNavigation: false,
+                    showCopyright: false,
+                    pan: {{x: false, y: false}},
+                    zoom: {{wheel: false}}
+                }});
+                
+                var elements = {{}};
+                if (config.points) {{
+                    config.points.forEach(function(p) {{
+                        elements[p.id] = board.create('point', [p.x, p.y], {{
+                            name: p.name || p.id,
+                            size: p.size || 3,
+                            fixed: p.fixed !== false,
+                            strokeColor: p.color || '#4a7c59',
+                            fillColor: p.color || '#4a7c59',
+                            withLabel: p.withLabel !== false
+                        }});
+                    }});
+                }}
+                if (config.elements) {{
+                    config.elements.forEach(function(el) {{
+                        try {{
+                            var pts = el.points ? el.points.map(function(id) {{ return elements[id]; }}) : [];
+                            switch(el.type) {{
+                                case 'segment': if (pts.length >= 2) board.create('segment', [pts[0], pts[1]], el.style || {{}}); break;
+                                case 'line': if (pts.length >= 2) board.create('line', [pts[0], pts[1]], el.style || {{}}); break;
+                                case 'circle':
+                                    var center = elements[el.center] || pts[0];
+                                    if (center) {{
+                                        if (el.radius !== undefined) board.create('circle', [center, el.radius], el.style || {{}});
+                                        else if (pts.length >= 2) board.create('circle', [center, pts[1]], el.style || {{}});
+                                    }}
+                                    break;
+                                case 'polygon': if (pts.length >= 3) board.create('polygon', pts, el.style || {{}}); break;
+                                case 'arc': if (pts.length >= 3) board.create('arc', [pts[0], pts[1], pts[2]], el.style || {{}}); break;
+                                case 'angle': if (pts.length >= 3) board.create('angle', [pts[0], pts[1], pts[2]], {{radius: el.radius || 0.5, fillColor: 'yellow', fillOpacity: 0.3, withLabel: true}}); break;
+                            }}
+                        }} catch(e) {{ console.error('Element error:', e); }}
+                    }});
+                }}
+            }} catch(e) {{
+                console.error('JSXGraph error:', e);
+            }}
+        }});
+    }}, 500);
+}});
+</script>
+</body>
+</html>'''
+        return Response(
+            html_content,
+            mimetype='text/html; charset=utf-8',
+            headers={'Content-disposition': f'attachment; filename="{title}.html"'}
+        )
+    
+    return "Неподдерживаемый формат", 400
