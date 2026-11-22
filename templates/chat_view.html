@@ -86,7 +86,7 @@
             </div>
             <div class="collection-actions">
                 <button onclick="saveCollectionEdit()" class="btn btn-sm btn-success" id="saveCollectionBtn">💾 Сохранить</button>
-                <button onclick="downloadCollectionAsPDF()" class="btn btn-sm btn-info">📄 PDF</button>
+                <button onclick="printChatWithoutSaving()" class="btn btn-sm btn-info">📄 PDF</button>
                 <button onclick="saveToCollections()" class="btn btn-sm btn-primary">⬇ В мои материалы</button>
             </div>
         </div>
@@ -110,6 +110,12 @@
         </button>
     </div>
 </div>
+
+<!-- Скрытая форма для печати без сохранения -->
+<form id="printChatForm" action="/chat/{{ chat.id }}/print" method="post" target="_blank" style="display:none;">
+    <input type="hidden" name="title" id="printTitleHidden">
+    <input type="hidden" name="content" id="printContentHidden">
+</form>
 
 <!-- Модальное окно отправки -->
 <div id="assignModal" class="modal-overlay" onclick="closeAssignModal(event)" style="display:none;">
