@@ -1940,49 +1940,71 @@ function fixJSXGraphJSON(jsonStr) {
     }
 }
 
-// === ЭКСПОРТ PDF (через браузерную печать в iframe) ===
+// === ЭКСПОРТ PDF ===
 async function downloadCollectionAsPDF(filename) {
-    // Находим preview-панель с уже отрендеренным контентом
+    // Безопасно получаем название
+    try {
+        if (!filename) {
+            var titleInput = document.getElementById('collectionTitleInput') ||
+                           document.getElementById('chatTitleInput') ||
+                           document.getElementById('collectionTitle');
+            filename = titleInput ? titleInput.value.trim() : '';
+        }
+    } catch(e) {
+        filename = '';
+    }
+    filename = filename || 'Подборка';
+
+    // Ищем preview-панель
     var previewDiv = document.getElementById('pane-collection-preview') ||
                      document.getElementById('pane-coll-preview') ||
                      document.getElementById('pane-main-preview') ||
-                     document.getElementById('pane-result-preview') ||
-                     document.getElementById('collectionPreview');
-    
+                     document.getElementById('pane-result-preview');
+
     if (!previewDiv) {
         alert('Контент не найден. Откройте вкладку «Подборка».');
         return;
     }
-    
-    if (!previewDiv.innerHTML.trim()) {
-        alert('Подборка пуста');
+
+    // Если превью пустое — рендерим из текстового поля
+    if (!previewDiv.innerHTML.trim() ||
+        previewDiv.innerHTML.indexOf('Подборка пуста') > -1) {
+        var editorName = previewDiv.id.replace('pane-', '').replace('-preview', '');
+        var textarea = document.getElementById('input-' + editorName);
+        if (textarea && textarea.value.trim()) {
+            if (typeof renderEditorPreviewHTML === 'function') {
+                renderEditorPreviewHTML(editorName);
+            } else if (typeof renderEditorPreview === 'function') {
+                renderEditorPreview(editorName);
+            }
+            // Ждём рендеринг
+            await new Promise(function(r) { setTimeout(r, 1500); });
+        }
+    }
+
+    // Проверяем ещё раз
+    if (!previewDiv.innerHTML.trim() ||
+        previewDiv.innerHTML.indexOf('Подборка пуста') > -1) {
+        alert('Подборка пуста. Сначала создайте контент.');
         return;
     }
-    
-    // Клонируем, чтобы не повредить оригинал
+
+    // Ждём MathJax если он ещё рендерится
+    if (window.MathJax && window.MathJax.typesetPromise) {
+        try {
+            await MathJax.typesetPromise([previewDiv]);
+        } catch(e) {}
+    }
+
+    // Клонируем
     var clone = previewDiv.cloneNode(true);
-    
-    // Удаляем служебные элементы
     clone.querySelectorAll('.no-print, .editor-tabs, .action-bar, .modal-overlay').forEach(function(el) {
         el.remove();
     });
-    
+
     var contentHTML = clone.innerHTML;
-    
-    // Загружаем style.css
-    var styleContent = '';
-    try {
-        var styleLink = Array.from(document.querySelectorAll('link[rel="stylesheet"]'))
-            .find(function(l) { return l.href.indexOf('style.css') > -1; });
-        if (styleLink) {
-            var response = await fetch(styleLink.href);
-            styleContent = await response.text();
-        }
-    } catch(e) {
-        console.error('Не удалось загрузить стили:', e);
-    }
-    
-    // Создаём скрытый iframe
+
+    // Создаём iframe
     var iframe = document.createElement('iframe');
     iframe.style.position = 'fixed';
     iframe.style.left = '-10000px';
@@ -1991,69 +2013,64 @@ async function downloadCollectionAsPDF(filename) {
     iframe.style.height = '600px';
     iframe.style.border = '0';
     document.body.appendChild(iframe);
-    
+
     var doc = iframe.contentWindow.document;
-    
-    // Формируем полный HTML
+
     doc.open();
     doc.write('<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8">');
-    doc.write('<title>' + (filename || 'Подборка') + '</title>');
-    // Инлайн стили (надёжнее, чем link)
-    doc.write('<style>' + styleContent + '</style>');
-    // JSXGraph CSS для чертежей
+    doc.write('<title>' + filename + '</title>');
     doc.write('<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/jsxgraph@1.8.0/distrib/jsxgraph.css">');
-    // Print-стили
+    // КЛЮЧЕВОЕ: margin: 0 убирает колонтитулы, padding в body создаёт отступы
     doc.write('<style>');
-    doc.write('@page { margin: 1.5cm; size: A4; }');
-    doc.write('@top-left { content: none; }');
-    doc.write('@top-center { content: none; }');
-    doc.write('@top-right { content: none; }');
-    doc.write('@bottom-left { content: none; }');
-    doc.write('@bottom-center { content: none; }');
-    doc.write('@bottom-right { content: none; }');
-    doc.write('body { font-family: "Times New Roman", serif; font-size: 12pt; line-height: 1.5; margin: 0; padding: 0; color: #000; background: #fff; }');
+    doc.write('@page { margin: 0; size: A4; }');
+    doc.write('body { font-family: "Times New Roman", serif; font-size: 12pt; line-height: 1.5; margin: 0; padding: 1.5cm 1.5cm 1.5cm 1.5cm; color: #000; background: #fff; }');
+    doc.write('h1 { text-align: center; margin: 0 0 15px 0; font-size: 16pt; font-weight: bold; color: #2c5f2d; page-break-after: avoid; }');
     doc.write('.task-card { break-inside: avoid; page-break-inside: avoid; margin-bottom: 12px; border: 1px solid #ccc; padding: 12px 15px; border-radius: 4px; }');
-    doc.write('.no-print, .editor-tabs, .action-bar, .modal-overlay { display: none !important; }');
-    doc.write('.diagram { max-width: 100%; margin: 10px 0; }');
+    doc.write('.task-number { font-weight: bold; color: #2c5f2d; margin-bottom: 8px; padding-bottom: 4px; border-bottom: 1px solid #e8f5e9; }');
+    doc.write('.task-condition { margin-bottom: 10px; line-height: 1.6; }');
+    doc.write('.task-answer { font-weight: bold; margin-top: 8px; padding-top: 8px; border-top: 1px dashed #ccc; color: #2e7d32; }');
+    doc.write('.task-hint { background: #fff8e1; padding: 8px 12px; border-left: 3px solid #ffc107; margin: 8px 0; font-size: 0.95em; }');
+    doc.write('.task-solution { margin: 8px 0; line-height: 1.6; }');
+    doc.write('.diagram { max-width: 100%; margin: 10px 0; border: 1px solid #e0e0e0; border-radius: 4px; background: #fafafa; }');
     doc.write('.diagram.float-right, .diagram.float-left { float: none; max-width: 400px; margin: 10px auto; }');
+    doc.write('.two-columns { grid-template-columns: 1fr 1fr; display: grid; gap: 15px; }');
     doc.write('img { max-width: 100%; height: auto; }');
     doc.write('svg { max-width: 100%; height: auto; }');
-    doc.write('.task-number { font-weight: bold; color: #2c5f2d; margin-bottom: 8px; padding-bottom: 4px; border-bottom: 1px solid #e8f5e9; }');
-    doc.write('.task-answer { font-weight: bold; margin-top: 8px; padding-top: 8px; border-top: 1px dashed #ccc; }');
-    doc.write('.task-hint { background: #fff8e1; padding: 8px 12px; border-left: 3px solid #ffc107; margin: 8px 0; }');
-    doc.write('.two-columns { grid-template-columns: 1fr 1fr; display: grid; gap: 15px; }');
-    doc.write('h1 { text-align: center; margin: 0 0 20px 0; font-size: 18pt; font-weight: bold; color: #2c5f2d; page-break-after: avoid; }');
-    doc.write('.task-card { page-break-inside: avoid; break-inside: avoid; }');
+    doc.write('.jsxgraph-container { width: 100% !important; min-height: 150px !important; }');
+    doc.write('.no-print { display: none !important; }');
     doc.write('</style>');
     doc.write('</head><body>');
-    doc.write('<h1>' + (filename || 'Подборка') + '</h1>');
+    doc.write('<h1>' + filename + '</h1>');
     doc.write(contentHTML);
     doc.write('</body></html>');
     doc.close();
-    
-    // Ждём загрузки стилей и рендеринга SVG
+
+    // Ждём рендеринг в iframe
     setTimeout(function() {
         try {
             iframe.contentWindow.focus();
             iframe.contentWindow.print();
         } catch(e) {
-            console.error('Ошибка печати:', e);
-            alert('Ошибка при печати. Попробуйте ещё раз.');
+            console.error('Print error:', e);
+            alert('Ошибка печати: ' + e.message);
         }
-        
-        // Удаляем iframe после печати
+
         setTimeout(function() {
             if (iframe.parentNode) {
                 document.body.removeChild(iframe);
             }
         }, 2000);
-    }, 1000);
+    }, 1500);
 }
 
-// Получить название подборки из UI
+// Получить название подборки
 function getCollectionFilename() {
-    var titleInput = document.getElementById('collectionTitleInput') ||
-                     document.getElementById('chatTitleInput');
-    var title = titleInput ? titleInput.value.trim() : '';
-    return title || 'Подборка';
+    try {
+        var titleInput = document.getElementById('collectionTitleInput') ||
+                       document.getElementById('chatTitleInput') ||
+                       document.getElementById('collectionTitle');
+        return titleInput ? titleInput.value.trim() : 'Подборка';
+    } catch(e) {
+        return 'Подборка';
+    }
 }
