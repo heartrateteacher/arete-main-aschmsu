@@ -2005,7 +2005,11 @@ async function downloadCollectionAsPDF(filename) {
     // Print-стили
     doc.write('<style>');
     doc.write('@page { margin: 1.5cm; size: A4; }');
+    doc.write('@top-left { content: none; }');
+    doc.write('@top-center { content: none; }');
     doc.write('@top-right { content: none; }');
+    doc.write('@bottom-left { content: none; }');
+    doc.write('@bottom-center { content: none; }');
     doc.write('@bottom-right { content: none; }');
     doc.write('body { font-family: "Times New Roman", serif; font-size: 12pt; line-height: 1.5; margin: 0; padding: 0; color: #000; background: #fff; }');
     doc.write('.task-card { break-inside: avoid; page-break-inside: avoid; margin-bottom: 12px; border: 1px solid #ccc; padding: 12px 15px; border-radius: 4px; }');
@@ -2044,15 +2048,6 @@ async function downloadCollectionAsPDF(filename) {
             }
         }, 2000);
     }, 1000);
-}
-
-// Получить название подборки из UI
-function getCollectionFilename() {
-    var titleInput = document.getElementById('collectionTitleInput') ||
-                     document.getElementById('chatTitleInput') ||
-                     document.getElementById('collectionTitle');
-    var title = titleInput ? titleInput.value.trim() : '';
-    return title || 'Подборка';
 }
 
 // Получить название подборки из UI
