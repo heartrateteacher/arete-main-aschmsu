@@ -88,11 +88,18 @@ def delete_group_route(group_id):
 def add_student_to_group_route(group_id):
     group = get_group(group_id, current_user.id)
     if not group: return "Группа не найдена", 404
+    
     student_id = request.form.get('student_id')
     hourly_rate = request.form.get('hourly_rate')
-    if not hourly_rate or not hourly_rate.strip(): hourly_rate = group['hourly_rate']
-    else: hourly_rate = int(hourly_rate)
-    if student_id: add_student_to_group(group_id, student_id, hourly_rate)
+    
+    if not hourly_rate or not hourly_rate.strip():
+        hourly_rate = group['hourly_rate']
+    else:
+        hourly_rate = int(hourly_rate)
+    
+    if student_id:
+        add_student_to_group(group_id, student_id, hourly_rate)
+    
     return redirect(f'/my/groups/{group_id}?tab=students')
 
 @groups_bp.route('/my/groups/<int:group_id>/students/<int:student_id>/remove', methods=['POST'])
