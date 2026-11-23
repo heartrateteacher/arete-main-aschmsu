@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Мои заявки — АРЕТЕ{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h2>📬 Заявки на связь</h2>
+    <p class="hint-text">Подтвердите заявки, чтобы добавить пользователей в свой список.</p>
+</div>
+
+{% if requests %}
+<div class="assigned-list">
+    {% for r in requests %}
+    <div class="assigned-item" style="cursor: default;">
+        <div class="assigned-main">
+            <span class="assigned-title">
+                {% if r.request_type == 'teacher_to_student' %}
+                Учитель @{{ r.from_username }} хочет добавить вас
+                {% else %}
+                Ученик @{{ r.from_username }} хочет добавиться к вам
+                {% endif %}
+            </span>
+            <span class="assigned-date">{{ r.created_at.strftime('%d.%m.%Y %H:%M') if r.created_at else '' }}</span>
+        </div>
+        <div class="assignment-actions">
+            <form action="/my/requests/{{ r.id }}/accept" method="post" style="display: inline;">
+                <button type="submit" class="btn btn-sm btn-success">Принять</button>
+            </form>
+            <form action="/my/requests/{{ r.id }}/reject" method="post" style="display: inline;">
+                <button type="submit" class="btn btn-sm btn-danger">Отклонить</button>
+            </form>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+    <p>У вас пока нет новых заявок.</p>
+</div>
+{% endif %}
+{% endblock %}
