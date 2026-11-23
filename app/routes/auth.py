@@ -1,7 +1,10 @@
-from flask import Blueprint, render_template, redirect, url_for, request
-from flask_login import login_user, logout_user, current_user
+from flask import Blueprint, render_template, redirect, url_for, request, jsonify
+from flask_login import login_user, logout_user, current_user, login_required
 from werkzeug.security import check_password_hash
-from app.models.users import get_user_by_email, create_user, add_login_history
+from app.models.users import (get_user_by_email, create_user, add_login_history, 
+                              send_connection_request, get_pending_requests_to_user,
+                              accept_connection_request, reject_connection_request,
+                              get_connections_for_user, get_user_by_username)
 from app.auth import User
 
 auth_bp = Blueprint('auth', __name__)
@@ -46,7 +49,7 @@ def register():
                 login_user(user_obj)
                 return redirect(url_for('main.dashboard'))
             else:
-                error = "Такой email уже зарегистрирован"
+                error = "Такой email или ник уже зарегистрирован"
     
     return render_template('register.html', error=error)
 
@@ -55,19 +58,21 @@ def logout():
     logout_user()
     return redirect(url_for('auth.login'))
 
-from app.models.users import (
-    send_connection_request, get_pending_requests_to_user,
-    accept_connection_request, get_connections_for_user,
-    get_user_by_username
-)
+# === ПОИСК И СВЯЗИ ===
 
-@auth_bp.route('/search-user/<username>')
+@auth_bp.route('/search-user')
 @login_required
-def search_user(username):
-    """Поиск пользователя по нику."""
+def search_user_page():
+    """Страница поиска пользователя."""
+    return render_template('search_user.html')
+
+@auth_bp.route('/api/search-user/<username>')
+@login_required
+def search_user_api(username):
+    """API поиска пользователя по нику."""
     user = get_user_by_username(username)
-    if user:
-        return {
+    if user and user['id'] != current_user.id:
+        return jsonify({
             'found': True,
             'user': {
                 'id': user['id'],
@@ -75,33 +80,31 @@ def search_user(username):
                 'username': user['username'],
                 'role': user['role']
             }
-        }
-    return {'found': False}
-
+        })
+    return jsonify({'found': False})
 
 @auth_bp.route('/send-request', methods=['POST'])
 @login_required
 def send_request_route():
     """Отправка заявки на связь."""
     to_username = request.form.get('to_username')
-    request_type = request.form.get('request_type')  # 'teacher_to_student' или 'student_to_teacher'
+    request_type = request.form.get('request_type')
     
     if not to_username or not request_type:
-        return {'success': False, 'message': 'Не указаны получатель и тип'}, 400
+        return jsonify({'success': False, 'message': 'Не указаны получатель и тип'}), 400
     
     to_user = get_user_by_username(to_username)
     if not to_user:
-        return {'success': False, 'message': 'Пользователь не найден'}, 404
+        return jsonify({'success': False, 'message': 'Пользователь не найден'}), 404
     
     if to_user['id'] == current_user.id:
-        return {'success': False, 'message': 'Нельзя отправить заявку самому себе'}, 400
+        return jsonify({'success': False, 'message': 'Нельзя отправить заявку самому себе'}), 400
     
-    request_id = send_connection_request(current_user.id, to_user['id'], request_type)
+    success = send_connection_request(current_user.id, to_user['id'], request_type)
     
-    if request_id:
-        return {'success': True, 'message': 'Заявка отправлена'}
-    return {'success': False, 'message': 'Ошибка отправки'}
-
+    if success:
+        return jsonify({'success': True, 'message': 'Заявка отправлена'})
+    return jsonify({'success': False, 'message': 'Заявка уже отправлена или произошла ошибка'}), 400
 
 @auth_bp.route('/my/requests')
 @login_required
@@ -109,7 +112,6 @@ def my_requests():
     """Мои заявки."""
     requests = get_pending_requests_to_user(current_user.id)
     return render_template('my_requests.html', requests=requests)
-
 
 @auth_bp.route('/my/requests/<int:request_id>/accept', methods=['POST'])
 @login_required
@@ -119,6 +121,12 @@ def accept_request_route(request_id):
         return redirect('/my/requests')
     return "Не удалось принять заявку", 400
 
+@auth_bp.route('/my/requests/<int:request_id>/reject', methods=['POST'])
+@login_required
+def reject_request_route(request_id):
+    """Отклонение заявки."""
+    reject_connection_request(request_id, current_user.id)
+    return redirect('/my/requests')
 
 @auth_bp.route('/my/connections')
 @login_required
