@@ -91,20 +91,31 @@ def send_request_route():
     request_type = request.form.get('request_type')
     
     if not to_username or not request_type:
-        return jsonify({'success': False, 'message': 'Не указаны получатель и тип'}), 400
+        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            return jsonify({'success': False, 'message': 'Не указаны получатель и тип'}), 400
+        return redirect(url_for('auth.search_user_page'), code=303)
     
     to_user = get_user_by_username(to_username)
     if not to_user:
-        return jsonify({'success': False, 'message': 'Пользователь не найден'}), 404
+        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            return jsonify({'success': False, 'message': 'Пользователь не найден'}), 404
+        return redirect(url_for('auth.search_user_page'), code=303)
     
     if to_user['id'] == current_user.id:
-        return jsonify({'success': False, 'message': 'Нельзя отправить заявку самому себе'}), 400
+        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            return jsonify({'success': False, 'message': 'Нельзя отправить заявку самому себе'}), 400
+        return redirect(url_for('auth.search_user_page'), code=303)
     
     success = send_connection_request(current_user.id, to_user['id'], request_type)
     
     if success:
-        return jsonify({'success': True, 'message': 'Заявка отправлена'})
-    return jsonify({'success': False, 'message': 'Заявка уже отправлена или произошла ошибка'}), 400
+        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            return jsonify({'success': True, 'message': 'Заявка отправлена'})
+        return redirect(url_for('auth.search_user_page'), code=303)
+    
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        return jsonify({'success': False, 'message': 'Заявка уже отправлена или произошла ошибка'}), 400
+    return redirect(url_for('auth.search_user_page'), code=303)
 
 @auth_bp.route('/my/requests')
 @login_required
