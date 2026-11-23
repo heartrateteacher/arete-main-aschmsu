@@ -22,11 +22,31 @@ def init_db():
         current_mode TEXT DEFAULT 'teacher'
     )''')
 
+    cursor.execute('''CREATE TABLE IF NOT EXISTS users (
+        id SERIAL PRIMARY KEY,
+        email TEXT UNIQUE NOT NULL,
+        username TEXT UNIQUE,
+        password_hash TEXT NOT NULL,
+        role TEXT DEFAULT 'teacher',
+        current_mode TEXT DEFAULT 'teacher'
+    )''')
+
     cursor.execute('''CREATE TABLE IF NOT EXISTS login_history (
         id SERIAL PRIMARY KEY,
         user_id INTEGER,
         ip_address TEXT,
         timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )''')
+
+    cursor.execute('''CREATE TABLE IF NOT EXISTS connection_requests (
+        id SERIAL PRIMARY KEY,
+        from_user_id INTEGER NOT NULL,
+        to_user_id INTEGER NOT NULL,
+        request_type TEXT NOT NULL,  -- 'teacher_to_student' или 'student_to_teacher'
+        status TEXT DEFAULT 'pending',  -- 'pending', 'accepted', 'rejected'
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (from_user_id) REFERENCES users(id),
+        FOREIGN KEY (to_user_id) REFERENCES users(id)
     )''')
 
     cursor.execute('''CREATE TABLE IF NOT EXISTS saved_collections (
@@ -571,6 +591,10 @@ def init_db():
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_quiz_templates_user ON quiz_templates(user_id)')
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_quiz_template_blocks_template ON quiz_template_blocks(template_id)')
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_afv_type_id ON assignment_field_visibility(assignment_type, assignment_id)')
+
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_requests_from ON connection_requests(from_user_id)')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_requests_to ON connection_requests(to_user_id)')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_requests_status ON connection_requests(status)')
 
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_tasks_user_id ON tasks(user_id)')
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_tasks_keywords ON tasks(keywords)')
