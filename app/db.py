@@ -17,20 +17,18 @@ def init_db():
     cursor.execute('''CREATE TABLE IF NOT EXISTS users (
         id SERIAL PRIMARY KEY,
         email TEXT UNIQUE NOT NULL,
-        password_hash TEXT NOT NULL,
-        role TEXT DEFAULT 'teacher',
-        current_mode TEXT DEFAULT 'teacher'
-    )''')
-
-    cursor.execute('''CREATE TABLE IF NOT EXISTS users (
-        id SERIAL PRIMARY KEY,
-        email TEXT UNIQUE NOT NULL,
         username TEXT UNIQUE,
         password_hash TEXT NOT NULL,
         role TEXT DEFAULT 'teacher',
         current_mode TEXT DEFAULT 'teacher'
     )''')
 
+    try:
+        cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS username TEXT UNIQUE")
+    except:
+        pass
+
+    
     cursor.execute('''CREATE TABLE IF NOT EXISTS login_history (
         id SERIAL PRIMARY KEY,
         user_id INTEGER,
