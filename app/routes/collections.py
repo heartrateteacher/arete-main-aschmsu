@@ -67,7 +67,7 @@ def export_collection(coll_id, format):
         return response
     
     elif format == 'html':
-        html_content = f'''<!DOCTYPE html>
+        html_content = r'''<!DOCTYPE html>
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
