@@ -3,9 +3,7 @@ from flask_login import login_required, current_user
 from app.models.students import (get_students_by_teacher, get_student, update_teacher_student_link,
                                  delete_student, get_student_balance, add_student_note,
                                  get_student_notes, delete_student_note, add_progress_note, update_progress_note,
-                                 delete_progress_note, get_all_student_notes, 
-                                 get_student_profile_by_user,
-                                 get_progress_notes)
+                                 delete_progress_note, get_all_student_notes, get_progress_notes, remove_teacher_student)
 from app.models.lessons import (create_lesson, get_lesson, update_lesson, add_transaction,
                                 get_transactions, update_transaction, get_recent_lessons)
 from app.models.collections import get_assigned_by_student_and_teacher
@@ -559,3 +557,10 @@ def view_student_quiz_result_detail(student_id, assignment_id, result_id):
                            result=result,
                            answers=answers,
                            question_results=question_results)
+
+@students_bp.route('/my/students/<int:student_id>/remove-connection', methods=['POST'])
+@login_required
+def remove_student_connection(student_id):
+    """Удаление связи с учеником."""
+    remove_teacher_student(current_user.id, student_id)
+    return redirect('/my/students')
