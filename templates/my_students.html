@@ -1,27 +1,24 @@
 {% extends "base.html" %}
 {% block title %}Мои ученики — АРЕТЕ{% endblock %}
-{% block content %}
-<h2>Мои ученики</h2>
 
-<div class="students-actions">
-    <a href="/my/students/add" class="btn btn-success">+ Добавить ученика</a>
-    <a href="/my/students/find" class="btn btn-secondary">Найти по email</a>
+{% block content %}
+<div class="page-header">
+    <h2>Мои ученики</h2>
+    <p class="hint-text">Нажмите на карточку, чтобы посмотреть профиль, занятия и отправленные материалы.</p>
+</div>
+
+<div class="section-header" style="margin-bottom: 20px;">
+    <a href="/search-user" class="btn btn-success">🔍 Найти ученика</a>
 </div>
 
 {% if students %}
-<div class="students-list">
+<div class="cards-grid">
     {% for s in students %}
-    <a href="/my/students/{{ s.id }}" class="student-card-link">
-        <div class="student-card">
-            <h3>{{ s.name }}</h3>
-            <div class="student-meta">
-                {% if s.grade %}
-                <span class="student-grade">{{ s.grade }} класс</span>
-                {% endif %}
-                {% if s.subject %}
-                <span class="student-subject">{{ s.subject }}</span>
-                {% endif %}
-            </div>
+    <a href="/my/students/{{ s.id }}" class="card-item" style="text-decoration: none; color: inherit;">
+        <h3>{{ s.name }}</h3>
+        <div class="card-info-text">
+            {% if s.grade %}{{ s.grade }} класс{% endif %}
+            {% if s.subject %} • {{ s.subject }}{% endif %}
         </div>
     </a>
     {% endfor %}
@@ -29,56 +26,8 @@
 {% else %}
 <div class="empty-state">
     <p>У вас пока нет учеников.</p>
-    <a href="/my/students/add" class="btn btn-success">Добавить первого</a>
+    <p>Найдите ученика по нику, чтобы отправить ему заявку.</p>
+    <a href="/search-user" class="btn btn-success" style="margin-top: 15px;">🔍 Найти ученика</a>
 </div>
 {% endif %}
-
-<style>
-.students-actions {
-    margin-bottom: 20px;
-    display: flex;
-    gap: 10px;
-}
-
-.students-list {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-}
-
-.student-card-link {
-    text-decoration: none;
-    color: inherit;
-}
-
-.student-card {
-    background: #fff;
-    border: 1px solid #ddd;
-    border-radius: 8px;
-    padding: 15px 20px;
-    transition: all 0.2s;
-}
-
-.student-card:hover {
-    border-color: #28a745;
-    box-shadow: 0 2px 8px rgba(40, 167, 69, 0.1);
-}
-
-.student-card h3 {
-    margin: 0 0 5px 0;
-}
-
-.student-meta {
-    display: flex;
-    gap: 10px;
-    color: #666;
-    font-size: 0.9em;
-}
-
-.empty-state {
-    text-align: center;
-    padding: 40px;
-    color: #888;
-}
-</style>
 {% endblock %}
