@@ -1,29 +1,78 @@
 {% extends "base.html" %}
-{% block title %}Поиск пользователя{% endblock %}
+{% block title %}Поиск пользователя — АРЕТЕ{% endblock %}
 
 {% block content %}
-<h2>Поиск пользователя</h2>
-
-<form method="post" action="/search-user">
-    <div class="form-group">
-        <label>Никнейм (@username):</label>
-        <input type="text" name="username" class="form-control" placeholder="@username" required>
-    </div>
-    <button type="submit" class="btn btn-primary">Найти</button>
-</form>
-
-{% if user %}
-<div class="user-result">
-    <h3>Пользователь найден</h3>
-    <p><strong>Email:</strong> {{ user.email }}</p>
-    <p><strong>Ник:</strong> {{ user.username }}</p>
-    <p><strong>Роль:</strong> {{ user.role }}</p>
-    
-    <form method="post" action="/send-request">
-        <input type="hidden" name="to_username" value="{{ user.username }}">
-        <input type="hidden" name="request_type" value="teacher_to_student">
-        <button type="submit" class="btn btn-success">Отправить заявку</button>
-    </form>
+<div class="page-header">
+    <h2>🔍 Поиск пользователя</h2>
+    <p class="hint-text">Введите никнейм пользователя, чтобы отправить ему заявку на связь.</p>
 </div>
-{% endif %}
+
+<div class="content-card" style="max-width: 600px; margin: 0 auto;">
+    <div class="form-group">
+        <label>Никнейм:</label>
+        <div style="display: flex; gap: 10px;">
+            <input type="text" id="searchUsername" class="form-control" placeholder="@username" onkeyup="checkEnter(event)">
+            <button onclick="searchUser()" class="btn btn-primary">Найти</button>
+        </div>
+    </div>
+
+    <div id="searchResult" style="margin-top: 20px;"></div>
+</div>
+
+<script>
+function checkEnter(event) {
+    if (event.key === "Enter") {
+        searchUser();
+    }
+}
+
+function searchUser() {
+    var username = document.getElementById('searchUsername').value.trim().replace('@', '');
+    var resultDiv = document.getElementById('searchResult');
+    
+    if (!username) {
+        resultDiv.innerHTML = '<p class="hint-text" style="color: red;">Введите никнейм</p>';
+        return;
+    }
+
+    resultDiv.innerHTML = '<p class="hint-text">Поиск...</p>';
+
+    fetch('/api/search-user/' + encodeURIComponent(username))
+        .then(response => response.json())
+        .then(data => {
+            if (data.found) {
+                var roleText = data.user.role === 'teacher' ? 'Учитель' : 'Ученик';
+                var btnText = '';
+                var reqType = '';
+
+                // Определяем тип заявки в зависимости от текущего режима
+                {% if current_mode == 'teacher' %}
+                btnText = 'Отправить заявку ученику';
+                reqType = 'teacher_to_student';
+                {% else %}
+                btnText = 'Отправить заявку учителю';
+                reqType = 'student_to_teacher';
+                {% endif %}
+
+                resultDiv.innerHTML = `
+                    <div class="profile-card" style="margin-top: 20px;">
+                        <h3>${data.user.username} (${roleText})</h3>
+                        <p class="hint-text">${data.user.email}</p>
+                        <form action="/send-request" method="post" style="margin-top: 15px;">
+                            <input type="hidden" name="to_username" value="${data.user.username}">
+                            <input type="hidden" name="request_type" value="${reqType}">
+                            <button type="submit" class="btn btn-success">${btnText}</button>
+                        </form>
+                    </div>
+                `;
+            } else {
+                resultDiv.innerHTML = '<p class="hint-text" style="color: red;">Пользователь не найден</p>';
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            resultDiv.innerHTML = '<p class="hint-text" style="color: red;">Ошибка при поиске</p>';
+        });
+}
+</script>
 {% endblock %}
