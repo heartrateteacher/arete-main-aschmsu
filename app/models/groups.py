@@ -86,30 +86,29 @@ def get_group_students(group_id, teacher_id=None):
     conn = get_db()
     cursor = conn.cursor()
     if teacher_id:
-        # Добавляем fallback: если ts.display_name NULL, берем sp.name
         cursor.execute('''
-            SELECT 
-                sp.id, 
-                COALESCE(ts.display_name, sp.name) as name, 
-                ts.hourly_rate as individual_rate, 
-                gs.hourly_rate as group_rate, 
-                gs.joined_at 
+            SELECT sp.id, 
+                   COALESCE(ts.display_name, sp.name, u.username) as name, 
+                   ts.hourly_rate as individual_rate, 
+                   gs.hourly_rate as group_rate, 
+                   gs.joined_at 
             FROM group_students gs 
             JOIN student_profiles sp ON gs.student_profile_id = sp.id 
             LEFT JOIN teacher_students ts ON sp.id = ts.student_profile_id AND ts.teacher_user_id = %s 
+            LEFT JOIN users u ON sp.user_id = u.id
             WHERE gs.group_id = %s
         ''', (teacher_id, group_id))
     else:
         cursor.execute('''
-            SELECT 
-                sp.id, 
-                COALESCE(ts.display_name, sp.name) as name, 
-                ts.hourly_rate as individual_rate, 
-                gs.hourly_rate as group_rate, 
-                gs.joined_at 
+            SELECT sp.id, 
+                   COALESCE(ts.display_name, sp.name, u.username) as name, 
+                   ts.hourly_rate as individual_rate, 
+                   gs.hourly_rate as group_rate, 
+                   gs.joined_at 
             FROM group_students gs 
             JOIN student_profiles sp ON gs.student_profile_id = sp.id 
             LEFT JOIN teacher_students ts ON sp.id = ts.student_profile_id 
+            LEFT JOIN users u ON sp.user_id = u.id
             WHERE gs.group_id = %s
         ''', (group_id,))
     rows = cursor.fetchall()
