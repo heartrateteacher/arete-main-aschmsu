@@ -11,6 +11,28 @@
     <a href="/search-user" class="btn btn-success">🔍 Найти учителя</a>
 </div>
 
+{% if requests %}
+<div class="requests-section" style="margin-bottom: 30px;">
+    <h3 style="margin-bottom: 15px; color: var(--primary-green);">📬 Заявки от учителей ({{ requests|length }})</h3>
+    {% for r in requests %}
+    <div class="request-item" style="background: var(--primary-green-light); border: 1px solid var(--primary-green); border-radius: 8px; padding: 15px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center;">
+        <div>
+            <strong>@{{ r.from_username }}</strong>
+            <span style="color: var(--text-muted); margin-left: 10px;">хочет стать вашим учителем</span>
+        </div>
+        <div style="display: flex; gap: 8px;">
+            <form action="/my/requests/{{ r.id }}/accept" method="post" style="display: inline;">
+                <button type="submit" class="btn btn-sm btn-success">✓ Принять</button>
+            </form>
+            <form action="/my/requests/{{ r.id }}/reject" method="post" style="display: inline;">
+                <button type="submit" class="btn btn-sm btn-secondary">✕ Отклонить</button>
+            </form>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+
 {% if teachers %}
 <div class="cards-grid">
     {% for t in teachers %}
