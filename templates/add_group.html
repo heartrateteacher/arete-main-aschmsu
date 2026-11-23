@@ -1,38 +1,42 @@
 {% extends "base.html" %}
-{% block title %}Создание группы — АРЕТЕ{% endblock %}
+{% block title %}Новая группа — АРЕТЕ{% endblock %}
 
 {% block content %}
-<div class="page-header">
+<div class="group-header-bar">
     <a href="/my/groups" class="back-link">← К списку групп</a>
 </div>
 
-<h2>Создание группы</h2>
+<div class="group-profile">
+    <h2>Новая группа</h2>
+    <p class="hint-text">Заполните основные параметры группы.</p>
+</div>
 
-<form method="post" class="form-page">
-    <div class="form-group">
-        <label>Название группы *</label>
-        <input type="text" name="name" class="form-control" required placeholder="Например: ЕГЭ математика, группа А">
-    </div>
+<div class="content-card" style="max-width: 600px; margin: 0 auto;">
+    <form method="post" action="/my/groups/add">
+        <div class="form-group">
+            <label>Название группы:</label>
+            <input type="text" name="name" class="form-control" placeholder="Например: 9 класс, математика" required>
+        </div>
 
-    <div class="form-group">
-        <label>Предмет</label>
-        <input type="text" name="subject" class="form-control" placeholder="Математика">
-    </div>
+        <div class="form-group">
+            <label>Предмет:</label>
+            <input type="text" name="subject" class="form-control" placeholder="Необязательно">
+        </div>
 
-    <div class="form-group">
-        <label>Базовая ставка (₽/час)</label>
-        <input type="number" name="hourly_rate" class="form-control" placeholder="1000">
-        <small class="text-muted">Можно переопределить для каждого ученика</small>
-    </div>
+        <div class="form-group">
+            <label>Базовая ставка (₽/час):</label>
+            <input type="number" name="hourly_rate" class="form-control" placeholder="Необязательно">
+        </div>
 
-    <div class="form-group">
-        <label>Заметки</label>
-        <textarea name="notes" class="form-control" rows="3" placeholder="Дополнительная информация о группе"></textarea>
-    </div>
+        <div class="form-group">
+            <label>Заметки:</label>
+            <textarea name="notes" class="form-control" rows="4" style="font-family: inherit; min-height: 100px;" placeholder="Необязательно"></textarea>
+        </div>
 
-    <div class="form-actions">
-        <a href="/my/groups" class="btn btn-secondary">Отмена</a>
-        <button type="submit" class="btn btn-success">Создать группу</button>
-    </div>
-</form>
+        <div style="display: flex; gap: 10px; margin-top: 20px;">
+            <a href="/my/groups" class="btn btn-secondary">Отмена</a>
+            <button type="submit" class="btn btn-success">Создать группу</button>
+        </div>
+    </form>
+</div>
 {% endblock %}
