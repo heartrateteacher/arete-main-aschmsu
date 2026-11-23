@@ -86,19 +86,26 @@ def delete_group_route(group_id):
 @groups_bp.route('/my/groups/<int:group_id>/students/add', methods=['POST'])
 @login_required
 def add_student_to_group_route(group_id):
+    from app.models.students import get_student_profile_by_user
     group = get_group(group_id, current_user.id)
-    if not group: return "Группа не найдена", 404
+    if not group: 
+        return "Группа не найдена", 404
     
-    student_id = request.form.get('student_id')
+    # Получаем user_id из формы (хотя поле называется student_id)
+    user_id = request.form.get('student_id')
     hourly_rate = request.form.get('hourly_rate')
     
-    if not hourly_rate or not hourly_rate.strip():
+    if not hourly_rate or not hourly_rate.strip(): 
         hourly_rate = group['hourly_rate']
-    else:
+    else: 
         hourly_rate = int(hourly_rate)
     
-    if student_id:
-        add_student_to_group(group_id, student_id, hourly_rate)
+    if user_id:
+        # Находим профиль ученика по user_id
+        profile = get_student_profile_by_user(user_id)
+        if profile:
+            # Добавляем в группу по student_profile_id
+            add_student_to_group(group_id, profile['id'], hourly_rate)
     
     return redirect(f'/my/groups/{group_id}?tab=students')
 
