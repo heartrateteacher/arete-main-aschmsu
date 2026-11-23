@@ -18,9 +18,13 @@ def get_or_create_profile_id():
 @student_bp.route('/my/teachers')
 @login_required
 def my_teachers():
+    from app.models.users import get_pending_requests_to_user
     profile_id = get_or_create_profile_id()
     teachers = get_teachers_by_student(profile_id) if profile_id else []
-    return render_template('my_teachers.html', teachers=teachers)
+    all_requests = get_pending_requests_to_user(current_user.id)
+    # Оставляем только заявки от учителей к ученику
+    requests = [r for r in all_requests if r['request_type'] == 'teacher_to_student']
+    return render_template('my_teachers.html', teachers=teachers, requests=requests)
 
 @student_bp.route('/my/teachers/<int:teacher_id>')
 @login_required
