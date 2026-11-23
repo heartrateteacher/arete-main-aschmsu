@@ -86,12 +86,28 @@ def edit_student_route(student_id):
     student = get_student(student_id, current_user.id)
     if not student: return "Ученик не найден", 404
     if request.method == 'POST':
+        # Преобразуем пустые строки в None для числовых полей
+        grade = request.form.get('grade')
+        if grade and grade.strip():
+            grade = int(grade)
+        else:
+            grade = None
+            
+        hourly_rate = request.form.get('hourly_rate')
+        if hourly_rate and hourly_rate.strip():
+            hourly_rate = int(hourly_rate)
+        else:
+            hourly_rate = None
+            
         update_teacher_student_link(teacher_id=current_user.id, student_id=student_id,
-            display_name=request.form.get('name'), grade=request.form.get('grade'),
-            school=request.form.get('school'), parent_contact=request.form.get('parent_contact'),
-            student_contact=request.form.get('student_contact'), goals=request.form.get('goals'),
-            subject=request.form.get('subject'),
-            hourly_rate=int(request.form.get('hourly_rate')) if request.form.get('hourly_rate') else None)
+            display_name=request.form.get('name'), 
+            grade=grade,
+            school=request.form.get('school') or None,
+            parent_contact=request.form.get('parent_contact') or None,
+            student_contact=request.form.get('student_contact') or None,
+            goals=request.form.get('goals') or None,
+            subject=request.form.get('subject') or None,
+            hourly_rate=hourly_rate)
         return redirect(f'/my/students/{student_id}')
     return render_template('edit_student.html', student=student)
 
