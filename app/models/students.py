@@ -1,5 +1,5 @@
 from app.db import get_db
-
+"""
 def create_student(teacher_id, name, grade=None, school=None, parent_contact=None, student_contact=None, goals=None, hourly_rate=None, subject=None):
     conn = get_db()
     cursor = conn.cursor()
@@ -37,6 +37,7 @@ def create_student(teacher_id, name, grade=None, school=None, parent_contact=Non
     conn.commit()
     conn.close()
     return student_id
+"""
 
 def reactivate_student(student_id):
     conn = get_db()
@@ -149,6 +150,7 @@ def get_student_profile_by_user(user_id):
     conn.close()
     return row
 
+"""
 def create_student_profile_from_user(user_id, name=None, grade=None):
     conn = get_db()
     cursor = conn.cursor()
@@ -168,6 +170,7 @@ def create_student_profile_from_user(user_id, name=None, grade=None):
     conn.commit()
     conn.close()
     return profile_id
+"""
 
 def link_teacher_student(teacher_user_id, student_profile_id, subject=None, hourly_rate=None):
     conn = get_db()
