@@ -45,7 +45,6 @@ function searchUser() {
                 var btnText = '';
                 var reqType = '';
 
-                // Определяем тип заявки в зависимости от текущего режима
                 {% if current_mode == 'teacher' %}
                 btnText = 'Отправить заявку ученику';
                 reqType = 'teacher_to_student';
@@ -58,7 +57,7 @@ function searchUser() {
                     <div class="profile-card" style="margin-top: 20px;">
                         <h3>${data.user.username} (${roleText})</h3>
                         <p class="hint-text">${data.user.email}</p>
-                        <form action="/send-request" method="post" style="margin-top: 15px;">
+                        <form id="sendRequestForm" action="/send-request" method="post" style="margin-top: 15px;">
                             <input type="hidden" name="to_username" value="${data.user.username}">
                             <input type="hidden" name="request_type" value="${reqType}">
                             <button type="submit" class="btn btn-success">${btnText}</button>
@@ -74,5 +73,51 @@ function searchUser() {
             resultDiv.innerHTML = '<p class="hint-text" style="color: red;">Ошибка при поиске</p>';
         });
 }
+
+// Обработка формы отправки заявки
+document.addEventListener('DOMContentLoaded', function() {
+    var form = document.getElementById('sendRequestForm');
+    if (form) {
+        form.addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            var formData = new FormData(form);
+            
+            fetch('/send-request', {
+                method: 'POST',
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    document.getElementById('searchResult').innerHTML = `
+                        <div class="alert alert-success" style="background: #d4edda; padding: 15px; border-radius: 8px; margin-top: 20px;">
+                            ✅ ${data.message}
+                        </div>
+                    `;
+                    // Очисти поле поиска
+                    document.getElementById('searchUsername').value = '';
+                } else {
+                    document.getElementById('searchResult').innerHTML = `
+                        <div class="alert alert-danger" style="background: #f8d7da; padding: 15px; border-radius: 8px; margin-top: 20px;">
+                            ❌ ${data.message}
+                        </div>
+                    `;
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                document.getElementById('searchResult').innerHTML = `
+                    <div class="alert alert-danger" style="background: #f8d7da; padding: 15px; border-radius: 8px; margin-top: 20px;">
+                        ❌ Ошибка при отправке заявки
+                    </div>
+                `;
+            });
+        });
+    }
+});
 </script>
 {% endblock %}
