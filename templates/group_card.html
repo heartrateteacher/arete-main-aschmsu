@@ -61,7 +61,7 @@
             <tr>
                 <td><a href="/my/students/{{ s.id }}">{{ s.name }}</a></td>
                 <td>{{ s.group_rate or group.hourly_rate }} ₽/час</td>
-                <td>{{ s.joined_at[:10] if s.joined_at else '' }}</td>
+                <td>{{ s.joined_at.strftime('%d.%m.%Y') if s.joined_at else '' }}</td>
                 <td>
                     <form action="/my/groups/{{ group.id }}/students/{{ s.id }}/remove" method="post" style="display:inline;">
                         <button type="submit" class="btn btn-sm btn-outline-danger" onclick="return confirm('Удалить из группы?')">Удалить</button>
@@ -91,7 +91,7 @@
         {% for lesson in lessons %}
         <a href="/my/groups/lessons/{{ lesson.id }}" class="lesson-card-link">
             <div class="lesson-card">
-                <div class="lesson-date">{{ lesson.date[:10] }}</div>
+                <div class="lesson-date">{{ lesson.date.strftime('%d.%m.%Y') if lesson.date else '' }}</div>
                 <div class="lesson-topic">{{ lesson.topic or 'Без темы' }}</div>
                 <div class="lesson-info">
                     {% if lesson.duration %}{{ lesson.duration }} мин{% endif %}
@@ -140,7 +140,7 @@
     <div class="notes-table">
         {% for note in progress_notes %}
         <div class="note-row" data-note-id="{{ note.id }}" data-note-type="gprogress" data-group-id="{{ group.id }}">
-            <div class="note-row-date">{{ note.created_at[:16] }}</div>
+            <div class="note-row-date">{{ note.created_at.strftime('%d.%m.%Y %H:%M') if note.created_at else '' }}</div>
             <div class="note-row-preview" data-raw="{{ note.content|escape }}"></div>
         </div>
         {% endfor %}
@@ -210,7 +210,7 @@
             <div class="assignment-card">
                 <div class="assignment-header">
                     <span class="assignment-title">{{ a.title }}</span>
-                    <span class="assignment-date">{{ a.assigned_date[:10] }}</span>
+                    <span class="assignment-date">{{ a.assigned_date.strftime('%d.%m.%Y') if a.assigned_date else '' }}</span>
                 </div>
                 <div class="assignment-status">
                     {% if a.status == 'assigned' %}
