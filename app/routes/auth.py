@@ -129,7 +129,8 @@ def my_requests():
 def accept_request_route(request_id):
     """Принятие заявки."""
     if accept_connection_request(request_id, current_user.id):
-        return redirect('/my/requests')
+        # Возвращаем на предыдущую страницу (откуда пришла форма)
+        return redirect(request.referrer or url_for('main.dashboard'))
     return "Не удалось принять заявку", 400
 
 @auth_bp.route('/my/requests/<int:request_id>/reject', methods=['POST'])
@@ -137,7 +138,8 @@ def accept_request_route(request_id):
 def reject_request_route(request_id):
     """Отклонение заявки."""
     reject_connection_request(request_id, current_user.id)
-    return redirect('/my/requests')
+    # Возвращаем на предыдущую страницу
+    return redirect(request.referrer or url_for('main.dashboard'))
 
 @auth_bp.route('/my/connections')
 @login_required
