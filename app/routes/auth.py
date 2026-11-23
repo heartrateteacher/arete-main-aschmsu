@@ -50,3 +50,75 @@ def register():
 def logout():
     logout_user()
     return redirect(url_for('auth.login'))
+
+from app.models.users import (
+    send_connection_request, get_pending_requests_to_user,
+    accept_connection_request, get_connections_for_user,
+    get_user_by_username
+)
+
+@auth_bp.route('/search-user/<username>')
+@login_required
+def search_user(username):
+    """Поиск пользователя по нику."""
+    user = get_user_by_username(username)
+    if user:
+        return {
+            'found': True,
+            'user': {
+                'id': user['id'],
+                'email': user['email'],
+                'username': user['username'],
+                'role': user['role']
+            }
+        }
+    return {'found': False}
+
+
+@auth_bp.route('/send-request', methods=['POST'])
+@login_required
+def send_request_route():
+    """Отправка заявки на связь."""
+    to_username = request.form.get('to_username')
+    request_type = request.form.get('request_type')  # 'teacher_to_student' или 'student_to_teacher'
+    
+    if not to_username or not request_type:
+        return {'success': False, 'message': 'Не указаны получатель и тип'}, 400
+    
+    to_user = get_user_by_username(to_username)
+    if not to_user:
+        return {'success': False, 'message': 'Пользователь не найден'}, 404
+    
+    if to_user['id'] == current_user.id:
+        return {'success': False, 'message': 'Нельзя отправить заявку самому себе'}, 400
+    
+    request_id = send_connection_request(current_user.id, to_user['id'], request_type)
+    
+    if request_id:
+        return {'success': True, 'message': 'Заявка отправлена'}
+    return {'success': False, 'message': 'Ошибка отправки'}
+
+
+@auth_bp.route('/my/requests')
+@login_required
+def my_requests():
+    """Мои заявки."""
+    requests = get_pending_requests_to_user(current_user.id)
+    return render_template('my_requests.html', requests=requests)
+
+
+@auth_bp.route('/my/requests/<int:request_id>/accept', methods=['POST'])
+@login_required
+def accept_request_route(request_id):
+    """Принятие заявки."""
+    if accept_connection_request(request_id, current_user.id):
+        return redirect('/my/requests')
+    return "Не удалось принять заявку", 400
+
+
+@auth_bp.route('/my/connections')
+@login_required
+def my_connections():
+    """Мои связи (ученики/учителя)."""
+    connections = get_connections_for_user(current_user.id)
+    return render_template('my_connections.html', connections=connections)
