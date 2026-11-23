@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Редактирование группы — АРЕТЕ{% endblock %}
+
+{% block content %}
+<div class="group-header-bar">
+    <a href="/my/groups/{{ group.id }}" class="back-link">← Назад к группе</a>
+</div>
+
+<div class="group-profile">
+    <h2>Редактирование группы</h2>
+    <p class="hint-text">Измените параметры группы и сохраните изменения.</p>
+</div>
+
+<div class="content-card" style="max-width: 600px; margin: 0 auto;">
+    <form method="post" action="/my/groups/{{ group.id }}/edit">
+        <div class="form-group">
+            <label>Название группы:</label>
+            <input type="text" name="name" class="form-control" value="{{ group.name }}" required>
+        </div>
+
+        <div class="form-group">
+            <label>Предмет:</label>
+            <input type="text" name="subject" class="form-control" value="{{ group.subject or '' }}">
+        </div>
+
+        <div class="form-group">
+            <label>Базовая ставка (₽/час):</label>
+            <input type="number" name="hourly_rate" class="form-control" value="{{ group.hourly_rate or '' }}">
+        </div>
+
+        <div class="form-group">
+            <label>Заметки:</label>
+            <textarea name="notes" class="form-control" rows="4" style="font-family: inherit; min-height: 100px;">{{ group.notes or '' }}</textarea>
+        </div>
+
+        <div style="display: flex; gap: 10px; margin-top: 20px;">
+            <a href="/my/groups/{{ group.id }}" class="btn btn-secondary">Отмена</a>
+            <button type="submit" class="btn btn-success">Сохранить изменения</button>
+        </div>
+    </form>
+</div>
+{% endblock %}
