@@ -30,20 +30,24 @@ def login():
 def register():
     if current_user.is_authenticated:
         return redirect(url_for('main.dashboard'))
+    
     error = None
     if request.method == 'POST':
         email = request.form.get('email')
         password = request.form.get('password')
+        username = request.form.get('username', '').strip()
+        
         if not email or not password:
             error = "Заполните все поля"
         else:
-            user_id = create_user(email, password, 'teacher')
+            user_id = create_user(email, password, 'teacher', username)
             if user_id:
                 user_obj = User(id=user_id, email=email, role='teacher')
                 login_user(user_obj)
                 return redirect(url_for('main.dashboard'))
             else:
                 error = "Такой email уже зарегистрирован"
+    
     return render_template('register.html', error=error)
 
 @auth_bp.route('/logout')
