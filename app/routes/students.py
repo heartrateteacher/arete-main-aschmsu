@@ -18,8 +18,12 @@ students_bp = Blueprint('students', __name__)
 @students_bp.route('/my/students')
 @login_required
 def my_students():
+    from app.models.users import get_pending_requests_to_user
     students = get_students_by_teacher(current_user.id)
-    return render_template('my_students.html', students=students)
+    all_requests = get_pending_requests_to_user(current_user.id)
+    # Оставляем только заявки от учеников к учителю
+    requests = [r for r in all_requests if r['request_type'] == 'student_to_teacher']
+    return render_template('my_students.html', students=students, requests=requests)
 
 """
 @students_bp.route('/my/students/add', methods=['GET', 'POST'])
