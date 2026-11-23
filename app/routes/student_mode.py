@@ -2,7 +2,7 @@ from flask import Blueprint, render_template, redirect, request, jsonify
 from flask_login import login_required, current_user
 from app.models.students import (get_student_profile_by_user, get_teachers_by_student,
                                  add_teacher_note, get_teacher_notes, update_teacher_note, delete_teacher_note,
-                                 get_teacher_card_for_student)
+                                 get_teacher_card_for_student, remove_teacher_student)
 from app.models.groups import get_groups_by_student, get_group_for_student, get_student_group_notes, add_student_group_note, delete_student_group_note, get_group_assignments
 from app.models.collections import get_assigned_to_student_by_teacher, mark_assigned_viewed
 from app.models.assignments import get_field_visibility
@@ -25,6 +25,15 @@ def my_teachers():
     # Оставляем только заявки от учителей к ученику
     requests = [r for r in all_requests if r['request_type'] == 'teacher_to_student']
     return render_template('my_teachers.html', teachers=teachers, requests=requests)
+
+@student_bp.route('/my/teachers/<int:teacher_id>/remove-connection', methods=['POST'])
+@login_required
+def remove_teacher_connection(teacher_id):
+    """Удаление связи с учителем."""
+    profile = get_student_profile_by_user(current_user.id)
+    if profile:
+        remove_teacher_student(teacher_id, profile['id'])
+    return redirect('/my/teachers')
 
 @student_bp.route('/my/teachers/<int:teacher_id>')
 @login_required
