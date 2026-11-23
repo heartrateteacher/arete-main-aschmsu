@@ -50,9 +50,27 @@ def get_students_by_teacher(teacher_id, status='active'):
     conn = get_db()
     cursor = conn.cursor()
     if status == 'all':
-        cursor.execute('''SELECT sp.id as id, sp.status, ts.display_name as name, ts.grade, ts.school, ts.subject, ts.hourly_rate FROM teacher_students ts JOIN student_profiles sp ON ts.student_profile_id = sp.id WHERE ts.teacher_user_id = %s ORDER BY ts.display_name''', (teacher_id,))
+        cursor.execute('''
+            SELECT sp.id as id, sp.status, 
+                   COALESCE(ts.display_name, sp.name, u.username) as name, 
+                   ts.grade, ts.school, ts.subject, ts.hourly_rate 
+            FROM teacher_students ts 
+            JOIN student_profiles sp ON ts.student_profile_id = sp.id
+            LEFT JOIN users u ON sp.user_id = u.id
+            WHERE ts.teacher_user_id = %s 
+            ORDER BY ts.display_name
+        ''', (teacher_id,))
     else:
-        cursor.execute('''SELECT sp.id as id, sp.status, ts.display_name as name, ts.grade, ts.school, ts.subject, ts.hourly_rate FROM teacher_students ts JOIN student_profiles sp ON ts.student_profile_id = sp.id WHERE ts.teacher_user_id = %s AND sp.status = %s ORDER BY ts.display_name''', (teacher_id, status))
+        cursor.execute('''
+            SELECT sp.id as id, sp.status, 
+                   COALESCE(ts.display_name, sp.name, u.username) as name, 
+                   ts.grade, ts.school, ts.subject, ts.hourly_rate 
+            FROM teacher_students ts 
+            JOIN student_profiles sp ON ts.student_profile_id = sp.id
+            LEFT JOIN users u ON sp.user_id = u.id
+            WHERE ts.teacher_user_id = %s AND sp.status = %s 
+            ORDER BY ts.display_name
+        ''', (teacher_id, status))
     rows = cursor.fetchall()
     print(f"[DEBUG] get_students_by_teacher({teacher_id}): found {len(rows)} students")
     conn.close()
