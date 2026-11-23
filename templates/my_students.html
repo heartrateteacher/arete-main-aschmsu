@@ -36,13 +36,18 @@
 {% if students %}
 <div class="cards-grid">
     {% for s in students %}
-    <a href="/my/students/{{ s.id }}" class="card-item" style="text-decoration: none; color: inherit;">
-        <h3>{{ s.name }}</h3>
-        <div class="card-info-text">
-            {% if s.grade %}{{ s.grade }} класс{% endif %}
-            {% if s.subject %} • {{ s.subject }}{% endif %}
-        </div>
-    </a>
+    <div class="card-item" style="display: flex; flex-direction: column; justify-content: space-between;">
+        <a href="/my/students/{{ s.id }}" style="text-decoration: none; color: inherit;">
+            <h3>{{ s.name }}</h3>
+            <div class="card-info-text">
+                {% if s.grade %}{{ s.grade }} класс{% endif %}
+                {% if s.subject %} • {{ s.subject }}{% endif %}
+            </div>
+        </a>
+        <form action="/my/students/{{ s.id }}/remove-connection" method="post" onsubmit="return confirm('Удалить ученика из списка? Связь будет разорвана.');" style="margin-top: 15px;">
+            <button type="submit" class="btn btn-sm btn-danger">Удалить связь</button>
+        </form>
+    </div>
     {% endfor %}
 </div>
 {% else %}
