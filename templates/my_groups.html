@@ -2,28 +2,24 @@
 {% block title %}Мои группы — АРЕТЕ{% endblock %}
 
 {% block content %}
-<h2>Мои группы</h2>
-<p class="text-muted">Групповые занятия с индивидуальными ставками для каждого ученика.</p>
+<div class="page-header">
+    <h2>Мои группы</h2>
+    <p class="hint-text">Групповые занятия с индивидуальными ставками для каждого ученика.</p>
+</div>
 
-<div class="groups-actions">
+<div class="section-header" style="margin-bottom: 20px;">
     <a href="/my/groups/add" class="btn btn-success">+ Создать группу</a>
 </div>
 
 {% if groups %}
-<div class="groups-list">
+<div class="cards-grid">
     {% for g in groups %}
-    <a href="/my/groups/{{ g.id }}" class="group-card-link">
-        <div class="group-card">
-            <h3>{{ g.name }}</h3>
-            <div class="group-meta">
-                {% if g.subject %}
-                <span class="group-subject">{{ g.subject }}</span>
-                {% endif %}
-                <span class="group-students">{{ g.student_count }} учеников</span>
-                {% if g.hourly_rate %}
-                <span class="group-rate">{{ g.hourly_rate }} ₽/час</span>
-                {% endif %}
-            </div>
+    <a href="/my/groups/{{ g.id }}" class="card-item" style="text-decoration: none; color: inherit;">
+        <h3>{{ g.name }}</h3>
+        <div class="card-info-text">
+            {% if g.subject %}{{ g.subject }} • {% endif %}
+            {{ g.student_count or 0 }} учеников
+            {% if g.hourly_rate %} • {{ g.hourly_rate }} ₽/час{% endif %}
         </div>
     </a>
     {% endfor %}
@@ -31,62 +27,7 @@
 {% else %}
 <div class="empty-state">
     <p>У вас пока нет групп.</p>
-    <a href="/my/groups/add" class="btn btn-success">Создать первую группу</a>
+    <a href="/my/groups/add" class="btn btn-success" style="margin-top: 15px;">Создать первую группу</a>
 </div>
 {% endif %}
-
-<style>
-.groups-actions {
-    margin-bottom: 20px;
-}
-
-.groups-list {
-    display: flex;
-    flex-direction: column;
-    gap: 15px;
-}
-
-.group-card-link {
-    text-decoration: none;
-    color: inherit;
-}
-
-.group-card {
-    background: #fff;
-    border: 1px solid #ddd;
-    border-radius: 8px;
-    padding: 20px;
-    transition: all 0.2s;
-}
-
-.group-card:hover {
-    border-color: #28a745;
-    box-shadow: 0 2px 8px rgba(40, 167, 69, 0.1);
-}
-
-.group-card h3 {
-    margin: 0 0 10px 0;
-    font-size: 1.2em;
-}
-
-.group-meta {
-    display: flex;
-    gap: 15px;
-    color: #666;
-    font-size: 0.9em;
-}
-
-.group-subject {
-    background: #e7f3ff;
-    color: #0066cc;
-    padding: 2px 8px;
-    border-radius: 10px;
-}
-
-.empty-state {
-    text-align: center;
-    padding: 40px;
-    color: #888;
-}
-</style>
 {% endblock %}
