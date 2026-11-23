@@ -1,7 +1,7 @@
 from flask import Blueprint, render_template, redirect, request
 from flask_login import login_required, current_user
-from app.models.students import (get_student_profile_by_user, create_student_profile_from_user,
-                                 get_teachers_by_student, link_teacher_student, remove_teacher_student,
+from app.models.students import (get_student_profile_by_user, 
+                                 get_teachers_by_student, remove_teacher_student,
                                  add_teacher_note, get_teacher_notes, update_teacher_note, delete_teacher_note,
                                  get_teacher_card_for_student)
 from app.models.groups import get_groups_by_student, get_group_for_student, get_student_group_notes, add_student_group_note, delete_student_group_note, get_group_assignments
