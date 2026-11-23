@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Поиск пользователя{% endblock %}
+
+{% block content %}
+<h2>Поиск пользователя</h2>
+
+<form method="post" action="/search-user">
+    <div class="form-group">
+        <label>Никнейм (@username):</label>
+        <input type="text" name="username" class="form-control" placeholder="@username" required>
+    </div>
+    <button type="submit" class="btn btn-primary">Найти</button>
+</form>
+
+{% if user %}
+<div class="user-result">
+    <h3>Пользователь найден</h3>
+    <p><strong>Email:</strong> {{ user.email }}</p>
+    <p><strong>Ник:</strong> {{ user.username }}</p>
+    <p><strong>Роль:</strong> {{ user.role }}</p>
+    
+    <form method="post" action="/send-request">
+        <input type="hidden" name="to_username" value="{{ user.username }}">
+        <input type="hidden" name="request_type" value="teacher_to_student">
+        <button type="submit" class="btn btn-success">Отправить заявку</button>
+    </form>
+</div>
+{% endif %}
+{% endblock %}
