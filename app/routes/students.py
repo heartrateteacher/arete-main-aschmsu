@@ -21,6 +21,7 @@ def my_students():
     students = get_students_by_teacher(current_user.id)
     return render_template('my_students.html', students=students)
 
+"""
 @students_bp.route('/my/students/add', methods=['GET', 'POST'])
 @login_required
 def add_student_route():
@@ -48,6 +49,7 @@ def add_student_route():
             return f"Ошибка при создании: {e}", 500
         return redirect('/my/students')
     return render_template('add_student.html')
+"""
 
 @students_bp.route('/my/students/<int:student_id>')
 @login_required
@@ -306,6 +308,7 @@ def edit_assignment(assignment_id):
     conn.close()
     return render_template('edit_assignment.html', assignment=assignment)
 
+"""
 @students_bp.route('/my/students/find', methods=['GET', 'POST'])
 @login_required
 def find_student():
@@ -343,6 +346,7 @@ def create_student_from_user():
     profile_id = create_student_profile_from_user(user_id, name)
     link_teacher_student(current_user.id, profile_id, subject)
     return redirect('/my/students')
+"""
 
 @students_bp.route('/my/students/<int:student_id>/assignments')
 @login_required
