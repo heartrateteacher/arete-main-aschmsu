@@ -567,6 +567,20 @@ def init_db():
         FOREIGN KEY (student_profile_id) REFERENCES student_profiles(id),
         FOREIGN KEY (prompt_id) REFERENCES generation_prompts(id)
     )''')
+    
+    # === МИГРАЦИЯ: Настройки чата ===
+    try:
+        cursor.execute("ALTER TABLE chats ADD COLUMN IF NOT EXISTS temperature REAL DEFAULT 0.7")
+        cursor.execute("ALTER TABLE chats ADD COLUMN IF NOT EXISTS top_p REAL DEFAULT 1.0")
+        cursor.execute("ALTER TABLE chats ADD COLUMN IF NOT EXISTS top_k INTEGER DEFAULT 40")
+        cursor.execute("ALTER TABLE chats ADD COLUMN IF NOT EXISTS max_tokens INTEGER DEFAULT 16000")
+        cursor.execute("ALTER TABLE chats ADD COLUMN IF NOT EXISTS enable_reasoning BOOLEAN DEFAULT false")
+        cursor.execute("ALTER TABLE chats ADD COLUMN IF NOT EXISTS model TEXT DEFAULT 'openai-gpt-6-luna'")
+        cursor.execute("ALTER TABLE chats ADD COLUMN IF NOT EXISTS group_id INTEGER")
+        cursor.execute("ALTER TABLE chats ADD COLUMN IF NOT EXISTS frequency_penalty REAL DEFAULT 0")
+        cursor.execute("ALTER TABLE chats ADD COLUMN IF NOT EXISTS presence_penalty REAL DEFAULT 0")
+    except:
+        pass
 
     cursor.execute('''CREATE TABLE IF NOT EXISTS chat_messages (
         id SERIAL PRIMARY KEY,
