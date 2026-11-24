@@ -1,7 +1,7 @@
 # Документация проекта «Arete»
 
 ## 1. Краткое описание
-**Arete** — это веб-платформа для репетиторов, объединяющая функции CRM (учёт учеников, групп, занятий, финансов), конструктора образовательных материалов (банк задач, тесты, подборки) и AI-ассистента — **чат-генератора подборок** с поддержкой vision, function calling, RAG (векторный поиск), памяти и генерации изображений.
+**Arete** — это веб-платформа для репетиторов, объединяющая функции CRM (учёт учеников, групп, занятий, финансов), конструктора образовательных материалов (банк задач, тесты, подборки) и AI-ассистента — **чат-генератора подборок** с поддержкой vision, function calling, RAG, памяти и генерации изображений.
 
 Проект написан на Python (Flask) и мигрирован со старого стека (PythonAnywhere + SQLite) на новый (Render + Supabase/PostgreSQL).
 
@@ -15,53 +15,65 @@
 - **AI-интеграции:** Venice.ai API
   - Модель чата: `openai-gpt-6-luna` (vision + function calling + reasoning)
   - Модель эмбеддингов: `text-embedding-bge-m3`
-  - Модель генерации изображений: `IMAGE_MODEL` (из конфига)
+  - Модель генерации изображений: `IMAGE_MODEL`
 - **Векторная алгебра:** NumPy 2.1.3
-- **Фронтенд-рендеринг:** MathJax (формулы), JSXGraph (чертежи), marked.js (Markdown), inline SVG (схемы)
-- **Хостинг:**
-  - Приложение: Render (Web Service)
-  - База данных: Supabase (Connection Pooler, порт 6543)
-  - Изображения: Supabase Storage
+- **Фронтенд-рендеринг:** MathJax, JSXGraph, marked.js, inline SVG
+- **Хостинг:** Render (Web Service), Supabase (БД + Storage)
 
-## 3. Архитектура и файловая структура
+## 3. Система связей учитель–ученик
+
+### Никнеймы
+Каждый пользователь имеет уникальный никнейм (`@username`), который используется для поиска и идентификации.
+
+### Заявки на связь
+Связь между учителем и учеником устанавливается через двустороннюю систему заявок:
+1. Пользователь ищет другого по нику на странице `/search-user`
+2. Отправляется заявка типа `teacher_to_student` или `student_to_teacher`
+3. Получатель видит заявки на страницах «Мои ученики» или «Мои учителя»
+4. Принятие заявки автоматически создаёт `student_profile` (если нет) и связь в `teacher_students`
+5. Любая сторона может разорвать связь кнопкой «Удалить связь»
+
+### Группы
+Группы создаются учителем вручную. В них добавляются ученики, с которыми есть подтверждённая связь. Добавление осуществляется через модальное окно поиска по нику.
+
+## 4. Архитектура и файловая структура
 
 ```text
 arete/
 ├── app/
-│   ├── __init__.py          # Инициализация Flask, регистрация Blueprint, Flask-Login
-│   ├── config.py            # Конфигурация (БД, Venice, Supabase Storage, IMAGE_MODEL)
-│   ├── db.py                # Подключение к PostgreSQL и создание схемы БД
-│   ├── ai.py                # Venice.ai: chat (vision + function calling), embeddings, generate_image_via_venice
+│   ├── __init__.py          # Инициализация Flask, Flask-Login, контекстные процессоры
+│   ├── config.py            # Конфигурация (БД, Venice, Supabase Storage)
+│   ├── db.py                # Подключение к PostgreSQL, схема БД, миграции
+│   ├── ai.py                # Venice.ai: chat, embeddings, generate_image
 │   ├── auth.py              # Класс User, декораторы admin_required, tester_required
 │   ├── utils.py             # Вспомогательные функции
 │   ├── models/
-│   │   ├── users.py         # Пользователи
-│   │   ├── students.py      # Ученики и заметки
-│   │   ├── groups.py        # Группы и групповые занятия
+│   │   ├── users.py         # Пользователи, заявки на связь, никнеймы
+│   │   ├── students.py      # Ученики, заметки, прогресс
+│   │   ├── groups.py        # Группы, занятия, заметки
 │   │   ├── lessons.py       # Индивидуальные занятия и транзакции
 │   │   ├── tasks.py         # Банк задач и избранное
 │   │   ├── variants.py      # Подборки (без ИИ) и шаблоны
 │   │   ├── quiz.py          # Банк тестовых вопросов, тесты и результаты
-│   │   ├── knowledge.py     # База знаний, теги, векторный поиск, RAG для примеров
-│   │   ├── collections.py   # Сохранённые AI-генерации
-│   │   ├── assignments.py   # Назначения материалов, подборок и тестов
+│   │   ├── knowledge.py     # База знаний, RAG
+│   │   ├── collections.py   # Сохранённые AI-генерации, назначения
+│   │   ├── assignments.py   # Назначения материалов, подборок, тестов
 │   │   ├── catalog.py       # Каталог промптов и шаблонов
-│   │   ├── chat.py          # ЧАТЫ: CRUD для чатов и сообщений (vision-формат)
-│   │   └── storage.py       # Supabase Storage: загрузка/удаление изображений
+│   │   ├── chat.py          # Чаты и сообщения (vision-формат)
+│   │   └── storage.py       # Supabase Storage
 │   ├── routes/
-│   │   ├── main.py          # Дашборд (старый /generate → редирект на /chat/new)
-│   │   ├── chat.py          # Чат-генератор подборок (HTML-формат, RAG, generate_image, постпроцессинг JSXGraph)
-│   │   ├── auth.py          # Вход/регистрация
-│   │   ├── admin.py         # Админ-панель (база знаний с тегами и типами, загрузка изображений)
+│   │   ├── main.py          # Дашборд
+│   │   ├── chat.py          # Чат-генератор подборок
+│   │   ├── auth.py          # Авторизация, поиск, заявки
+│   │   ├── admin.py         # Админ-панель
 │   │   ├── students.py      # CRM учеников
 │   │   ├── groups.py        # Группы
-│   │   ├── constructor.py   # Конструктор вариантов (@tester_required)
-│   │   ├── quiz.py          # Конструктор тестов (@tester_required)
-│   │   ├── catalog.py       # Каталог (@tester_required)
-│   │   ├── collections.py   # Работа с подборками
-│   │   └── student_mode.py  # Интерфейс ученика
+│   │   ├── student_mode.py  # Интерфейс ученика
+│   │   ├── constructor.py   # Конструктор вариантов
+│   │   ├── quiz.py          # Конструктор тестов
+│   │   ├── catalog.py       # Каталог
+│   │   └── collections.py   # Работа с подборками, экспорт
 │   ├── templates/           # HTML-шаблоны Jinja2
-│   │   ├── print_collection.html  # Шаблон страницы печати (PDF)
 │   └── static/              # CSS, JS, изображения
 ├── run.py                   # Точка входа
 ├── requirements.txt         # Зависимости
@@ -69,56 +81,45 @@ arete/
 └── .gitignore
 ```
 
-## 4. Печать и экспорт материалов
+## 5. Печать и экспорт материалов
 
-Платформа поддерживает три способа выгрузки сгенерированных подборок: печать в PDF, экспорт в Markdown и экспорт в HTML. Все функции доступны из трёх мест: чат-генератор, список сохранённых материалов и страница просмотра материала.
+### Печать в PDF
+- `/my/collections/<id>/print` — печать сохранённой подборки
+- `/chat/<id>/print` (POST) — печать черновика из чата без сохранения
+- Шаблон `print_collection.html` с `@page { margin: 0; size: A4; }` и автопечатью через 1 секунду
 
-### 4.1. Печать в PDF
+### Экспорт в Markdown
+- `/my/collections/<id>/export/md` — создаёт `.md` файл с формулами LaTeX
 
-Печать реализована через отдельный шаблон `templates/print_collection.html`, который открывается в новой вкладке браузера. Шаблон включает:
-- Подключение JSXGraph и MathJax для рендеринга чертежей и формул
-- CSS-правила `@page { margin: 0; size: A4; }` для удаления колонтитулов браузера
-- Автоматический вызов `window.print()` через 1 секунду после загрузки
+### Экспорт в HTML
+- `/my/collections/<id>/export/html` — standalone `.html` с JSXGraph, MathJax и встроенными стилями
 
-**Маршруты печати:**
-- `/my/collections/<id>/print` — печать сохранённой подборки (используется в списке и просмотре материалов)
-- `/chat/<id>/print` (POST) — печать черновика из чата без сохранения в БД
+### Кодировка имён файлов
+Кириллица кодируется через `urllib.parse.quote()` в заголовке `Content-Disposition` (`filename*=UTF-8''...`).
 
-**Особенности печати из чата:**
-Чат хранит подборку как черновик в таблице `chats.collection_content`. При печати:
-1. JavaScript-функция `printChatWithoutSaving()` берёт название из поля «Название подборки» (или «Название чата» как fallback)
-2. Берёт текущий HTML-код из редактора
-3. Отправляет данные через скрытую форму в новую вкладку
-4. Сервер рендерит `print_collection.html` с переданными данными
+## 6. Схема базы данных (основные таблицы)
 
-Это позволяет печатать несохранённые черновики без изменения состояния БД.
+### Пользователи и связи
+- `users` — id, email, password_hash, role, current_mode, **username** (уникальный)
+- `connection_requests` — from_user_id, to_user_id, request_type, status (pending/accepted/rejected)
+- `student_profiles` — id, user_id, name, grade, school, status
+- `teacher_students` — teacher_user_id, student_profile_id, display_name, subject, hourly_rate
+- `teacher_profiles` — display_name, phone, default_hourly_rate
 
-### 4.2. Экспорт в Markdown
+### CRM
+- `lessons`, `transactions`, `student_notes`, `student_progress_notes`, `teacher_notes`
+- `groups`, `group_students`, `group_lessons`, `group_lesson_attendance`, `group_notes`
 
-Маршрут: `/my/collections/<id>/export/md`
+### Материалы
+- `saved_collections` — сохранённые AI-генерации
+- `tasks`, `exam_variants`, `exam_variant_tasks`, `exam_templates`
+- `quiz_questions`, `quiz_variants`, `quiz_variant_questions`, `quiz_results`
+- `assigned_materials`, `assigned_variants`, `assigned_quizzes` (индивидуальные и групповые)
+- `assignment_field_visibility` — настройки видимости полей задач
 
-Создаёт `.md` файл с заголовком `# Название подборки` и содержимым. Формулы LaTeX (`$...$`, `$$...$$`) и HTML-теги (чертежи JSXGraph, SVG-схемы) сохраняются как есть. Файл открывается в Typora, VS Code, Obsidian и других Markdown-редакторах с поддержкой LaTeX.
+### Чаты
+- `chats` — id, user_id, title, student_profile_id, collection_content, prompt_id
+- `chat_messages` — chat_id, role, content, image_url
 
-### 4.3. Экспорт в HTML
-
-Маршрут: `/my/collections/<id>/export/html`
-
-Создаёт полноценный standalone `.html` файл с:
-- Подключёнными JSXGraph и MathJax через CDN
-- Встроенными стилями для `.task-card`, `.diagram`, `.two-columns` и других классов
-- JavaScript-кодом для рендеринга чертежей при открытии
-
-Файл можно открыть в любом браузере, отправить по email или загрузить на любой хостинг.
-
-### 4.4. Кодировка имён файлов
-
-Имена файлов с кириллицей кодируются через `urllib.parse.quote()` и передаются в заголовке `Content-Disposition` в формате `filename*=UTF-8''...`. Это решает проблему с ошибкой `Invalid HTTP Header` в Gunicorn при использовании русских символов в названиях файлов.
-
-### 4.5. Рендеринг в экспортах
-
-Все три формата корректно обрабатывают:
-- **MathJax** — формулы `$x^2$` (inline) и `$$S = \pi r^2$$` (display)
-- **JSXGraph** — чертежи с `data-jsxgraph` атрибутом (декодирование HTML-entities, инициализация доски, создание точек и элементов)
-- **Inline SVG** — схемы деревьев, блок-схемы
-- **Изображения** — теги `<img>` с внешними URL
-- **Сетки** — `.two-columns` и `.task-grid` для многоколоночного форматирования
+### База знаний
+- `knowledge_base` — title, content, keywords, embedding, type (rules/example), folder
