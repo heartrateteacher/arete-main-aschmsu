@@ -84,13 +84,14 @@ def ask_ai_chat(user_message, system_prompt=None):
 import time
 import json
 
-def chat_with_ai(messages, tools=None, temperature=0.7, max_tokens=8000):
+def chat_with_ai(messages, tools=None, temperature=0.7, max_tokens=16000):
     """
     Мульти-тур чат с поддержкой vision и function calling.
     Возвращает dict: {text, tool_calls, raw}
     """
     import time
     import json
+    import re
 
     def process_result(result):
         if not result or not result.get('choices'):
@@ -100,9 +101,13 @@ def chat_with_ai(messages, tools=None, temperature=0.7, max_tokens=8000):
         msg = choice.get('message', {})
         finish_reason = choice.get('finish_reason', 'unknown')
 
-        text = msg.get('content') or msg.get('reasoning_content') or ""
+        # Берём content, фильтруем reasoning из него
+        raw_content = msg.get('content') or ""
+        text = filter_reasoning_from_content(raw_content)
+        
         tool_calls_raw = msg.get('tool_calls') or []
 
+        # Парсим tool_calls
         parsed_calls = []
         for tc in tool_calls_raw:
             fn = tc.get('function', {})
@@ -113,6 +118,7 @@ def chat_with_ai(messages, tools=None, temperature=0.7, max_tokens=8000):
                 args = {}
             parsed_calls.append({"name": name, "args": args})
 
+        # Fallback: если tool_calls пустые, но в тексте есть JSON-блок с функцией
         if not parsed_calls and text:
             fallback = parse_fallback_tool_call(text)
             if fallback:
@@ -127,6 +133,24 @@ def chat_with_ai(messages, tools=None, temperature=0.7, max_tokens=8000):
             "finish_reason": finish_reason,
             "is_empty": is_empty
         }, None
+
+    def filter_reasoning_from_content(content):
+        """
+        Удаляет блоки reasoning из контента, если они попали туда.
+        """
+        if not content:
+            return ""
+        
+        # Удаляем блок ENCRYPTED_REASONING
+        content = re.sub(r'\s*ENCRYPTED_REASONING__[^\n]*\n', '', content)
+        
+        # Удаляем блоки с reasoning, если они есть в тексте
+        content = re.sub(r'\s*reasoning:.*?(?=\n\n|\n[A-Z])', '', content, flags=re.DOTALL)
+        
+        # Убираем лишние пустые строки
+        content = re.sub(r'\n{3,}', '\n\n', content)
+        
+        return content.strip()
 
     # === ПОПЫТКА 1 ===
     print("[AI DEBUG] Отправка запроса (попытка 1)...")
@@ -155,6 +179,7 @@ def chat_with_ai(messages, tools=None, temperature=0.7, max_tokens=8000):
         else:
             print("[AI DEBUG] Попытка 2: finish_reason=" + str(processed["finish_reason"]) + ", text=" + str(len(processed["text"])) + " симв, tool_calls=" + str(len(processed["tool_calls"])))
 
+    # Если после всех попыток всё ещё пусто
     if processed["is_empty"]:
         print("[AI DEBUG] Ответ так и остался пустым после повторной попытки.")
         return {"text": "ИИ вернул пустой ответ. Попробуйте переформулировать запрос.", "tool_calls": [], "raw": raw_result}
