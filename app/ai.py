@@ -10,7 +10,6 @@ def query_ai_raw(messages, tools=None, temperature=0.7, max_tokens=8192):
     """Низкоуровневый вызов API. Возвращает полный JSON-ответ."""
     headers = {"Content-Type": "application/json", "Authorization": f"Bearer {Config.API_KEY}"}
     
-    # Логируем типы контента в сообщениях
     multimodal_count = 0
     for i, msg in enumerate(messages):
         content = msg.get('content')
@@ -25,7 +24,11 @@ def query_ai_raw(messages, tools=None, temperature=0.7, max_tokens=8192):
         "model": Config.MODEL_NAME,
         "messages": messages,
         "temperature": temperature,
-        "max_tokens": max_tokens
+        "max_tokens": max_tokens,
+        # Отключаем reasoning, чтобы ИИ не тратил токены на рассуждения
+        "venice_parameters": {
+            "enable_reasoning": False
+        }
     }
     if tools:
         data["tools"] = tools
