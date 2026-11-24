@@ -124,3 +124,29 @@ def get_messages_for_ai(chat_id, limit=20):
     
     print(f"[MSG DEBUG] Total messages: {len(messages)}, with images: {images_found}")
     return messages
+
+def update_chat_settings(chat_id, **kwargs):
+    """Обновляет настройки чата (температура, модель, адресат и т.д.)."""
+    conn = get_db()
+    cursor = conn.cursor()
+    allowed_fields = [
+        'prompt_id', 'student_profile_id', 'group_id',
+        'temperature', 'top_p', 'top_k', 'max_tokens',
+        'enable_reasoning', 'model',
+        'frequency_penalty', 'presence_penalty'
+    ]
+    updates = []
+    values = []
+    for field, value in kwargs.items():
+        if field in allowed_fields:
+            if value is None and field in ('student_profile_id', 'group_id', 'prompt_id'):
+                updates.append(f"{field} = NULL")
+            else:
+                updates.append(f"{field} = %s")
+                values.append(value)
+    if updates:
+        values.append(chat_id)
+        sql = f"UPDATE chats SET {', '.join(updates)}, updated_at = CURRENT_TIMESTAMP WHERE id = %s"
+        cursor.execute(sql, values)
+        conn.commit()
+    conn.close()
