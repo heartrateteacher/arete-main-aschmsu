@@ -156,35 +156,61 @@ def chat_with_ai(messages, tools=None, temperature=0.7, max_tokens=16000,
         }, None
 
     def filter_reasoning_from_content(content):
-        """Удаляет блоки reasoning из контента."""
-        if not content:
-            return ""
-
-        # Удаляем ENCRYPTED_REASONING маркеры
-        content = re.sub(r'ENCRYPTED_REASONING__[^\n]*', '', content)
-
-        # Удаляем строки начинающиеся с "reasoning:" до следующей пустой строки
-        lines = content.split('\n')
-        filtered_lines = []
-        in_reasoning_block = False
-        for line in lines:
-            stripped = line.strip()
-            if stripped.lower().startswith('reasoning:'):
-                in_reasoning_block = True
-                continue
-            if in_reasoning_block:
-                if stripped == '':
-                    in_reasoning_block = False
-                continue
-            filtered_lines.append(line)
-
-        content = '\n'.join(filtered_lines)
-
-        # Подчищаем пустые строки
-        content = re.sub(r'\n{3,}', '\n\n', content)
-
-        return content.strip()
-
+      """Удаляет блоки reasoning из контента. Работает для Venice.ai API."""
+      if not content:
+          return ""
+  
+      # 1. Удаляем ENCRYPTED_REASONING маркеры
+      content = re.sub(r'ENCRYPTED_REASONING__[^\n]*', '', content)
+  
+      # 2. Удаляем блоки с reasoning: (старый формат)
+      lines = content.split('\n')
+      filtered_lines = []
+      in_reasoning_block = False
+      for line in lines:
+          stripped = line.strip()
+          if stripped.lower().startswith('reasoning:'):
+              in_reasoning_block = True
+              continue
+          if in_reasoning_block:
+              if stripped == '':
+                  in_reasoning_block = False
+              continue
+          filtered_lines.append(line)
+  
+      content = '\n'.join(filtered_lines)
+  
+      # 3. Удаляем блоки рассуждений Venice.ai (начинаются с заголовка в жирном шрифте)
+      # Пример: **Adjusting coefficients for a rational result**
+      content = re.sub(r'\*\*[^*]+\*\*\n\nI want to.*?(?=\n\n|\n[A-Z][a-z])', '', content, flags=re.DOTALL)
+      
+      # 4. Удаляем блоки, начинающиеся с "I want to", "I'm considering", "I need", "I find", "I try"
+      # Это типичные фразы reasoning Venice.ai
+      content = re.sub(r'\n\nI want to.*?(?=\n\n|\n[A-Z][a-z])', '', content, flags=re.DOTALL)
+      content = re.sub(r'\n\nI\'m considering.*?(?=\n\n|\n[A-Z][a-z])', '', content, flags=re.DOTALL)
+      content = re.sub(r'\n\nI need.*?(?=\n\n|\n[A-Z][a-z])', '', content, flags=re.DOTALL)
+      content = re.sub(r'\n\nI find.*?(?=\n\n|\n[A-Z][a-z])', '', content, flags=re.DOTALL)
+      content = re.sub(r'\n\nI try.*?(?=\n\n|\n[A-Z][a-z])', '', content, flags=re.DOTALL)
+      content = re.sub(r'\n\nInstead, I.*?(?=\n\n|\n[A-Z][a-z])', '', content, flags=re.DOTALL)
+      content = re.sub(r'\n\nHowever, I.*?(?=\n\n|\n[A-Z][a-z])', '', content, flags=re.DOTALL)
+      content = re.sub(r'\n\nTherefore, I.*?(?=\n\n|\n[A-Z][a-z])', '', content, flags=re.DOTALL)
+      content = re.sub(r'\n\nSo I.*?(?=\n\n|\n[A-Z][a-z])', '', content, flags=re.DOTALL)
+      content = re.sub(r'\n\nBut I.*?(?=\n\n|\n[A-Z][a-z])', '', content, flags=re.DOTALL)
+      
+      # 5. Удаляем блоки с кодом/вычислениями, если они выглядят как reasoning
+      # Пример: "so I'm considering coefficients like a=√7/7 and b=√5/5"
+      content = re.sub(r'\n\n.*?considering.*?coefficients.*?(?=\n\n|\n[A-Z][a-z])', '', content, flags=re.DOTALL)
+      content = re.sub(r'\n\n.*?leads to.*?(?=\n\n|\n[A-Z][a-z])', '', content, flags=re.DOTALL)
+      content = re.sub(r'\n\n.*?results in.*?(?=\n\n|\n[A-Z][a-z])', '', content, flags=re.DOTALL)
+      content = re.sub(r'\n\n.*?yields.*?(?=\n\n|\n[A-Z][a-z])', '', content, flags=re.DOTALL)
+      content = re.sub(r'\n\n.*?feels.*?(?=\n\n|\n[A-Z][a-z])', '', content, flags=re.DOTALL)
+  
+      # 6. Подчищаем пустые строки
+      content = re.sub(r'\n{3,}', '\n\n', content)
+      content = re.sub(r'\n{2,}', '\n', content)
+  
+      return content.strip()
+  
     # Собираем параметры для query_ai_raw
     ai_params = {
         'temperature': temperature,
