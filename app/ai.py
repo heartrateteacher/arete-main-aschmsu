@@ -86,6 +86,9 @@ def chat_with_ai(messages, tools=None, temperature=0.7):
     Мульти-тур чат с поддержкой vision и function calling.
     Возвращает dict: {text, tool_calls, raw}
     """
+    import time
+    import json
+
     def process_result(result):
         if not result or not result.get('choices'):
             return None, "No choices in response"
@@ -114,7 +117,6 @@ def chat_with_ai(messages, tools=None, temperature=0.7):
             fallback = parse_fallback_tool_call(text)
             if fallback:
                 parsed_calls = [fallback]
-                # Удаляем JSON-блок из текста, оставляем только пояснение
                 text = remove_json_block(text)
 
         is_empty = not text and not parsed_calls
@@ -132,14 +134,14 @@ def chat_with_ai(messages, tools=None, temperature=0.7):
     processed, error = process_result(raw_result)
     
     if error:
-        print(f"[AI DEBUG] Попытка 1 провалена: {error}")
+        print("[AI DEBUG] Попытка 1 провалена: " + str(error))
     else:
-        print(f"[AI DEBUG] Попытка 1: finish_reason={processed['finish_reason']}, text={len(processed['text'])} симв, tool_calls={len(processed['tool_calls'])}")
-        if processed['is_empty']:
-            print(f"[AI DEBUG] ПУСТОЙ ОТВЕТ. finish_reason: {processed['finish_reason']}")
+        print("[AI DEBUG] Попытка 1: finish_reason=" + str(processed["finish_reason"]) + ", text=" + str(len(processed["text"])) + " симв, tool_calls=" + str(len(processed["tool_calls"])))
+        if processed["is_empty"]:
+            print("[AI DEBUG] ПУСТОЙ ОТВЕТ. finish_reason: " + str(processed["finish_reason"]))
 
     # === ПОВТОРНЫЙ ЗАПРОС ЕСЛИ ПУСТО ===
-    if error or (processed and processed['is_empty']):
+    if error or (processed and processed["is_empty"]):
         print("[AI DEBUG] Ответ пустой или ошибка. Ждем 1 сек и повторяем...")
         time.sleep(1)
         
@@ -148,17 +150,17 @@ def chat_with_ai(messages, tools=None, temperature=0.7):
         processed, error = process_result(raw_result)
         
         if error:
-            print(f"[AI DEBUG] Попытка 2 провалена: {error}")
+            print("[AI DEBUG] Попытка 2 провалена: " + str(error))
             return {"text": "Ошибка: нет ответа от ИИ. Попробуйте позже.", "tool_calls": [], "raw": None}
         else:
-            print(f"[AI DEBUG] Попытка 2: finish_reason={processed['finish_reason']}, text={len(processed['text'])} симв, tool_calls={len(processed['tool_calls'])}")
+            print("[AI DEBUG] Попытка 2: finish_reason=" + str(processed["finish_reason"]) + ", text=" + str(len(processed["text"])) + " симв, tool_calls=" + str(len(processed["tool_calls"])))
 
     # Если после всех попыток всё ещё пусто
-    if processed['is_empty']:
+    if processed["is_empty"]:
         print("[AI DEBUG] Ответ так и остался пустым после повторной попытки.")
         return {"text": "ИИ вернул пустой ответ. Попробуйте переформулировать запрос.", "tool_calls": [], "raw": raw_result}
 
-    return {"text": processed['text"], "tool_calls": processed['tool_calls'], "raw": processed['raw']}
+    return {"text": processed["text"], "tool_calls": processed["tool_calls"], "raw": processed["raw"]}
 
 
 def parse_fallback_tool_call(text):
