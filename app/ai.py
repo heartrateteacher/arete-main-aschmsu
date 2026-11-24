@@ -3,13 +3,16 @@ import json
 import re
 import uuid
 import numpy as np
+import time
 from app.config import Config
 
 
-def query_ai_raw(messages, tools=None, temperature=0.7, max_tokens=8192):
+def query_ai_raw(messages, tools=None, temperature=0.7, max_tokens=8192,
+                 model=None, top_p=None, top_k=None, enable_reasoning=False,
+                 frequency_penalty=None, presence_penalty=None):
     """Низкоуровневый вызов API. Возвращает полный JSON-ответ."""
     headers = {"Content-Type": "application/json", "Authorization": f"Bearer {Config.API_KEY}"}
-    
+
     multimodal_count = 0
     for i, msg in enumerate(messages):
         content = msg.get('content')
@@ -17,24 +20,34 @@ def query_ai_raw(messages, tools=None, temperature=0.7, max_tokens=8192):
             multimodal_count += 1
             types = [item.get('type', 'unknown') for item in content]
             print(f"[AI DEBUG] Message {i} (role={msg['role']}): multimodal types={types}")
-    
+
     print(f"[AI DEBUG] Multimodal messages: {multimodal_count} из {len(messages)}")
-    
+
     data = {
-        "model": Config.MODEL_NAME,
+        "model": model or Config.MODEL_NAME,
         "messages": messages,
         "temperature": temperature,
         "max_tokens": max_tokens,
-        # Отключаем reasoning, чтобы ИИ не тратил токены на рассуждения
         "venice_parameters": {
-            "enable_reasoning": False
+            "enable_reasoning": enable_reasoning
         }
     }
+
+    if top_p is not None:
+        data["top_p"] = top_p
+    if top_k is not None:
+        data["top_k"] = top_k
+    if frequency_penalty is not None:
+        data["frequency_penalty"] = frequency_penalty
+    if presence_penalty is not None:
+        data["presence_penalty"] = presence_penalty
+
     if tools:
         data["tools"] = tools
         data["tool_choice"] = "auto"
 
     print(f"[AI DEBUG] Отправка запроса. Сообщений: {len(messages)}")
+    print(f"[AI DEBUG] Model: {data['model']}, temperature: {temperature}, max_tokens: {max_tokens}, top_p: {top_p}, top_k: {top_k}, reasoning: {enable_reasoning}")
     print(f"[AI DEBUG] Tools: {'да' if tools else 'нет'}")
 
     try:
@@ -50,6 +63,7 @@ def query_ai_raw(messages, tools=None, temperature=0.7, max_tokens=8192):
                 print(f"[AI DEBUG] content: {(msg.get('content') or '')[:200]}")
                 print(f"[AI DEBUG] reasoning_content: {(msg.get('reasoning_content') or '')[:200]}")
                 print(f"[AI DEBUG] tool_calls: {msg.get('tool_calls')}")
+                print(f"[AI DEBUG] finish_reason: {result['choices'][0].get('finish_reason')}")
             return result
         else:
             print(f"[AI ERROR] API {response.status_code}: {response.text[:500]}")
@@ -66,7 +80,7 @@ def query_ai(messages):
     result = query_ai_raw(messages)
     if result:
         msg = result['choices'][0]['message']
-        return msg.get('content') or msg.get('reasoning') or ""
+        return msg.get('content') or msg.get('reasoning_content') or msg.get('reasoning') or ""
     return "Ошибка: нет ответа от ИИ."
 
 
@@ -77,37 +91,40 @@ def ask_ai_chat(user_message, system_prompt=None):
     result = query_ai_raw(messages)
     if result:
         msg = result['choices'][0]['message']
-        return msg.get('content') or msg.get('reasoning') or ""
+        return msg.get('content') or msg.get('reasoning_content') or msg.get('reasoning') or ""
     return "Ошибка: нет ответа от ИИ."
 
 
-import time
-import json
-
-def chat_with_ai(messages, tools=None, temperature=0.7, max_tokens=16000):
+def chat_with_ai(messages, tools=None, temperature=0.7, max_tokens=16000,
+                 model=None, top_p=None, top_k=None, enable_reasoning=False,
+                 frequency_penalty=None, presence_penalty=None):
     """
     Мульти-тур чат с поддержкой vision и function calling.
     Возвращает dict: {text, tool_calls, raw}
     """
-    import time
-    import json
-    import re
 
     def process_result(result):
         if not result or not result.get('choices'):
+            print("[AI DEBUG] process_result: no choices in response")
             return None, "No choices in response"
-        
+
         choice = result['choices'][0]
         msg = choice.get('message', {})
         finish_reason = choice.get('finish_reason', 'unknown')
 
-        # Берём content, фильтруем reasoning из него
         raw_content = msg.get('content') or ""
         text = filter_reasoning_from_content(raw_content)
-        
+
+        # Fallback: если content был пустым — пробуем reasoning_content
+        if not raw_content.strip():
+            reasoning = msg.get('reasoning_content') or msg.get('reasoning') or ""
+            if reasoning:
+                print(f"[AI DEBUG] Content был пустым, использую reasoning_content ({len(reasoning)} симв)")
+                text = reasoning.strip()
+
+        # Если текст всё ещё пустой но есть tool_calls — это нормально
         tool_calls_raw = msg.get('tool_calls') or []
 
-        # Парсим tool_calls
         parsed_calls = []
         for tc in tool_calls_raw:
             fn = tc.get('function', {})
@@ -118,7 +135,7 @@ def chat_with_ai(messages, tools=None, temperature=0.7, max_tokens=16000):
                 args = {}
             parsed_calls.append({"name": name, "args": args})
 
-        # Fallback: если tool_calls пустые, но в тексте есть JSON-блок с функцией
+        # Fallback: парсим tool_call из текста
         if not parsed_calls and text:
             fallback = parse_fallback_tool_call(text)
             if fallback:
@@ -126,6 +143,10 @@ def chat_with_ai(messages, tools=None, temperature=0.7, max_tokens=16000):
                 text = remove_json_block(text)
 
         is_empty = not text and not parsed_calls
+
+        if is_empty:
+            print(f"[AI DEBUG] ПУСТОЙ ОТВЕТ. finish_reason={finish_reason}, raw_content_len={len(raw_content)}, has_reasoning={bool(msg.get('reasoning_content'))}")
+
         return {
             "text": text,
             "tool_calls": parsed_calls,
@@ -135,71 +156,88 @@ def chat_with_ai(messages, tools=None, temperature=0.7, max_tokens=16000):
         }, None
 
     def filter_reasoning_from_content(content):
-        """
-        Удаляет блоки reasoning из контента, если они попали туда.
-        """
+        """Удаляет блоки reasoning из контента."""
         if not content:
             return ""
-        
-        # Удаляем блок ENCRYPTED_REASONING
-        content = re.sub(r'\s*ENCRYPTED_REASONING__[^\n]*\n', '', content)
-        
-        # Удаляем блоки с reasoning, если они есть в тексте
-        content = re.sub(r'\s*reasoning:.*?(?=\n\n|\n[A-Z])', '', content, flags=re.DOTALL)
-        
-        # Убираем лишние пустые строки
+
+        # Удаляем ENCRYPTED_REASONING маркеры
+        content = re.sub(r'ENCRYPTED_REASONING__[^\n]*', '', content)
+
+        # Удаляем строки начинающиеся с "reasoning:" до следующей пустой строки
+        lines = content.split('\n')
+        filtered_lines = []
+        in_reasoning_block = False
+        for line in lines:
+            stripped = line.strip()
+            if stripped.lower().startswith('reasoning:'):
+                in_reasoning_block = True
+                continue
+            if in_reasoning_block:
+                if stripped == '':
+                    in_reasoning_block = False
+                continue
+            filtered_lines.append(line)
+
+        content = '\n'.join(filtered_lines)
+
+        # Подчищаем пустые строки
         content = re.sub(r'\n{3,}', '\n\n', content)
-        
+
         return content.strip()
+
+    # Собираем параметры для query_ai_raw
+    ai_params = {
+        'temperature': temperature,
+        'max_tokens': max_tokens,
+        'model': model,
+        'top_p': top_p,
+        'top_k': top_k,
+        'enable_reasoning': enable_reasoning,
+        'frequency_penalty': frequency_penalty,
+        'presence_penalty': presence_penalty,
+    }
 
     # === ПОПЫТКА 1 ===
     print("[AI DEBUG] Отправка запроса (попытка 1)...")
-    raw_result = query_ai_raw(messages, tools=tools, temperature=temperature, max_tokens=max_tokens)
+    raw_result = query_ai_raw(messages, tools=tools, **ai_params)
     processed, error = process_result(raw_result)
-    
+
     if error:
         print("[AI DEBUG] Попытка 1 провалена: " + str(error))
     else:
-        print("[AI DEBUG] Попытка 1: finish_reason=" + str(processed["finish_reason"]) + ", text=" + str(len(processed["text"])) + " симв, tool_calls=" + str(len(processed["tool_calls"])))
-        if processed["is_empty"]:
-            print("[AI DEBUG] ПУСТОЙ ОТВЕТ. finish_reason: " + str(processed["finish_reason"]))
+        print(f"[AI DEBUG] Попытка 1: finish_reason={processed['finish_reason']}, text={len(processed['text'])} симв, tool_calls={len(processed['tool_calls'])}")
 
     # === ПОВТОРНЫЙ ЗАПРОС ЕСЛИ ПУСТО ===
     if error or (processed and processed["is_empty"]):
         print("[AI DEBUG] Ответ пустой или ошибка. Ждем 1 сек и повторяем...")
         time.sleep(1)
-        
+
         print("[AI DEBUG] Отправка запроса (попытка 2)...")
-        raw_result = query_ai_raw(messages, tools=tools, temperature=temperature, max_tokens=max_tokens)
+        raw_result = query_ai_raw(messages, tools=tools, **ai_params)
         processed, error = process_result(raw_result)
-        
+
         if error:
             print("[AI DEBUG] Попытка 2 провалена: " + str(error))
             return {"text": "Ошибка: нет ответа от ИИ. Попробуйте позже.", "tool_calls": [], "raw": None}
         else:
-            print("[AI DEBUG] Попытка 2: finish_reason=" + str(processed["finish_reason"]) + ", text=" + str(len(processed["text"])) + " симв, tool_calls=" + str(len(processed["tool_calls"])))
+            print(f"[AI DEBUG] Попытка 2: finish_reason={processed['finish_reason']}, text={len(processed['text'])} симв, tool_calls={len(processed['tool_calls'])}")
 
     # Если после всех попыток всё ещё пусто
     if processed["is_empty"]:
         print("[AI DEBUG] Ответ так и остался пустым после повторной попытки.")
-        return {"text": "ИИ вернул пустой ответ. Попробуйте переформулировать запрос.", "tool_calls": [], "raw": raw_result}
+        if processed["finish_reason"] == "length":
+            return {"text": "Ответ обрезан из-за ограничения длины. Увеличьте max_tokens в настройках чата.", "tool_calls": [], "raw": raw_result}
+        return {"text": "ИИ вернул пустой ответ. Попробуйте переформулировать запрос или измените параметры в настройках чата.", "tool_calls": [], "raw": raw_result}
 
     return {"text": processed["text"], "tool_calls": processed["tool_calls"], "raw": processed["raw"]}
 
 
 def parse_fallback_tool_call(text):
-    """
-    Ищет в тексте JSON-блок с вызовом функции.
-    Поддерживает форматы:
-    - ```json\n{"name": "update_collection", "args": {...}}\n```
-    - ```json\n{"content": "..."}\n```  (упрощённый)
-    """
-    # Ищем json-блок
+    """Ищет в тексте JSON-блок с вызовом функции."""
     json_match = re.search(r'```json\s*\n(.*?)\n```', text, re.DOTALL)
     if not json_match:
-        # Ищем просто json без маркера
         json_match = re.search(r'\{[^{}]*"content"\s*:\s*"[^"]*".*\}', text, re.DOTALL)
-    
+
     if not json_match:
         return None
 
@@ -210,11 +248,9 @@ def parse_fallback_tool_call(text):
     except json.JSONDecodeError:
         return None
 
-    # Формат 1: {"name": "update_collection", "args": {"content": "..."}}
     if 'name' in parsed and parsed['name'] == 'update_collection':
         return {"name": "update_collection", "args": parsed.get('args', {})}
 
-    # Формат 2: {"content": "..."} — упрощённый
     if 'content' in parsed and isinstance(parsed['content'], str):
         return {"name": "update_collection", "args": {"content": parsed['content']}}
 
@@ -222,12 +258,9 @@ def parse_fallback_tool_call(text):
 
 
 def remove_json_block(text):
-    """Удаляет JSON-блок из текста, оставляя только пояснение."""
-    # Удаляем ```json ... ```
+    """Удаляет JSON-блок из текста."""
     cleaned = re.sub(r'```json\s*\n.*?\n```', '', text, flags=re.DOTALL)
-    # Удаляем ``` ... ``` если там был json
     cleaned = re.sub(r'```\s*\n\{.*?\}\n```', '', cleaned, flags=re.DOTALL)
-    # Подчищаем пустые строки в конце
     cleaned = cleaned.strip()
     return cleaned if cleaned else "Подборка обновлена."
 
@@ -296,30 +329,27 @@ def generate_image_via_venice(prompt, width=768, height=768):
             result = response.json()
             print(f"[IMAGE DEBUG] Response keys: {list(result.keys()) if isinstance(result, dict) else type(result)}")
 
-            # Стандартный ответ Venice API: {"images": [{"image": "base64", "image_type": "..."}]}
             if isinstance(result, dict) and 'images' in result:
                 images = result['images']
                 if images and isinstance(images, list) and len(images) > 0:
                     img = images[0]
                     if isinstance(img, dict) and 'image' in img and isinstance(img['image'], str):
-                        # img['image'] содержит base64 строку
                         b64_data = img['image'].split(',')[-1] if ',' in img['image'] else img['image']
                         img_bytes = base64.b64decode(b64_data)
                         content_type = img.get('image_type', 'image/png')
                         ext = content_type.split('/')[-1] if '/' in content_type else 'png'
                         filename = f"generated_{uuid.uuid4().hex[:8]}.{ext}"
-                        
+
                         print(f"[IMAGE DEBUG] Uploading to Supabase: {filename}")
                         public_url = upload_image_to_storage(img_bytes, filename, content_type)
-                        
+
                         if public_url:
                             print(f"[IMAGE DEBUG] Success: {public_url}")
                             return public_url
                         else:
                             print(f"[IMAGE ERROR] Failed to upload to Supabase")
                             return None
-            
-            # OpenAI-совместимый формат: {"data": [{"url": "..."}]} или {"data": [{"b64_json": "..."}]}
+
             elif isinstance(result, dict) and 'data' in result:
                 data_list = result['data']
                 if data_list and isinstance(data_list, list) and len(data_list) > 0:
