@@ -81,7 +81,7 @@ def ask_ai_chat(user_message, system_prompt=None):
 import time
 import json
 
-def chat_with_ai(messages, tools=None, temperature=0.7):
+def chat_with_ai(messages, tools=None, temperature=0.7, max_tokens=8000):
     """
     Мульти-тур чат с поддержкой vision и function calling.
     Возвращает dict: {text, tool_calls, raw}
@@ -97,11 +97,9 @@ def chat_with_ai(messages, tools=None, temperature=0.7):
         msg = choice.get('message', {})
         finish_reason = choice.get('finish_reason', 'unknown')
 
-        # Берём content, а если пусто — reasoning
         text = msg.get('content') or msg.get('reasoning') or ""
         tool_calls_raw = msg.get('tool_calls') or []
 
-        # Парсим tool_calls
         parsed_calls = []
         for tc in tool_calls_raw:
             fn = tc.get('function', {})
@@ -112,7 +110,6 @@ def chat_with_ai(messages, tools=None, temperature=0.7):
                 args = {}
             parsed_calls.append({"name": name, "args": args})
 
-        # Fallback: если tool_calls пустые, но в тексте есть JSON-блок с функцией
         if not parsed_calls and text:
             fallback = parse_fallback_tool_call(text)
             if fallback:
@@ -130,7 +127,7 @@ def chat_with_ai(messages, tools=None, temperature=0.7):
 
     # === ПОПЫТКА 1 ===
     print("[AI DEBUG] Отправка запроса (попытка 1)...")
-    raw_result = query_ai_raw(messages, tools=tools, temperature=temperature)
+    raw_result = query_ai_raw(messages, tools=tools, temperature=temperature, max_tokens=max_tokens)
     processed, error = process_result(raw_result)
     
     if error:
@@ -146,7 +143,7 @@ def chat_with_ai(messages, tools=None, temperature=0.7):
         time.sleep(1)
         
         print("[AI DEBUG] Отправка запроса (попытка 2)...")
-        raw_result = query_ai_raw(messages, tools=tools, temperature=temperature)
+        raw_result = query_ai_raw(messages, tools=tools, temperature=temperature, max_tokens=max_tokens)
         processed, error = process_result(raw_result)
         
         if error:
@@ -155,7 +152,6 @@ def chat_with_ai(messages, tools=None, temperature=0.7):
         else:
             print("[AI DEBUG] Попытка 2: finish_reason=" + str(processed["finish_reason"]) + ", text=" + str(len(processed["text"])) + " симв, tool_calls=" + str(len(processed["tool_calls"])))
 
-    # Если после всех попыток всё ещё пусто
     if processed["is_empty"]:
         print("[AI DEBUG] Ответ так и остался пустым после повторной попытки.")
         return {"text": "ИИ вернул пустой ответ. Попробуйте переформулировать запрос.", "tool_calls": [], "raw": raw_result}
