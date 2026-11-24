@@ -78,44 +78,90 @@ def ask_ai_chat(user_message, system_prompt=None):
     return "Ошибка: нет ответа от ИИ."
 
 
-def chat_with_ai(messages, tools=None, temperature=0.7):
+def chat_with_ai(messages, tools=None, temperature=0.7, max_tokens=4000):
     """
-    Мульти-тур чат с поддержкой vision и function calling.
-    Возвращает dict: {text, tool_calls, raw}
+    Мульти-тур чат с поддержкой vision, function calling и reasoning.
+    Если API возвращает пустой ответ — делает 1 повторную попытку.
     """
-    result = query_ai_raw(messages, tools=tools, temperature=temperature)
-    if not result:
-        return {"text": "Ошибка: нет ответа от ИИ.", "tool_calls": [], "raw": None}
-
-    choice = result['choices'][0]
-    msg = choice.get('message', {})
-
-    # Берём content, а если пусто — reasoning
-    text = msg.get('content') or msg.get('reasoning') or ""
-    tool_calls_raw = msg.get('tool_calls') or []
-
-    # Парсим tool_calls
-    parsed_calls = []
-    for tc in tool_calls_raw:
-        fn = tc.get('function', {})
-        name = fn.get('name', '')
+    import time
+    
+    def make_request(is_retry=False):
         try:
-            args = json.loads(fn.get('arguments', '{}'))
-        except json.JSONDecodeError:
-            args = {}
-        parsed_calls.append({"name": name, "args": args})
+            payload = {
+                'model': Config.MODEL_NAME,
+                'messages': messages,
+                'temperature': temperature,
+                'max_tokens': max_tokens
+            }
+            if tools:
+                payload['tools'] = tools
 
-    # Fallback: если tool_calls пустые, но в тексте есть JSON-блок с функцией
-    if not parsed_calls and text:
-        fallback = parse_fallback_tool_call(text)
-        if fallback:
-            parsed_calls = [fallback]
-            # Удаляем JSON-блок из текста, оставляем только пояснение
-            text = remove_json_block(text)
+            if not is_retry:
+                print(f"[AI DEBUG] Sending request to {Config.MODEL_NAME}, messages: {len(messages)}")
+            else:
+                print(f"[AI DEBUG] RETRY: Sending request to {Config.MODEL_NAME}")
 
-    print(f"[AI DEBUG] Итог: text={len(text)} симв, tool_calls={len(parsed_calls)}")
+            response = query_ai_raw(payload)
+            if not response or not response.get('choices'):
+                print("[AI DEBUG] ERROR: No choices in response")
+                return None
 
-    return {"text": text, "tool_calls": parsed_calls, "raw": result}
+            choice = response['choices'][0]
+            raw_msg = choice.get('message', {})
+            text = raw_msg.get('content', '') or ''
+            tool_calls = raw_msg.get('tool_calls', [])
+
+            # Парсим tool_calls
+            parsed_tools = []
+            if tool_calls:
+                for tc in tool_calls:
+                    func = tc.get('function', {})
+                    name = func.get('name')
+                    args_str = func.get('arguments', '{}')
+                    try:
+                        args = json.loads(args_str)
+                    except json.JSONDecodeError:
+                        args = {}
+                    if name:
+                        parsed_tools.append({'name': name, 'args': args})
+
+            print(f"[AI DEBUG] finish_reason: {choice.get('finish_reason')}, text_len: {len(text)}, tool_calls: {len(parsed_tools)}")
+
+            # Если ответ пустой — логируем причину
+            if not text and not parsed_tools:
+                print(f"[AI DEBUG] EMPTY RESPONSE. finish_reason: {choice.get('finish_reason')}, raw_message: {raw_msg}")
+                if choice.get('finish_reason') == 'length':
+                    print("[AI DEBUG] Причина: превышен лимит токов (length). Уменьшите max_tokens или историю чата.")
+
+            return {
+                'text': text,
+                'tool_calls': parsed_tools,
+                'raw': response
+            }
+
+        except Exception as e:
+            print(f"[AI DEBUG] Exception in chat_with_ai: {e}")
+            import traceback
+            traceback.print_exc()
+            return None
+
+    # Первая попытка
+    result = make_request(is_retry=False)
+    
+    # Если первая попытка вернула пустой ответ (без текста и без tool_calls) — повторяем
+    if result and not result['text'] and not result['tool_calls']:
+        print("[AI DEBUG] Первая попытка вернула пустой ответ. Ждем 1 сек и повторяем...")
+        time.sleep(1)
+        result = make_request(is_retry=True)
+        
+    if not result:
+        return {
+            'text': 'Ошибка соединения с ИИ. Проверьте API ключ или попробуйте позже.',
+            'tool_calls': [],
+            'raw': None
+        }
+
+    return result
 
 
 def parse_fallback_tool_call(text):
