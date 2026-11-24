@@ -561,8 +561,6 @@ def chat_send(chat_id):
         user_text = data.get('text', '').strip()
         image_url = data.get('image_url', None)
 
-        print(f"[CHAT DEBUG] Received: text='{user_text[:50]}...', image_url={image_url}")
-
         if not user_text and not image_url:
             return jsonify({"error": "Пустое сообщение"}), 400
 
@@ -570,19 +568,8 @@ def chat_send(chat_id):
         touch_chat(chat_id)
 
         system_prompt = build_system_prompt(chat, user_text)
-        print(f"[CHAT DEBUG] System prompt length: {len(system_prompt)}")
 
         history = get_messages_for_ai(chat_id, limit=20)
-        print(f"[CHAT DEBUG] History messages: {len(history)}")
-
-        for i, msg in enumerate(history[-3:]):
-            content = msg.get('content')
-            if isinstance(content, list):
-                types = [item.get('type') for item in content]
-                print(f"[CHAT DEBUG] Last msg {i}: role={msg['role']}, multimodal types={types}")
-            else:
-                print(f"[CHAT DEBUG] Last msg {i}: role={msg['role']}, text_len={len(content) if content else 0}")
-
         messages = [{"role": "system", "content": system_prompt}] + history
 
         # === ПАРАМЕТРЫ ИЗ НАСТРОЕК ЧАТА ===
@@ -596,19 +583,13 @@ def chat_send(chat_id):
             'presence_penalty': float(chat.get('presence_penalty') or 0),
         }
 
-        # Модель: только админ может менять
         if current_user.role == 'admin' and chat.get('model'):
             ai_params['model'] = chat.get('model')
-
-        print(f"[CHAT DEBUG] AI params: temp={ai_params['temperature']}, max_tokens={ai_params['max_tokens']}, model={ai_params.get('model', 'default')}")
 
         tool_result = process_chat_with_tools(chat_id, messages, **ai_params)
 
         assistant_text = tool_result['text']
         collection_updated = tool_result['collection_updated']
-
-        print(f"[CHAT DEBUG] Final assistant text length: {len(assistant_text)}")
-        print(f"[CHAT DEBUG] Collection updated: {collection_updated}")
 
         if not assistant_text.strip() and collection_updated:
             if tool_result['generated_images']:
