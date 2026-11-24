@@ -6,11 +6,12 @@ from flask_login import login_required, current_user
 from app.db import get_db
 from app.models.chat import (create_chat, get_chat, get_user_chats, update_chat_title,
                              update_chat_collection, delete_chat, add_message,
-                             get_messages, get_messages_for_ai, touch_chat)
+                             get_messages, get_messages_for_ai, touch_chat, update_chat_settings)
 from app.models.storage import upload_image_to_storage, allowed_file, delete_image_from_storage
 from app.models.catalog import get_generation_prompts, get_prompt_by_id
 from app.models.knowledge import search_knowledge_advanced, search_examples
 from app.models.students import get_students_by_teacher, get_student, get_all_student_notes
+from app.models.groups import get_groups_by_teacher, get_group, get_all_group_notes, get_group_progress_notes
 from app.models.collections import save_collection
 from app.ai import chat_with_ai, generate_image_via_venice
 
@@ -63,25 +64,25 @@ def fix_jsxgraph_boundingbox(json_str):
         config = json.loads(json_str)
         if config.get('format') != 'jsxgraph':
             return json_str
-        
+
         board = config.get('board', {})
         points = config.get('points', [])
         if not points:
             return json_str
-        
+
         xs = [p['x'] for p in points if 'x' in p]
         ys = [p['y'] for p in points if 'y' in p]
         if not xs or not ys:
             return json_str
-        
+
         board['xmin'] = min(xs) - 1.5
         board['xmax'] = max(xs) + 1.5
         board['ymin'] = min(ys) - 1.5
         board['ymax'] = max(ys) + 1.5
-        
+
         if 'aspectRatio' in board:
             del board['aspectRatio']
-            
+
         return json.dumps(config)
     except Exception as e:
         print(f"[JSON FIX ERROR] {e}")
@@ -92,7 +93,7 @@ def fix_jsxgraph_in_html(html_content):
     """Применяет fix_jsxgraph_boundingbox ко всем data-jsxgraph атрибутам в HTML."""
     def fix_match(match):
         return f"data-jsxgraph='{fix_jsxgraph_boundingbox(match.group(1))}'"
-    
+
     pattern = r"data-jsxgraph=\'([^\']*)\'"
     return re.sub(pattern, fix_match, html_content)
 
@@ -120,15 +121,44 @@ def build_system_prompt(chat, user_message):
                 system_prompt += "\n\n### Контекст ученика:\nИмя: " + student['name']
                 if student.get('grade'):
                     system_prompt += ", класс: " + str(student['grade'])
+                if student.get('school'):
+                    system_prompt += ", школа: " + student['school']
                 if student.get('goals'):
                     system_prompt += ", цели: " + student['goals']
+                if student.get('subject'):
+                    system_prompt += ", предмет: " + student['subject']
                 notes = get_all_student_notes(chat['student_profile_id'], chat['user_id'])
                 if notes:
-                    system_prompt += "\nЗаметки:"
-                    for note in notes[:10]:
+                    system_prompt += "\nЗаметки учителя об ученике:"
+                    for note in notes[:15]:
                         system_prompt += "\n- " + note['content']
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"[CHAT DEBUG] Student context error: {e}")
+
+    # Контекст группы
+    if chat.get('group_id'):
+        try:
+            group = get_group(chat['group_id'], chat['user_id'])
+            if group:
+                system_prompt += "\n\n### Контекст группы:\nНазвание: " + group['name']
+                if group.get('subject'):
+                    system_prompt += ", предмет: " + group['subject']
+                if group.get('notes'):
+                    system_prompt += ", описание: " + group['notes']
+
+                notes = get_all_group_notes(chat['group_id'])
+                if notes:
+                    system_prompt += "\nЗаметки о группе:"
+                    for note in notes[:15]:
+                        system_prompt += "\n- " + note['content']
+
+                progress_notes = get_group_progress_notes(chat['group_id'])
+                if progress_notes:
+                    system_prompt += "\nПрогресс группы:"
+                    for note in progress_notes[:15]:
+                        system_prompt += "\n- " + note['content']
+        except Exception as e:
+            print(f"[CHAT DEBUG] Group context error: {e}")
 
     # Конфиг поиска
     search_config = {'mode': 'vector', 'limit': 3, 'threshold': 0.5}
@@ -139,14 +169,12 @@ def build_system_prompt(chat, user_message):
             pass
 
     if user_message.strip():
-        # 1. Статьи с правилами (type='rules')
         found_rules = search_knowledge_advanced(user_message, search_config, type_filter='rules')
         if found_rules:
             system_prompt += "\n\n### Правила и методические указания:"
             for article in found_rules:
                 system_prompt += "\n--- " + article['title'] + " ---\n" + article['content'] + "\n"
 
-        # 2. Примеры (type='example') — 5 случайных из 15 релевантных
         found_examples = search_examples(user_message, search_config)
         if found_examples:
             system_prompt += "\n\n### Примеры заданий (референс УСЛОВИЙ, не оформления):"
@@ -156,7 +184,7 @@ def build_system_prompt(chat, user_message):
                     system_prompt += f" ({example['title']})"
                 system_prompt += " ---\n" + example['content'] + "\n"
 
-    # === АНАЛИЗ ПРИКРЕПЛЕННЫХ ИЗОБРАЖЕНИЙ ===
+    # === АНАЛИЗ ПРИКРЕПЛЁННЫХ ИЗОБРАЖЕНИЙ ===
     visual_analysis = """
 ### ВАЖНО: Анализ прикреплённых изображений
 
@@ -232,7 +260,6 @@ def build_system_prompt(chat, user_message):
 
 КАК ИСПОЛЬЗОВАТЬ:
 1. ВЫЗОВИ функцию generate_image с детальным промптом на АНГЛИЙСКОМ ЯЗЫКЕ
-   Пример промпта: "technical drawing of a pulley system with a lever, schematic style, clean lines, labeled parts, physics textbook illustration"
 2. Получишь ответ с URL изображения
 3. Вставь в подборку: <div class="diagram float-right"><img src="URL" alt="описание на русском"></div>
 4. ВЫЗОВИ update_collection с ПОЛНОЙ подборкой (включая картинку)
@@ -250,13 +277,6 @@ def build_system_prompt(chat, user_message):
 - Если пользователь просит картинку — ТЫ ОБЯЗАН вызвать generate_image
 - НЕ вызывай update_collection пока не получил URL от generate_image (если картинка нужна)
 
-Пример правильного порядка:
-Пользователь: "Составь задачу про блок с иллюстрацией"
-Ты: [вызываешь generate_image с промптом "physics pulley system diagram..."]
-Получаешь: {"success": true, "url": "https://..."}
-Ты: [вызываешь update_collection с HTML, включающим <img src="https://...">]
-Ты: "Добавил задачу с иллюстрацией блока."
-
 #### Сводка выбора инструмента:
 - Геометрическая фигура → JSXGraph
 - График функции → JSXGraph
@@ -268,7 +288,6 @@ def build_system_prompt(chat, user_message):
 - Пользователь просит "иллюстрацию" → generate_image (ОБЯЗАТЕЛЬНО!)
 - Таблица → обычный HTML <table>
 """
-
     system_prompt += visual_guide
 
     # === ФОРМАТ ПОДБОРКИ ===
@@ -335,11 +354,14 @@ def build_system_prompt(chat, user_message):
     return system_prompt
 
 
-def process_chat_with_tools(chat_id, messages, max_iterations=7):
+def process_chat_with_tools(chat_id, messages, max_iterations=7,
+                            temperature=0.7, max_tokens=16000,
+                            model=None, top_p=None, top_k=None,
+                            enable_reasoning=False,
+                            frequency_penalty=None, presence_penalty=None):
     """
     Мульти-тур чат с обработкой tool calls.
     Поддерживает последовательные вызовы: generate_image → update_collection.
-    НЕ прерывается после update_collection — даёт ИИ закончить все вызовы.
     """
     collection_updated = False
     collection_content = None
@@ -347,24 +369,32 @@ def process_chat_with_tools(chat_id, messages, max_iterations=7):
 
     result = None
 
+    ai_params = {
+        'temperature': temperature,
+        'max_tokens': max_tokens,
+        'model': model,
+        'top_p': top_p,
+        'top_k': top_k,
+        'enable_reasoning': enable_reasoning,
+        'frequency_penalty': frequency_penalty,
+        'presence_penalty': presence_penalty,
+    }
+
     try:
         for iteration in range(max_iterations):
             print(f"[CHAT DEBUG] === Iteration {iteration + 1}/{max_iterations} ===")
-            
-            result = chat_with_ai(messages, tools=TOOLS, temperature=0.7)
+
+            result = chat_with_ai(messages, tools=TOOLS, **ai_params)
 
             print(f"[CHAT DEBUG] Tool calls: {len(result['tool_calls'])}")
             print(f"[CHAT DEBUG] Text length: {len(result['text'])}")
 
-            # Если ИИ не вызвал инструменты — цикл закончен
             if not result['tool_calls']:
                 break
 
-            # Получаем raw tool_calls с ID
             raw_msg = result['raw']['choices'][0]['message'] if result.get('raw') else {}
             tool_calls_raw = raw_msg.get('tool_calls', [])
 
-            # Добавляем assistant message с tool_calls
             assistant_msg = {
                 'role': 'assistant',
                 'content': result['text'] or '',
@@ -373,9 +403,7 @@ def process_chat_with_tools(chat_id, messages, max_iterations=7):
                 assistant_msg['tool_calls'] = tool_calls_raw
             messages.append(assistant_msg)
 
-            # Обрабатываем каждый tool call
             for i, tc in enumerate(result['tool_calls']):
-                # Получаем ID из raw
                 tool_call_id = ''
                 if i < len(tool_calls_raw):
                     tool_call_id = tool_calls_raw[i].get('id', '')
@@ -385,7 +413,6 @@ def process_chat_with_tools(chat_id, messages, max_iterations=7):
                 if tc['name'] == 'update_collection':
                     content = tc['args'].get('content', '')
                     if content:
-                        # Постпроцессинг JSXGraph
                         content = fix_jsxgraph_in_html(content)
                         update_chat_collection(chat_id, content)
                         collection_updated = True
@@ -421,7 +448,6 @@ def process_chat_with_tools(chat_id, messages, max_iterations=7):
                 else:
                     tool_result = {'error': f'Неизвестный инструмент: {tc["name"]}'}
 
-                # Добавляем результат инструмента в историю
                 messages.append({
                     'role': 'tool',
                     'tool_call_id': tool_call_id,
@@ -429,15 +455,10 @@ def process_chat_with_tools(chat_id, messages, max_iterations=7):
                     'content': json.dumps(tool_result, ensure_ascii=False)
                 })
 
-            # НЕ прерываем цикл после update_collection!
-            # Даём ИИ возможность сделать ещё вызовы (например, generate_image)
-            # Цикл прерывается только когда ИИ не возвращает tool_calls
-
-        # Если последняя итерация вернула tool_calls (а не текст) — делаем финальный запрос
-        # без инструментов, чтобы получить текстовый ответ
+        # Финальный запрос без инструментов если последняя итерация вернула tool_calls
         if result and result['tool_calls']:
             print(f"[CHAT DEBUG] Final text request (no tools)")
-            result = chat_with_ai(messages, tools=None, temperature=0.7)
+            result = chat_with_ai(messages, tools=None, **ai_params)
 
     except Exception as e:
         print(f"[CHAT DEBUG] Exception in process_chat_with_tools: {e}")
@@ -494,6 +515,7 @@ def chat_view(chat_id):
     messages = get_messages(chat_id)
     prompts = get_generation_prompts()
     students = get_students_by_teacher(current_user.id)
+    groups = get_groups_by_teacher(current_user.id)
 
     selected_student_name = None
     if chat.get('student_profile_id'):
@@ -504,12 +526,23 @@ def chat_view(chat_id):
         except Exception:
             pass
 
+    selected_group_name = None
+    if chat.get('group_id'):
+        try:
+            group = get_group(chat['group_id'], current_user.id)
+            if group:
+                selected_group_name = group['name']
+        except Exception:
+            pass
+
     return render_template('chat_view.html',
                           chat=chat,
                           messages=messages,
                           prompts=prompts,
                           students=students,
-                          selected_student_name=selected_student_name)
+                          groups=groups,
+                          selected_student_name=selected_student_name,
+                          selected_group_name=selected_group_name)
 
 
 @chat_bp.route('/chat/<int:chat_id>/send', methods=['POST'])
@@ -524,7 +557,7 @@ def chat_send(chat_id):
         data = request.get_json()
         if not data:
             return jsonify({"error": "Неверный формат данных"}), 400
-            
+
         user_text = data.get('text', '').strip()
         image_url = data.get('image_url', None)
 
@@ -533,19 +566,15 @@ def chat_send(chat_id):
         if not user_text and not image_url:
             return jsonify({"error": "Пустое сообщение"}), 400
 
-        # Сохраняем сообщение пользователя
         add_message(chat_id, 'user', user_text, image_url)
         touch_chat(chat_id)
 
-        # Собираем system prompt
         system_prompt = build_system_prompt(chat, user_text)
         print(f"[CHAT DEBUG] System prompt length: {len(system_prompt)}")
 
-        # Собираем историю
         history = get_messages_for_ai(chat_id, limit=20)
         print(f"[CHAT DEBUG] History messages: {len(history)}")
 
-        # Логируем последние 3 сообщения
         for i, msg in enumerate(history[-3:]):
             content = msg.get('content')
             if isinstance(content, list):
@@ -556,41 +585,50 @@ def chat_send(chat_id):
 
         messages = [{"role": "system", "content": system_prompt}] + history
 
-        # === МУЛЬТИ-ТУР ВЫЗОВ С ИНСТРУМЕНТАМИ ===
-        tool_result = process_chat_with_tools(chat_id, messages)
+        # === ПАРАМЕТРЫ ИЗ НАСТРОЕК ЧАТА ===
+        ai_params = {
+            'temperature': float(chat.get('temperature') or 0.7),
+            'max_tokens': int(chat.get('max_tokens') or 16000),
+            'top_p': float(chat.get('top_p')) if chat.get('top_p') is not None else None,
+            'top_k': int(chat.get('top_k')) if chat.get('top_k') is not None else None,
+            'enable_reasoning': bool(chat.get('enable_reasoning')),
+            'frequency_penalty': float(chat.get('frequency_penalty') or 0),
+            'presence_penalty': float(chat.get('presence_penalty') or 0),
+        }
+
+        # Модель: только админ может менять
+        if current_user.role == 'admin' and chat.get('model'):
+            ai_params['model'] = chat.get('model')
+
+        print(f"[CHAT DEBUG] AI params: temp={ai_params['temperature']}, max_tokens={ai_params['max_tokens']}, model={ai_params.get('model', 'default')}")
+
+        tool_result = process_chat_with_tools(chat_id, messages, **ai_params)
 
         assistant_text = tool_result['text']
         collection_updated = tool_result['collection_updated']
 
         print(f"[CHAT DEBUG] Final assistant text length: {len(assistant_text)}")
         print(f"[CHAT DEBUG] Collection updated: {collection_updated}")
-        print(f"[CHAT DEBUG] Generated images: {len(tool_result['generated_images'])}")
 
-        # Если ИИ вернул tool_call без текста — добавляем заглушку
         if not assistant_text.strip() and collection_updated:
             if tool_result['generated_images']:
                 assistant_text = "Подборка обновлена с иллюстрацией ✅ Переключитесь на вкладку «Подборка»."
             else:
                 assistant_text = "Подборка обновлена ✅ Переключитесь на вкладку «Подборка»."
 
-        # Fallback: если tool_calls не было, но текст содержит HTML-подборку
         if not collection_updated and assistant_text and len(assistant_text) > 100:
             if looks_like_collection(assistant_text):
-                # Постпроцессинг JSXGraph
                 assistant_text = fix_jsxgraph_in_html(assistant_text)
                 update_chat_collection(chat_id, assistant_text)
                 collection_updated = True
                 assistant_text = "Подборка обновлена. Смотрите вкладку «Подборка»."
 
-        # Если ответ совсем пустой — выдаём понятное сообщение
         if not assistant_text.strip():
-            assistant_text = "ИИ вернул пустой ответ. Попробуйте переформулировать запрос."
+            assistant_text = "ИИ вернул пустой ответ. Попробуйте переформулировать запрос или измените параметры в настройках чата."
 
-        # Сохраняем ответ ассистента
         add_message(chat_id, 'assistant', assistant_text)
         touch_chat(chat_id)
 
-        # Подгружаем обновлённый чат
         chat = get_chat(chat_id, current_user.id)
 
         return jsonify({
@@ -611,13 +649,11 @@ def chat_send(chat_id):
 
 def looks_like_collection(text):
     """Проверяет, похож ли текст на подборку задач (HTML или Markdown)."""
-    # HTML-паттерны
     has_task_cards = '<div class="task-card"' in text
     has_task_number = '<div class="task-number"' in text
     if has_task_cards or has_task_number:
         return True
 
-    # Markdown-паттерны
     numbered = len(re.findall(r'^\s*\d+[\.$$]\s', text, re.MULTILINE))
     has_task_word = bool(re.search(r'(?i)задач[аиу]|задание|пример|вариант', text))
     return numbered >= 2 or (has_task_word and len(text) > 200)
@@ -628,34 +664,28 @@ def looks_like_collection(text):
 def chat_upload_image(chat_id):
     chat = get_chat(chat_id, current_user.id)
     if not chat:
-        print("[UPLOAD DEBUG] Чат не найден")
         return jsonify({"error": "Чат не найден"}), 404
 
     if 'file' not in request.files:
-        print("[UPLOAD DEBUG] Нет файла в request.files")
         return jsonify({"error": "Нет файла"}), 400
 
     file = request.files['file']
     if not file.filename:
-        print("[UPLOAD DEBUG] Пустое имя файла")
         return jsonify({"error": "Файл не выбран"}), 400
 
     if not allowed_file(file.filename):
-        print(f"[UPLOAD DEBUG] Недопустимый формат: {file.filename}")
         return jsonify({"error": "Недопустимый формат"}), 400
 
     content_type = file.content_type or 'image/png'
     file_data = file.read()
-    
-    print(f"[UPLOAD DEBUG] Загрузка файла: {file.filename}, размер={len(file_data)}, тип={content_type}")
+
+    print(f"[UPLOAD DEBUG] Загрузка: {file.filename}, размер={len(file_data)}, тип={content_type}")
 
     public_url = upload_image_to_storage(file_data, file.filename, content_type)
     if public_url:
-        print(f"[UPLOAD DEBUG] Успех, URL: {public_url}")
         return jsonify({"url": public_url})
     else:
-        print("[UPLOAD DEBUG] Ошибка загрузки в Supabase")
-        return jsonify({"error": "Ошибка загрузки в хранилище. Проверьте SUPABASE_KEY."}), 500
+        return jsonify({"error": "Ошибка загрузки в хранилище"}), 500
 
 
 @chat_bp.route('/chat/<int:chat_id>/collection', methods=['POST'])
@@ -683,6 +713,44 @@ def chat_update_title(chat_id):
     data = request.get_json()
     title = data.get('title', 'Чат')
     update_chat_title(chat_id, title)
+    return jsonify({"success": True})
+
+
+@chat_bp.route('/chat/<int:chat_id>/settings', methods=['POST'])
+@login_required
+def chat_update_settings_route(chat_id):
+    """Сохранение настроек чата."""
+    chat = get_chat(chat_id, current_user.id)
+    if not chat:
+        return jsonify({"error": "Чат не найден"}), 404
+
+    data = request.get_json()
+    if not data:
+        return jsonify({"error": "Нет данных"}), 400
+
+    # Модель: только админ
+    if 'model' in data and current_user.role != 'admin':
+        del data['model']
+
+    # Преобразуем типы
+    if 'temperature' in data and data['temperature'] is not None:
+        data['temperature'] = float(data['temperature'])
+    if 'top_p' in data and data['top_p'] is not None:
+        data['top_p'] = float(data['top_p'])
+    if 'top_k' in data and data['top_k'] is not None:
+        data['top_k'] = int(data['top_k'])
+    if 'max_tokens' in data and data['max_tokens'] is not None:
+        data['max_tokens'] = int(data['max_tokens'])
+    if 'frequency_penalty' in data and data['frequency_penalty'] is not None:
+        data['frequency_penalty'] = float(data['frequency_penalty'])
+    if 'presence_penalty' in data and data['presence_penalty'] is not None:
+        data['presence_penalty'] = float(data['presence_penalty'])
+    if 'enable_reasoning' in data:
+        data['enable_reasoning'] = bool(data['enable_reasoning'])
+    if 'prompt_id' in data and data['prompt_id']:
+        data['prompt_id'] = int(data['prompt_id'])
+
+    update_chat_settings(chat_id, **data)
     return jsonify({"success": True})
 
 
@@ -736,11 +804,10 @@ def chat_print(chat_id):
     chat = get_chat(chat_id, current_user.id)
     if not chat:
         return "Чат не найден", 404
-    
-    # Берем название и контент из формы (отправлены из браузера)
+
     title = request.form.get('title') or 'Подборка'
     content = request.form.get('content') or ''
-    
+
     coll = {
         'title': title,
         'content': content
