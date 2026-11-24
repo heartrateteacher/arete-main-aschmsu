@@ -5,7 +5,7 @@
 ## Файлы
 
 ### `__init__.py`
-Фабрика приложения (`create_app()`). Регистрирует все blueprint'ы, включая `chat_bp`, инициализирует Flask-Login, вызывает `init_db()` при старте. Содержит `user_loader` и контекстные процессоры (tooltips, режим teacher/student).
+Фабрика приложения (`create_app()`). Регистрирует все blueprint'ы, включая `chat_bp`, инициализирует Flask-Login, вызывает `init_db()` при старте. Содержит `user_loader` и контекстные процессоры (tooltips, режим teacher/student, счётчик заявок `pending_requests_count`).
 
 ### `config.py`
 Конфигурация. Берёт значения из переменных окружения:
@@ -15,15 +15,16 @@
 - `IMAGE_API_URL` — URL API генерации изображений
 
 ### `db.py`
-**Самый объёмный файл.** Содержит:
+Содержит:
 - `get_db()` — открывает соединение с PostgreSQL через psycopg2, возвращает connection с `RealDictCursor`
 - `init_db()` — создаёт все таблицы (45+ таблиц) и индексы через `CREATE TABLE IF NOT EXISTS`
-- Включает миграции (например, `ALTER TABLE knowledge_base ADD COLUMN IF NOT EXISTS type TEXT DEFAULT 'rules'`)
+- Включает миграции (`ALTER TABLE users ADD COLUMN IF NOT EXISTS username TEXT UNIQUE`)
+- Создаёт таблицу `connection_requests` для системы заявок
 
 ### `auth.py`
 Класс `User` для Flask-Login.
 - `admin_required` — доступ только для роли `admin`
-- `tester_required` — доступ для ролей `admin` и `tester` (для конструкторов, каталога, банка задач)
+- `tester_required` — доступ для ролей `admin` и `tester`
 
 ### `ai.py`
 Обёртки для Venice.ai API:
