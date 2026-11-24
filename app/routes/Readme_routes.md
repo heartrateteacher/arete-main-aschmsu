@@ -2,12 +2,21 @@
 
 ## Файлы
 
+### `auth.py` (blueprint: auth)
+Авторизация, регистрация, поиск пользователей и система заявок.
+- `/login`, `/register`, `/logout`
+- `/search-user` — страница поиска пользователя по нику
+- `/api/search-user/<username>` — API поиска (JSON)
+- `/send-request` (POST) — отправка заявки на связь (AJAX/JSON)
+- `/my/requests/<id>/accept` (POST) — принятие заявки (редирект на `request.referrer`)
+- `/my/requests/<id>/reject` (POST) — отклонение заявки
+
 ### `chat.py` (blueprint: chat) — ГЛАВНЫЙ ФУНКЦИОНАЛ
 Чат-генератор подборок — агентский чат с памятью, vision и function calling.
 - `/chat`, `/chat/new`, `/chat/<id>`
-- `/chat/<id>/send` — AJAX: вызов ИИ, `build_system_prompt` собирает контекст (промпт + правила + примеры RAG + ученик + инструкция по визуальным элементам), ИИ возвращает **HTML-подборку**
+- `/chat/<id>/send` — AJAX: вызов ИИ, `build_system_prompt`, ИИ возвращает HTML-подборку
 - `/chat/<id>/upload` — загрузка изображения в Supabase Storage
-- `/chat/<id>/collection`, `/title`, `/save-collection`, `/delete`, `/prompt`
+- `/chat/<id>/collection`, `/title`, `/save-collection`, `/delete`, `/prompt`, `/print`
 
 **Инструменты (function calling):**
 - `update_collection(content)` — обновить подборку
@@ -15,39 +24,49 @@
 
 **Постпроцессинг JSXGraph:**
 - `fix_jsxgraph_boundingbox()` — обрезает boundingbox до минимальных размеров +1.5 единицы
-- `fix_jsxgraph_in_html()` — применяет исправление ко всем `data-jsxgraph` атрибутам в HTML
+- `fix_jsxgraph_in_html()` — применяет исправление ко всем `data-jsxgraph` атрибутам
 
-**Мульти-тур чат:**
-- `process_chat_with_tools()` — поддерживает последовательные вызовы `generate_image` → `update_collection`, не прерывается после `update_collection`
+### `students.py` (blueprint: students)
+CRM учеников (только для подтверждённых связей).
+- `/my/students` — список учеников + входящие заявки (`student_to_teacher`)
+- `/my/students/<id>` — карточка ученика
+- `/my/students/<id>/edit` — редактирование (приводит пустые строки к `None` для `INTEGER`)
+- `/my/students/<id>/remove-connection` (POST) — разрыв связи
+- `/my/students/<id>/notes/add`, `/notes/<id>/delete` — заметки
+- `/my/students/<id>/progress/add`, `/progress/<id>/delete` — прогресс
+- `/my/lessons/add`, `/my/lessons/<id>` — занятия
+- `/my/transactions/add`, `/my/transactions/<id>/edit` — транзакции
+- Удаление назначений: `/my/students/<id>/assigned-variant/<aid>/delete` и т.д.
 
-**Системный промпт (`build_system_prompt`):**
-1. Базовый промпт специализации
-2. Текущая подборка
-3. Контекст ученика
-4. Найденные статьи (RAG)
-5. Найденные примеры (RAG)
-6. Инструкция по анализу прикреплённых изображений
-7. Инструкция по визуальным элементам (JSXGraph / SVG / generate_image)
-8. Формат подборки (HTML с CSS-классами)
-9. Правила работы
+### `student_mode.py` (blueprint: student)
+Интерфейс ученика.
+- `/my/teachers` — список учителей + входящие заявки (`teacher_to_student`)
+- `/my/teachers/<id>` — карточка учителя
+- `/my/teachers/<id>/notes/add`, `/notes/<id>/delete`, `/notes/<id>/edit`
+- `/my/teachers/<id>/remove-connection` (POST) — разрыв связи
+- `/my/student/assigned` — все назначения (материалы, подборки, тесты)
+- `/my/student/assigned/variant/<id>` — просмотр подборки
+- `/my/student/assigned/quiz/<id>` — прохождение теста
+- `/my/student/groups` — группы ученика
+- `/my/student/groups/<id>` — карточка группы (с заметками и назначениями)
 
-### `admin.py` (blueprint: admin, prefix: /admin)
-Админ-панель. Требует роль admin (`@admin_required`).
-- База знаний: CRUD + фильтрация по тегам и типам (`rules` / `example`)
-- Промпты, каталог, банк задач, парсер, загрузка изображений
-- `/admin/upload-image`, `/admin/images`, `/admin/delete-image` — работа с изображениями
+### `groups.py` (blueprint: groups)
+- `/my/groups` — список групп
+- `/my/groups/add`, `/my/groups/<id>/edit` — создание/редактирование
+- `/my/groups/<id>` — карточка группы (вкладки: ученики, занятия, прогресс, контекст, отправленное)
+- `/my/groups/<id>/students/add` — добавление ученика (по `user_id` через поиск по нику, с автоматическим нахождением `student_profile_id`)
+- `/my/groups/<id>/students/<id>/remove` — удаление из группы
+- `/my/groups/<id>/lessons/add` — добавление занятия
+- `/my/groups/<id>/notes/add`, `/progress/add` — заметки
+- Удаление назначений для групп
 
-### `constructor.py`, `quiz.py`, `catalog.py`
-Конструкторы вариантов/тестов и каталог промптов.
-- Доступны для ролей `admin` и `tester` (`@tester_required`)
-
-### `auth.py`, `students.py`, `groups.py`, `student_mode.py`, `collections.py`, `main.py`
-CRM и стандартные маршруты. `main.py` содержит редирект `/generate` → `/chat/new`.
+### `admin.py`, `constructor.py`, `quiz.py`, `catalog.py`, `collections.py`, `main.py`
+Стандартные маршруты. `main.py` содержит редирект `/generate` → `/chat/new`.
 
 ## Общие паттерны
 1. `@login_required` на всех маршрутах кроме auth
 2. `@admin_required` на админ-маршрутах
-3. `@tester_required` на скрытых разделах (конструкторы, каталог, банк задач)
-4. `current_user.id` — идентификатор учителя
+3. `@tester_required` на скрытых разделах
+4. `current_user.id` — идентификатор пользователя
 5. AJAX-эндпоинты возвращают JSON, остальные рендерят шаблоны
-6. Подробное логирование в чате (`[CHAT DEBUG]`, `[MSG DEBUG]`)
+6. Принятие/отклонение заявок редиректит на `request.referrer`
