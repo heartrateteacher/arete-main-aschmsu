@@ -45,7 +45,7 @@ def query_ai_raw(messages, tools=None, temperature=0.7, max_tokens=8192):
                 msg = result['choices'][0].get('message', {})
                 print(f"[AI DEBUG] Ключи message: {list(msg.keys())}")
                 print(f"[AI DEBUG] content: {(msg.get('content') or '')[:200]}")
-                print(f"[AI DEBUG] reasoning: {(msg.get('reasoning') or '')[:200]}")
+                print(f"[AI DEBUG] reasoning_content: {(msg.get('reasoning_content') or '')[:200]}")
                 print(f"[AI DEBUG] tool_calls: {msg.get('tool_calls')}")
             return result
         else:
@@ -97,7 +97,7 @@ def chat_with_ai(messages, tools=None, temperature=0.7, max_tokens=8000):
         msg = choice.get('message', {})
         finish_reason = choice.get('finish_reason', 'unknown')
 
-        text = msg.get('content') or msg.get('reasoning') or ""
+        text = msg.get('content') or msg.get('reasoning_content') or ""
         tool_calls_raw = msg.get('tool_calls') or []
 
         parsed_calls = []
