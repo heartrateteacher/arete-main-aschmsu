@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Каталог тренировок{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h2>Каталог тренировок</h2>
+    <p style="color: var(--text-muted);">Подпишитесь на серии, чтобы получать новые тренировки каждый день</p>
+</div>
+
+{% if series %}
+<div class="cards-grid">
+    {% for s in series %}
+    <div class="card-item">
+        <h3>{{ s.name }}</h3>
+        {% if s.short_name %}<p class="card-info-text"><strong>{{ s.short_name }}</strong></p>{% endif %}
+        {% if s.description %}<p class="card-info-text">{{ s.description }}</p>{% endif %}
+        <p class="card-info-text">Тренировок: {{ s.training_count }}</p>
+        <div style="margin-top: 15px;">
+            {% if s.is_subscribed %}
+            <form method="POST" action="/trainings/unsubscribe/{{ s.id }}" onsubmit="return confirm('Отписаться от серии?')">
+                <button type="submit" class="btn btn-secondary btn-sm">✓ Вы подписаны (отписаться)</button>
+            </form>
+            {% else %}
+            <form method="POST" action="/trainings/subscribe/{{ s.id }}">
+                <button type="submit" class="btn btn-success btn-sm">Подписаться</button>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+    <p>Пока нет доступных серий тренировок.</p>
+</div>
+{% endif %}
+{% endblock %}
