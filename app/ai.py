@@ -159,6 +159,9 @@ def chat_with_ai(messages, tools=None, temperature=0.7, max_tokens=16000,
       """Удаляет блоки reasoning из контента. Работает для Venice.ai API."""
       if not content:
           return ""
+      
+      # 0. Удаляем NUL-байты
+      content = content.replace('\x00', '')
   
       # 1. Удаляем ENCRYPTED_REASONING маркеры
       content = re.sub(r'ENCRYPTED_REASONING__[^\n]*', '', content)
