@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block title %}Проверки — Админка{% endblock %}
+
+{% block content %}
+<div class="page-back">
+    <a href="/admin/trainings" class="back-link">← Тренировки</a>
+    <div class="header-actions">
+        <a href="/admin/trainings/checks?status=admin_requested" class="btn {% if current_status == 'admin_requested' %}btn-success{% else %}btn-outline{% endif %} btn-sm">На проверку</a>
+        <a href="/admin/trainings/checks?status=admin_checked" class="btn {% if current_status == 'admin_checked' %}btn-success{% else %}btn-outline{% endif %} btn-sm">Проверенные</a>
+        <a href="/admin/trainings/checks?status=all" class="btn {% if current_status == 'all' %}btn-success{% else %}btn-outline{% endif %} btn-sm">Все</a>
+    </div>
+</div>
+
+<h2>Проверки тренировок</h2>
+
+{% if responses %}
+{% for r in responses %}
+<div class="content-card" style="margin-bottom: 20px;">
+    <div class="content-card-header">
+        <h3>{{ r.series_short_name or r.series_name }} — {{ r.publish_date.strftime('%d.%m.%Y') if r.publish_date else '' }}</h3>
+        <p class="meta-date">От: {{ r.user_email }} (@{{ r.user_username or '—' }}) · Отправлен: {{ r.created_at.strftime('%d.%m.%Y %H:%M') if r.created_at else '' }}</p>
+    </div>
+
+    <!-- Тренировка (кратко) -->
+    <details style="margin-top: 10px;">
+        <summary style="cursor: pointer; color: var(--primary-green); font-weight: 600;">Показать тренировку</summary>
+        <div id="trainingContent-{{ r.id }}" class="assignment-content" style="margin-top: 10px;"></div>
+    </details>
+
+    <!-- Ответ пользователя -->
+    <div style="margin-top: 15px;">
+        <strong>Ответ ученика:</strong>
+        <div id="userAnswer-{{ r.id }}" class="assignment-content" style="margin-top: 10px;"></div>
+        {% if r.image_url %}
+        <div style="margin-top: 10px;">
+            <img src="{{ r.image_url }}" style="max-width: 100%; border-radius: 8px; border: 1px solid #ddd;">
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Оценка ИИ (если есть) -->
+    {% if r.ai_score or r.ai_comment %}
+    <div style="margin-top: 15px; padding: 15px; background: #e8f5e9; border-radius: 8px;">
+        <strong>Оценка ИИ:</strong>
+        {% if r.ai_score %}<p>{{ r.ai_score }}</p>{% endif %}
+        <div id="aiComment-{{ r.id }}"></div>
+    </div>
+    {% endif %}
+
+    <!-- Форма проверки (если статус admin_requested) -->
+    {% if r.status == 'admin_requested' %}
+    <form method="POST" action="/admin/trainings/checks/{{ r.id }}/submit" style="margin-top: 20px;">
+        <div class="form-group">
+            <label>Оценка админа</label>
+            <input type="text" name="admin_score" class="form-control" placeholder="Например: 8/10 или «Зачёт»">
+        </div>
+        <div class="form-group">
+            <label>Комментарий админа</label>
+            <div class="editor-wrapper" id="container-admin-comment-{{ r.id }}">
+                <div class="editor-tabs">
+                    <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'admin-comment-{{ r.id }}', 'editor')">✏️ Редактор</button>
+                    <button type="button" class="tab-btn" onclick="openEditorTab(event, 'admin-comment-{{ r.id }}', 'preview')">👁 Просмотр</button>
+                </div>
+                <div class="editor-content-area">
+                    <div id="pane-admin-comment-{{ r.id }}-editor" class="tab-pane active">
+                        <textarea name="admin_comment" id="input-admin-comment-{{ r.id }}" rows="8"
+                                  placeholder="Ваш комментарий..."></textarea>
+                    </div>
+                    <div id="pane-admin-comment-{{ r.id }}-preview" class="tab-pane"></div>
+                </div>
+            </div>
+        </div>
+        <div class="form-actions">
+            <button type="submit" class="btn btn-success">Отправить пользователю</button>
+        </div>
+    </form>
+    {% elif r.status == 'admin_checked' %}
+    <div style="margin-top: 15px; padding: 15px; background: #f3e5f5; border-radius: 8px;">
+        <strong>Оценка админа:</strong>
+        {% if r.admin_score %}<p>{{ r.admin_score }}</p>{% endif %}
+        <div id="adminComment-{{ r.id }}"></div>
+    </div>
+    {% endif %}
+</div>
+{% endfor %}
+{% else %}
+<div class="empty-state">
+    <p>{% if current_status == 'admin_requested' %}Нет ответов, ожидающих проверки.{% else %}Нет ответов.{% endif %}</p>
+</div>
+{% endif %}
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    {% for r in responses %}
+    var trainDiv = document.getElementById('trainingContent-{{ r.id }}');
+    if (trainDiv) {
+        var trainContent = {{ (r.training_content or '')|tojson|safe }};
+        renderHTMLContent(trainDiv, trainContent);
+    }
+
+    var ansDiv = document.getElementById('userAnswer-{{ r.id }}');
+    if (ansDiv) {
+        var answer = {{ (r.answer or '')|tojson|safe }};
+        ansDiv.innerHTML = safeMarkdown(answer);
+        renderMathJax(ansDiv);
+    }
+
+    var aiDiv = document.getElementById('aiComment-{{ r.id }}');
+    if (aiDiv) {
+        var aiComment = {{ (r.ai_comment or '')|tojson|safe }};
+        aiDiv.innerHTML = safeMarkdown(aiComment);
+        renderMathJax(aiDiv);
+    }
+
+    var adminDiv = document.getElementById('adminComment-{{ r.id }}');
+    if (adminDiv) {
+        var adminComment = {{ (r.admin_comment or '')|tojson|safe }};
+        adminDiv.innerHTML = safeMarkdown(adminComment);
+        renderMathJax(adminDiv);
+    }
+    {% endfor %}
+});
+</script>
+{% endblock %}
