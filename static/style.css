@@ -1734,3 +1734,105 @@ h2 { font-size: 1.75rem; margin-bottom: 1.5rem; }
         padding: 12px 16px;
     }
 }
+
+/* === ИНТЕРАКТИВНЫЕ ТРЕНИРОВКИ === */
+.interactive-task {
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 15px 20px;
+    margin: 15px 0;
+    background: #f9f9f9;
+}
+
+.interactive-task .task-condition {
+    font-weight: 600;
+    margin-bottom: 12px;
+    color: var(--text-main);
+}
+
+.mcq-options {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 12px 0;
+}
+
+.mcq-options li {
+    padding: 10px 14px;
+    border: 2px solid #e0e0e0;
+    margin-bottom: 6px;
+    cursor: pointer;
+    border-radius: 6px;
+    transition: all 0.2s;
+    font-size: 0.95em;
+}
+
+.mcq-options li:hover {
+    background: #e3f2fd;
+    border-color: #90caf9;
+}
+
+.mcq-options li.selected {
+    background: #e3f2fd;
+    border-color: #2196f3;
+    font-weight: 600;
+}
+
+.mcq-result {
+    margin-top: 8px;
+    font-weight: 600;
+    font-size: 0.9em;
+}
+
+/* Уменьшаем отступы у карточек тренировок */
+.task-card {
+    padding: 20px 25px;
+    margin-bottom: 20px;
+}
+
+.task-condition {
+    margin-bottom: 12px;
+}
+
+/* === ФОРМА ОТВЕТА === */
+.answer-form-wrapper {
+    margin-top: 20px;
+    padding: 20px;
+    background: #f9f9f9;
+    border-radius: 8px;
+    border: 1px solid var(--border-color);
+}
+
+.image-upload-area {
+    margin: 10px 0;
+    padding: 10px;
+    background: #f0f0f0;
+    border-radius: 6px;
+    border: 2px dashed #ccc;
+}
+
+.image-preview-item {
+    display: inline-block;
+    margin: 5px 5px 0 0;
+    position: relative;
+}
+
+.image-preview-item img {
+    max-width: 100px;
+    max-height: 100px;
+    border-radius: 4px;
+    border: 1px solid #ccc;
+}
+
+.image-preview-item .remove-img {
+    position: absolute;
+    top: -5px;
+    right: -5px;
+    background: #dc3545;
+    color: white;
+    border: none;
+    border-radius: 50%;
+    width: 20px;
+    height: 20px;
+    cursor: pointer;
+    font-size: 12px;
+}
