@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Мои проверки{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h2>Мои проверки</h2>
+    <p style="color: var(--text-muted);">Статусы проверки ваших ответов на тренировки</p>
+</div>
+
+{% if responses %}
+<div class="assigned-list">
+    {% for r in responses %}
+    <a href="/my/trainings/{{ r.training_id }}" class="assigned-item">
+        <div class="assigned-main">
+            <span class="assigned-title">
+                {{ r.series_short_name or r.series_name }} — {{ r.publish_date.strftime('%d.%m.%Y') if r.publish_date else '' }}
+            </span>
+            <span class="assigned-date">Отправлен: {{ r.created_at.strftime('%d.%m.%Y %H:%M') if r.created_at else '' }}</span>
+        </div>
+        <div class="assigned-meta">
+            {% if r.status == 'submitted' %}
+            <span class="status-badge status-new">⏳ Ожидает проверки</span>
+            {% elif r.status == 'ai_checked' %}
+            <span class="status-badge status-done">✓ Проверено ИИ</span>
+            {% if r.ai_score %}<span class="status-badge status-viewed">Оценка: {{ r.ai_score }}</span>{% endif %}
+            {% elif r.status == 'admin_requested' %}
+            <span class="status-badge status-edited">⏳ Отправлено админу</span>
+            {% elif r.status == 'admin_checked' %}
+            <span class="status-badge status-done">✓ Проверено админом</span>
+            {% if r.admin_score %}<span class="status-badge status-viewed">Оценка: {{ r.admin_score }}</span>{% endif %}
+            {% endif %}
+        </div>
+    </a>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+    <p>Вы ещё не отправляли ответы на тренировки.</p>
+    <a href="/my/trainings" class="btn btn-success">К тренировкам</a>
+</div>
+{% endif %}
+{% endblock %}
