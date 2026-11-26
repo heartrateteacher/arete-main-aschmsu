@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}{{ series.name }} — Тренировки{% endblock %}
+
+{% block content %}
+<div class="page-back">
+    <a href="/admin/trainings" class="back-link">← Тренировки</a>
+    <div class="header-actions">
+        <a href="/admin/trainings/series/{{ series.id }}/edit" class="btn btn-outline">✏️ Редактировать серию</a>
+        <a href="/admin/trainings/series/{{ series.id }}/training/add" class="btn btn-success">+ Создать тренировку</a>
+    </div>
+</div>
+
+<div class="content-card">
+    <div class="content-card-header">
+        <h2>{{ series.name }}</h2>
+        {% if series.short_name %}<p class="meta-date">Краткое название: {{ series.short_name }}</p>{% endif %}
+        {% if series.description %}<p class="meta-date">{{ series.description }}</p>{% endif %}
+    </div>
+</div>
+
+<h3>Тренировки</h3>
+
+{% if trainings %}
+<div class="assigned-list">
+    {% for t in trainings %}
+    <div class="assigned-item">
+        <div class="assigned-main">
+            <a href="/admin/trainings/series/{{ series.id }}/training/{{ t.id }}/edit" class="assigned-title">
+                {{ series.short_name or series.name }} — {{ t.publish_date.strftime('%d.%m.%Y') if t.publish_date else 'Черновик' }}
+            </a>
+            <span class="assigned-date">Создана: {{ t.created_at.strftime('%d.%m.%Y %H:%M') if t.created_at else '' }}</span>
+        </div>
+        <div class="assignment-actions">
+            {% if not t.publish_date %}
+            <span class="status-badge status-edited">Черновик</span>
+            {% else %}
+            <span class="status-badge status-done">Опубликовано</span>
+            {% endif %}
+            <a href="/admin/trainings/series/{{ series.id }}/training/{{ t.id }}/edit" class="btn btn-outline btn-sm">Редактировать</a>
+            <form method="POST" action="/admin/trainings/series/{{ series.id }}/training/{{ t.id }}/delete" onsubmit="return confirm('Удалить тренировку?')">
+                <button type="submit" class="btn btn-danger btn-sm">Удалить</button>
+            </form>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+    <p>В этой серии пока нет тренировок.</p>
+    <a href="/admin/trainings/series/{{ series.id }}/training/add" class="btn btn-success">Создать тренировку</a>
+</div>
+{% endif %}
+{% endblock %}
