@@ -1,12 +1,13 @@
 from flask import Blueprint, render_template, redirect, url_for, request, jsonify
 from flask_login import login_required, current_user
-from app.auth import admin_required  # <-- Добавлен этот импорт
+from app.auth import admin_required
 from app.models.trainings import (
     get_training_series, get_training_series_trainings, get_training,
     get_user_subscriptions, get_published_trainings_for_user,
     save_training_response, update_response_ai_check,
     get_user_responses, get_responses_for_admin,
-    save_training_subscription
+    save_training_subscription, get_all_training_series,
+    save_training, update_training, save_training_series, update_training_series
 )
 from app.db import get_db
 from app.ai import ask_ai_chat
@@ -59,7 +60,7 @@ def admin_trainings():
 @login_required
 @admin_required
 def admin_trainings_series():
-    series_list = get_training_series()
+    series_list = get_all_training_series()
     return render_template('admin_trainings_series.html', series_list=series_list)
 
 @trainings_bp.route('/admin/trainings/series/add', methods=['GET', 'POST'])
