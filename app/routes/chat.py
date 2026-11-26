@@ -591,6 +591,14 @@ def chat_send(chat_id):
         assistant_text = tool_result['text']
         collection_updated = tool_result['collection_updated']
 
+        # Удаляем NUL-байты из ответа ИИ
+        if assistant_text:
+            assistant_text = assistant_text.replace('\x00', '')
+            
+        # Если была обновлена подборка, очищаем и её
+        if tool_result['collection_content']:
+            tool_result['collection_content'] = tool_result['collection_content'].replace('\x00', '')
+
         if not assistant_text.strip() and collection_updated:
             if tool_result['generated_images']:
                 assistant_text = "Подборка обновлена с иллюстрацией ✅ Переключитесь на вкладку «Подборка»."
