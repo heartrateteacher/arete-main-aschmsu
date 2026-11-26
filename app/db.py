@@ -592,6 +592,52 @@ def init_db():
         FOREIGN KEY (chat_id) REFERENCES chats(id) ON DELETE CASCADE
     )''')
 
+    # === ТРЕНИРОВКИ ===
+    cursor.execute('''CREATE TABLE IF NOT EXISTS training_series (
+        id SERIAL PRIMARY KEY,
+        name TEXT NOT NULL,
+        short_name TEXT,
+        description TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )''')
+
+    cursor.execute('''CREATE TABLE IF NOT EXISTS trainings (
+        id SERIAL PRIMARY KEY,
+        series_id INTEGER NOT NULL,
+        content TEXT,
+        publish_date TIMESTAMP,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (series_id) REFERENCES training_series(id) ON DELETE CASCADE
+    )''')
+
+    cursor.execute('''CREATE TABLE IF NOT EXISTS training_subscriptions (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL,
+        series_id INTEGER NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (user_id) REFERENCES users(id),
+        FOREIGN KEY (series_id) REFERENCES training_series(id),
+        UNIQUE(user_id, series_id)
+    )''')
+
+    cursor.execute('''CREATE TABLE IF NOT EXISTS training_responses (
+        id SERIAL PRIMARY KEY,
+        training_id INTEGER NOT NULL,
+        user_id INTEGER NOT NULL,
+        answer TEXT,
+        image_url TEXT,
+        ai_score TEXT,
+        ai_comment TEXT,
+        admin_score TEXT,
+        admin_comment TEXT,
+        status TEXT DEFAULT 'submitted',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (training_id) REFERENCES trainings(id) ON DELETE CASCADE,
+        FOREIGN KEY (user_id) REFERENCES users(id),
+        UNIQUE(training_id, user_id)
+    )''')
+
     cursor.execute("ALTER TABLE knowledge_base ADD COLUMN IF NOT EXISTS type TEXT DEFAULT 'rules'")
     cursor.execute("ALTER TABLE knowledge_base ADD COLUMN IF NOT EXISTS folder TEXT")
 
@@ -681,6 +727,15 @@ def init_db():
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_chat_messages_chat ON chat_messages(chat_id)')
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_knowledge_type ON knowledge_base(type)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_knowledge_folder ON knowledge_base(folder)")
+
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_training_series_id ON training_series(id)')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_trainings_series ON trainings(series_id)')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_trainings_publish ON trainings(publish_date)')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_training_subs_user ON training_subscriptions(user_id)')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_training_subs_series ON training_subscriptions(series_id)')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_training_responses_training ON training_responses(training_id)')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_training_responses_user ON training_responses(user_id)')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_training_responses_status ON training_responses(status)')
 
     conn.commit()
     conn.close()
