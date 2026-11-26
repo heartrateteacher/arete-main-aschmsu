@@ -1,7 +1,7 @@
 # Документация проекта «Arete»
 
 ## 1. Краткое описание
-**Arete** — это веб-платформа для репетиторов, объединяющая функции CRM (учёт учеников, групп, занятий, финансов), конструктора образовательных материалов (банк задач, тесты, подборки) и AI-ассистента — **чат-генератора подборок** с поддержкой vision, function calling, RAG, памяти и генерации изображений.
+**Arete** — это веб-платформа для репетиторов, объединяющая функции CRM (учёт учеников, групп, занятий, финансов), конструктора образовательных материалов (банк задач, тесты, подборки) и AI-ассистента — **чат-генератора подборок** с поддержкой vision, function calling, RAG, памяти, генерации изображений и настраиваемых параметров генерации.
 
 Проект написан на Python (Flask) и мигрирован со старого стека (PythonAnywhere + SQLite) на новый (Render + Supabase/PostgreSQL).
 
@@ -13,7 +13,8 @@
 - **Авторизация:** Flask-Login 0.6.3
 - **WSGI-сервер:** Gunicorn 23.0.0
 - **AI-интеграции:** Venice.ai API
-  - Модель чата: `openai-gpt-6-luna` (vision + function calling + reasoning)
+  - Модель чата по умолчанию: `openai-gpt-6-luna` (vision + function calling + reasoning)
+  - Админ может выбрать другую модель в настройках чата
   - Модель эмбеддингов: `text-embedding-bge-m3`
   - Модель генерации изображений: `IMAGE_MODEL`
 - **Векторная алгебра:** NumPy 2.1.3
@@ -43,8 +44,8 @@ arete/
 ├── app/
 │   ├── __init__.py          # Инициализация Flask, Flask-Login, контекстные процессоры
 │   ├── config.py            # Конфигурация (БД, Venice, Supabase Storage)
-│   ├── db.py                # Подключение к PostgreSQL, схема БД, миграции
-│   ├── ai.py                # Venice.ai: chat, embeddings, generate_image
+│   ├── db.py                # Подключение к PostgreSQL, схема БД, миграции (настройки чата)
+│   ├── ai.py                # Venice.ai: chat, embeddings, generate_image, filter_reasoning
 │   ├── auth.py              # Класс User, декораторы admin_required, tester_required
 │   ├── utils.py             # Вспомогательные функции
 │   ├── models/
@@ -59,11 +60,11 @@ arete/
 │   │   ├── collections.py   # Сохранённые AI-генерации, назначения
 │   │   ├── assignments.py   # Назначения материалов, подборок, тестов
 │   │   ├── catalog.py       # Каталог промптов и шаблонов
-│   │   ├── chat.py          # Чаты и сообщения (vision-формат)
+│   │   ├── chat.py          # Чаты, сообщения, update_chat_settings
 │   │   └── storage.py       # Supabase Storage
 │   ├── routes/
 │   │   ├── main.py          # Дашборд
-│   │   ├── chat.py          # Чат-генератор подборок
+│   │   ├── chat.py          # Чат-генератор подборок + настройки + контекст адресата
 │   │   ├── auth.py          # Авторизация, поиск, заявки
 │   │   ├── admin.py         # Админ-панель
 │   │   ├── students.py      # CRM учеников
@@ -81,7 +82,44 @@ arete/
 └── .gitignore
 ```
 
-## 5. Печать и экспорт материалов
+## 5. Чат-генератор подборок
+
+### Настройки чата
+Каждый чат имеет индивидуальные настройки, сохраняемые в таблице `chats`:
+- **Режим генерации** (`prompt_id`) — выбор промпта-пресета из `generation_prompts`
+- **Адресат** (`student_profile_id` или `group_id`) — для подстановки контекста в системный промпт:
+  - Ученик: имя, класс, школа, цели, предмет, заметки учителя
+  - Группа: название, предмет, описание, заметки и прогресс-заметки
+- **Параметры генерации**:
+  - `temperature` (0–2, по умолчанию 0.7)
+  - `top_p` (0–1, по умолчанию 1.0)
+  - `top_k` (0–100, по умолчанию 40)
+  - `max_tokens` (1000–64000, по умолчанию 16000)
+  - `frequency_penalty` (−2 до 2, по умолчанию 0)
+  - `presence_penalty` (−2 до 2, по умолчанию 0)
+- **Reasoning** (`enable_reasoning`) — включить/выключить рассуждения ИИ (по умолчанию выключено)
+- **Модель ИИ** (`model`) — только для роли `admin` (по умолчанию `openai-gpt-6-luna`)
+
+Настройки сохраняются через `POST /chat/<id>/settings` и применяются при каждом запросе к ИИ.
+
+### Контекст адресата
+Если в настройках чата выбран ученик или группа, `build_system_prompt()` добавляет в системный промпт блок `### Контекст ученика` или `### Контекст группы` с данными из CRM. Это позволяет ИИ учитывать индивидуальные особенности ученика или группы при генерации материалов.
+
+### Фильтрация reasoning
+Venice.ai API может возвращать блоки reasoning внутри `content`. Функция `filter_reasoning_from_content()` в `app/ai.py` удаляет:
+- ENCRYPTED_REASONING маркеры
+- Строки, начинающиеся с `"reasoning:"`
+- Фразы Venice.ai: `"I want to..."`, `"I'm considering..."`, `"I need..."`, `"I find..."`, `"I try..."`, `"Instead, I..."`, `"However, I..."`, `"Therefore, I..."` и др.
+- NUL-байты (`\x00`)
+
+### Обработка пустых ответов
+Если ИИ возвращает пустой `content`:
+1. Fallback на `reasoning_content`
+2. Повторный запрос через 1 секунду
+3. Если `finish_reason == "length"` — сообщение про увеличение `max_tokens`
+4. Если всё ещё пусто — понятное сообщение пользователю
+
+## 6. Печать и экспорт материалов
 
 ### Печать в PDF
 - `/my/collections/<id>/print` — печать сохранённой подборки
@@ -97,7 +135,7 @@ arete/
 ### Кодировка имён файлов
 Кириллица кодируется через `urllib.parse.quote()` в заголовке `Content-Disposition` (`filename*=UTF-8''...`).
 
-## 6. Схема базы данных (основные таблицы)
+## 7. Схема базы данных (основные таблицы)
 
 ### Пользователи и связи
 - `users` — id, email, password_hash, role, current_mode, **username** (уникальный)
@@ -108,7 +146,7 @@ arete/
 
 ### CRM
 - `lessons`, `transactions`, `student_notes`, `student_progress_notes`, `teacher_notes`
-- `groups`, `group_students`, `group_lessons`, `group_lesson_attendance`, `group_notes`
+- `groups`, `group_students`, `group_lessons`, `group_lesson_attendance`, `group_notes`, `group_progress_notes`
 
 ### Материалы
 - `saved_collections` — сохранённые AI-генерации
@@ -117,9 +155,10 @@ arete/
 - `assigned_materials`, `assigned_variants`, `assigned_quizzes` (индивидуальные и групповые)
 - `assignment_field_visibility` — настройки видимости полей задач
 
-### Чаты
-- `chats` — id, user_id, title, student_profile_id, collection_content, prompt_id
+### Чаты (с настройками)
+- `chats` — id, user_id, title, student_profile_id, **group_id**, collection_content, collection_title, prompt_id, **temperature**, **top_p**, **top_k**, **max_tokens**, **enable_reasoning**, **model**, **frequency_penalty**, **presence_penalty**
 - `chat_messages` — chat_id, role, content, image_url
 
 ### База знаний
 - `knowledge_base` — title, content, keywords, embedding, type (rules/example), folder
+Все README-файлы обновлены с учётом: настроек чата (параметры генерации, модель, reasoning), контекста адресата (ученик/группа), фильтрации reasoning, обработки пустых ответов, очистки NUL-байтов и новых эндпоинтов/функций. Если нужно что-то добавить или уточнить — дай знать.
