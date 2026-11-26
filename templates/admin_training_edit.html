@@ -11,7 +11,7 @@
 
 <form method="POST" id="trainingForm">
     <input type="hidden" name="publish_date" id="publishDateInput" 
-           value="{{ training.publish_date.strftime('%Y-%m-%dT%H:%M') if training and training.publish_date else '' }}">
+           value="{{ training.publish_date.strftime('%Y-%m-%d %H:%M:%S') if training and training.publish_date else '' }}">
 
     <div class="form-group">
         <label>Дата публикации</label>
@@ -29,7 +29,7 @@
         <div class="editor-content-area">
             <div id="pane-training-editor" class="tab-pane active">
                 <textarea name="content" id="input-training" rows="30"
-                          placeholder="HTML код тренировки...&#10;&#10;<div class=&quot;task-card&quot;>&#10;  <div class=&quot;task-number&quot;>№1</div>&#10;  <div class=&quot;task-condition&quot;>Условие...</div>&#10;</div>">{{ training.content if training else '' }}</textarea>
+                          placeholder="HTML код тренировки...">{{ training.content if training else '' }}</textarea>
             </div>
             <div id="pane-training-preview" class="tab-pane"></div>
         </div>
@@ -47,6 +47,27 @@
     </div>
 </form>
 
+<!-- Модальное окно публикации -->
+<div id="publishModal" class="modal-overlay" onclick="closePublishModal(event)" style="display:none;">
+    <div class="modal-card" onclick="event.stopPropagation()">
+        <div class="modal-header">
+            <span>📅 Публикация тренировки</span>
+            <span class="modal-close" onclick="closePublishModal()">&times;</span>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label>Дата и время публикации</label>
+                <input type="datetime-local" id="modalPublishDate" class="form-control">
+                <span class="form-hint">Тренировка станет доступна подписчикам в это время</span>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button onclick="closePublishModal()" class="btn btn-secondary">Отмена</button>
+            <button onclick="confirmPublish()" class="btn btn-success">Опубликовать</button>
+        </div>
+    </div>
+</div>
+
 <!-- Модальное окно генерации -->
 <div id="generateModal" class="modal-overlay" onclick="closeGenerateModal(event)" style="display:none;">
     <div class="modal-card" onclick="event.stopPropagation()" style="max-width:600px;">
@@ -58,7 +79,7 @@
             <div class="form-group">
                 <label>Запрос для ИИ</label>
                 <textarea id="aiPrompt" class="form-control" rows="5" placeholder="Например: Создай тренировку по алгебре для 10 класса на тему производные. 3 задачи с выбором ответа и 2 с развёрнутым ответом."></textarea>
-                <span class="form-hint">ИИ сгенерирует HTML-код тренировки. Для интерактивных задач (выбор ответа) используй специальный формат: см. подсказку ниже.</span>
+                <span class="form-hint">ИИ сгенерирует HTML-код тренировки.</span>
             </div>
             <details style="margin-top: 10px; background: #f8f9fa; padding: 10px; border-radius: 6px;">
                 <summary style="cursor: pointer; font-weight: 600;">Формат для интерактивных задач (MCQ)</summary>
@@ -84,11 +105,8 @@
 </div>
 
 <script>
-// Кастомная функция для HTML-редактора
 function openHTMLEditorTab(evt, editorName, tabName) {
     var container = evt.currentTarget.closest('.editor-wrapper');
-    if (!container) container = evt.currentTarget.closest('.editor-container');
-
     var btns = container.querySelectorAll('.tab-btn');
     for (var i = 0; i < btns.length; i++) btns[i].classList.remove('active');
     evt.currentTarget.classList.add('active');
@@ -116,28 +134,25 @@ document.addEventListener('DOMContentLoaded', function() {
         renderEditorPreviewHTML('training');
     }
 
-    // === КОНВЕРТАЦИЯ ВРЕМЕНИ ===
     var publishDateStr = "{{ training.publish_date.strftime('%Y-%m-%d %H:%M:%S') if training and training.publish_date else '' }}";
+    var modalDateInput = document.getElementById('modalPublishDate');
+    
     if (publishDateStr) {
-        // Сервер отдаёт UTC. Превращаем в объект Date (указывая Z для UTC)
+        // Превращаем строку с БД в объект Date (считаем что это UTC)
         var date = new Date(publishDateStr.replace(' ', 'T') + 'Z');
         // Конвертируем в локальное время для input
         var localISO = new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-        document.getElementById('publishDateInput').value = localISO;
-        document.getElementById('publishDateDisplay').value = date.toLocaleString();
-        document.getElementById('modalPublishDate').value = localISO;
+        document.getElementById('publishDateInput').value = publishDateStr; // В скрытый инпут кладём как есть (UTC)
+        document.getElementById('publishDateDisplay').value = date.toLocaleString(); // Показываем локальное
+        if (modalDateInput) modalDateInput.value = localISO;
     } else {
         var now = new Date();
         now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
-        document.getElementById('modalPublishDate').value = now.toISOString().slice(0, 16);
+        if (modalDateInput) modalDateInput.value = now.toISOString().slice(0, 16);
     }
 });
 
 function openPublishModal() {
-    var existing = document.getElementById('publishDateInput').value;
-    if (existing) {
-        document.getElementById('modalPublishDate').value = existing;
-    }
     document.getElementById('publishModal').style.display = 'flex';
 }
 
@@ -152,15 +167,18 @@ function confirmPublish() {
         alert('Укажите дату публикации');
         return;
     }
-    // Конвертируем локальное время в UTC перед отправкой
+    
+    // Конвертируем локальное время из модалки в UTC
     var date = new Date(dateStr);
     var utcStr = date.toISOString().replace('T', ' ').substring(0, 19);
+    
     document.getElementById('publishDateInput').value = utcStr;
+    document.getElementById('publishDateDisplay').value = date.toLocaleString();
+    
     closePublishModal();
     document.getElementById('trainingForm').submit();
 }
 
-// === ИИ-ГЕНЕРАЦИЯ ===
 function openGenerateModal() {
     document.getElementById('generateModal').style.display = 'flex';
 }
