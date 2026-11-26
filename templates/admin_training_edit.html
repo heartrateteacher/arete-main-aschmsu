@@ -68,15 +68,13 @@
 </div>
 
 <script>
-// Кастомная функция для HTML-редактора (вызывает renderEditorPreviewHTML вместо renderEditorPreview)
+// Кастомная функция для HTML-редактора
 function openHTMLEditorTab(evt, editorName, tabName) {
     var container = evt.currentTarget.closest('.editor-wrapper');
     if (!container) container = evt.currentTarget.closest('.editor-container');
 
     var btns = container.querySelectorAll('.tab-btn');
-    for (var i = 0; i < btns.length; i++) {
-        btns[i].classList.remove('active');
-    }
+    for (var i = 0; i < btns.length; i++) btns[i].classList.remove('active');
     evt.currentTarget.classList.add('active');
 
     var panes = container.querySelectorAll('.tab-pane');
@@ -102,10 +100,21 @@ document.addEventListener('DOMContentLoaded', function() {
         renderEditorPreviewHTML('training');
     }
 
-    // Устанавливаем текущую дату/время по умолчанию в модалке
-    var now = new Date();
-    now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
-    document.getElementById('modalPublishDate').value = now.toISOString().slice(0, 16);
+    // === КОНВЕРТАЦИЯ ВРЕМЕНИ ===
+    var publishDateStr = "{{ training.publish_date.strftime('%Y-%m-%d %H:%M:%S') if training and training.publish_date else '' }}";
+    if (publishDateStr) {
+        // Сервер отдаёт UTC. Превращаем в объект Date (указывая Z для UTC)
+        var date = new Date(publishDateStr.replace(' ', 'T') + 'Z');
+        // Конвертируем в локальное время для input
+        var localISO = new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+        document.getElementById('publishDateInput').value = localISO;
+        document.getElementById('publishDateDisplay').value = date.toLocaleString();
+        document.getElementById('modalPublishDate').value = localISO;
+    } else {
+        var now = new Date();
+        now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+        document.getElementById('modalPublishDate').value = now.toISOString().slice(0, 16);
+    }
 });
 
 function openPublishModal() {
@@ -122,14 +131,62 @@ function closePublishModal(event) {
 }
 
 function confirmPublish() {
-    var date = document.getElementById('modalPublishDate').value;
-    if (!date) {
+    var dateStr = document.getElementById('modalPublishDate').value;
+    if (!dateStr) {
         alert('Укажите дату публикации');
         return;
     }
-    document.getElementById('publishDateInput').value = date;
+    // Конвертируем локальное время в UTC перед отправкой
+    var date = new Date(dateStr);
+    var utcStr = date.toISOString().replace('T', ' ').substring(0, 19);
+    document.getElementById('publishDateInput').value = utcStr;
     closePublishModal();
     document.getElementById('trainingForm').submit();
+}
+
+// === ИИ-ГЕНЕРАЦИЯ ===
+function openGenerateModal() {
+    document.getElementById('generateModal').style.display = 'flex';
+}
+
+function closeGenerateModal(event) {
+    if (event && event.target !== document.getElementById('generateModal')) return;
+    document.getElementById('generateModal').style.display = 'none';
+}
+
+function generateTrainingAI() {
+    var prompt = document.getElementById('aiPrompt').value.trim();
+    if (!prompt) {
+        alert('Введите запрос для ИИ');
+        return;
+    }
+
+    var btn = document.getElementById('generateBtn');
+    btn.disabled = true;
+    btn.textContent = '⏳ Генерация...';
+
+    fetch('/admin/trainings/generate', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({prompt: prompt})
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+        btn.disabled = false;
+        btn.textContent = '🤖 Сгенерировать';
+        if (data.error) {
+            alert('Ошибка: ' + data.error);
+        } else {
+            document.getElementById('input-training').value = data.html;
+            renderEditorPreviewHTML('training');
+            closeGenerateModal();
+        }
+    })
+    .catch(function(err) {
+        btn.disabled = false;
+        btn.textContent = '🤖 Сгенерировать';
+        alert('Ошибка сети: ' + err.message);
+    });
 }
 </script>
 {% endblock %}
