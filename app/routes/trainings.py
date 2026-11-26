@@ -278,10 +278,7 @@ def admin_generate_training():
 
 3. Для чертежей/графиков используй JSXGraph в формате JSON:
 
-<div class="interactive-task" data-type="jsxgraph">
-  <p class="task-condition">Постройте график функции $y = sin(x)$</p>
-  <div class="jsxgraph-container" data-jsxgraph='{"format":"jsxgraph","board":{"xmin":-10,"xmax":10,"ymin":-10,"ymax":10,"axis":true,"grid":true},"points":[],"elements":[{"type":"functiongraph","expr":"sin(x)","style":{"strokeColor":"blue"}}]}'>
-  </div>
+<div class="jsxgraph-container" data-jsxgraph='{"format":"jsxgraph","board":{"xmin":-10,"xmax":10,"ymin":-10,"ymax":10,"axis":true,"grid":true},"points":[],"elements":[{"type":"functiongraph","expr":"sin(x)","style":{"strokeColor":"blue"}}]}'>
 </div>
 
 4. Всегда используй минимум 6 вариантов ответа для MCQ задач
@@ -299,7 +296,7 @@ def admin_generate_training():
     if html_content.strip().endswith('```'):
         html_content = html_content.strip()[:-3]
     
-    # Пост-обработка: конвертируем стандартные списки в интерактивные
+    # Пост-обработка
     html_content = convert_mq_to_interactive(html_content)
     
     return {'html': html_content}
