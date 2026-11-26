@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% block title %}{{ training.series_short_name or training.series_name }} — {{ training.publish_date.strftime('%d.%m.%Y') if training.publish_date else '' }}{% endblock %}
+
+{% block content %}
+<div class="page-back">
+    <a href="/my/trainings" class="back-link">← Мои тренировки</a>
+</div>
+
+<div class="content-card">
+    <div class="content-card-header">
+        <h2>{{ training.series_short_name or training.series_name }} — {{ training.publish_date.strftime('%d.%m.%Y') if training.publish_date else '' }}</h2>
+        <p class="meta-date">Опубликовано: {{ training.publish_date.strftime('%d.%m.%Y %H:%M') if training.publish_date else '' }}</p>
+    </div>
+    <div id="trainingContent" class="assignment-content" style="margin-top: 20px;"></div>
+</div>
+
+{% if response %}
+<div class="content-card" style="margin-top: 20px;">
+    <div class="content-card-header">
+        <h3>Ваш ответ</h3>
+        <p class="meta-date">Отправлен: {{ response.created_at.strftime('%d.%m.%Y %H:%M') if response.created_at else '' }}</p>
+    </div>
+
+    <div class="assignment-content" style="margin-top: 15px;">
+        {% if response.answer %}
+        <div id="userAnswer"></div>
+        {% endif %}
+        {% if response.image_url %}
+        <div style="margin-top: 15px;">
+            <img src="{{ response.image_url }}" style="max-width: 100%; border-radius: 8px; border: 1px solid #ddd;">
+        </div>
+        {% endif %}
+    </div>
+
+    <div style="margin-top: 20px; padding: 15px; background: var(--bg-light); border-radius: 8px;">
+        {% if response.status == 'submitted' %}
+        <p style="margin: 0;"><span class="status-badge status-new">⏳ Ответ отправлен</span></p>
+        <p style="margin-top: 10px; color: var(--text-muted); font-size: 0.9em;">Ожидает проверки. Вы можете отправить на проверку админу, если не хотите ждать ИИ.</p>
+        <form method="POST" action="/my/checks/{{ response.id }}/request-admin" style="margin-top: 10px;" onsubmit="return confirm('Отправить на проверку админу?')">
+            <button type="submit" class="btn btn-info btn-sm">📤 Отправить на проверку админу</button>
+        </form>
+        {% elif response.status == 'ai_checked' %}
+        <div style="margin-bottom: 10px;">
+            <span class="status-badge status-done">✓ Проверено ИИ</span>
+        </div>
+        {% if response.ai_score %}
+        <p><strong>Оценка ИИ:</strong> {{ response.ai_score }}</p>
+        {% endif %}
+        {% if response.ai_comment %}
+        <p><strong>Комментарий ИИ:</strong></p>
+        <div id="aiComment"></div>
+        {% endif %}
+        <form method="POST" action="/my/checks/{{ response.id }}/request-admin" style="margin-top: 15px;" onsubmit="return confirm('Отправить на проверку админу?')">
+            <button type="submit" class="btn btn-info btn-sm">📤 Отправить на проверку админу</button>
+        </form>
+        {% elif response.status == 'admin_requested' %}
+        <span class="status-badge status-edited">⏳ Отправлено админу на проверку</span>
+        {% elif response.status == 'admin_checked' %}
+        <div style="margin-bottom: 10px;">
+            <span class="status-badge status-done">✓ Проверено админом</span>
+        </div>
+        {% if response.admin_score %}
+        <p><strong>Оценка админа:</strong> {{ response.admin_score }}</p>
+        {% endif %}
+        {% if response.admin_comment %}
+        <p><strong>Комментарий админа:</strong></p>
+        <div id="adminComment"></div>
+        {% endif %}
+        {% if response.ai_score or response.ai_comment %}
+        <details style="margin-top: 15px;">
+            <summary style="cursor: pointer; color: var(--text-muted);">Оценка ИИ</summary>
+            {% if response.ai_score %}<p><strong>Оценка:</strong> {{ response.ai_score }}</p>{% endif %}
+            <div id="aiCommentOld"></div>
+        </details>
+        {% endif %}
+        {% endif %}
+    </div>
+</div>
+{% else %}
+<div class="content-card" style="margin-top: 20px;">
+    <div class="content-card-header">
+        <h3>Ваш ответ</h3>
+    </div>
+    <form method="POST" action="/my/trainings/{{ training.id }}/submit" id="answerForm">
+        <div class="editor-wrapper" id="container-answer">
+            <div class="editor-tabs">
+                <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'answer', 'editor')">✏️ Редактор</button>
+                <button type="button" class="tab-btn" onclick="openEditorTab(event, 'answer', 'preview')">👁 Просмотр</button>
+            </div>
+            <div class="editor-content-area">
+                <div id="pane-answer-editor" class="tab-pane active">
+                    <textarea name="answer" id="input-answer" rows="15"
+                              placeholder="Введите ваше решение... Поддерживается Markdown и LaTeX (формулы в $...$)"></textarea>
+                </div>
+                <div id="pane-answer-preview" class="tab-pane"></div>
+            </div>
+        </div>
+        <div class="form-actions" style="margin-top: 20px;">
+            <button type="submit" class="btn btn-success">Отправить ответ</button>
+        </div>
+    </form>
+</div>
+{% endif %}
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    var contentDiv = document.getElementById('trainingContent');
+    if (contentDiv) {
+        var content = {{ training.content|tojson|safe }};
+        renderHTMLContent(contentDiv, content);
+    }
+
+    var answerDiv = document.getElementById('userAnswer');
+    if (answerDiv) {
+        var answer = {{ (response.answer or '')|tojson|safe }};
+        answerDiv.innerHTML = safeMarkdown(answer);
+        renderMathJax(answerDiv);
+    }
+
+    var aiComment = document.getElementById('aiComment') || document.getElementById('aiCommentOld');
+    if (aiComment) {
+        var comment = {{ (response.ai_comment or '')|tojson|safe }};
+        aiComment.innerHTML = safeMarkdown(comment);
+        renderMathJax(aiComment);
+    }
+
+    var adminComment = document.getElementById('adminComment');
+    if (adminComment) {
+        var comment = {{ (response.admin_comment or '')|tojson|safe }};
+        adminComment.innerHTML = safeMarkdown(comment);
+        renderMathJax(adminComment);
+    }
+});
+</script>
+{% endblock %}
