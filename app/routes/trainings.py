@@ -332,3 +332,21 @@ def convert_mq_to_interactive(html):
         return match.group(0)
     
     return re.sub(pattern, replace_ul, html, flags=re.DOTALL)
+
+@trainings_bp.route('/my/trainings/<int:training_id>/upload-image', methods=['POST'])
+@login_required
+def upload_training_image(training_id):
+    from app.models.storage import allowed_file, upload_image_to_storage
+    
+    if 'file' not in request.files:
+        return {'error': 'Нет файла'}, 400
+    
+    file = request.files['file']
+    if file.filename == '':
+        return {'error': 'Файл не выбран'}, 400
+    
+    if not allowed_file(file.filename):
+        return {'error': 'Недопустимый формат'}, 400
+    
+    url = upload_image_to_storage(file, 'training-answers')
+    return {'url': url}
