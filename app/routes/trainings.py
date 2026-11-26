@@ -50,6 +50,9 @@ def view_training(training_id):
 @trainings_bp.route('/my/trainings/<int:training_id>/submit', methods=['POST'])
 @login_required
 def submit_training(training_id):
+    import re
+    from app.ai import ask_ai_chat
+    
     training = get_training(training_id)
     if not training:
         return "Тренировка не найдена", 404
@@ -66,9 +69,40 @@ def submit_training(training_id):
     if image_url:
         image_url = image_url.replace('\x00', '')
 
-    save_training_response(training_id, current_user.id, answer, image_url)
+    response_id = save_training_response(training_id, current_user.id, answer, image_url)
 
-    # TODO: Здесь позже будет вызов ИИ для проверки
+    # === ИИ-ПРОВЕРКА ===
+    # Извлекаем текст из HTML тренировки
+    training_text = re.sub('<[^>]+>', ' ', training['content'])
+    training_text = training_text[:3000]  # Ограничиваем длину
+
+    system_prompt = f"""Ты строгий учитель. Проверь ответ ученика на тренировку.
+Тренировка:
+{training_text}
+
+Ответ ученика:
+{answer if answer else 'Текст отсутствует' + (' (прикреплено изображение)' if image_url else '')}
+
+Оцени ответ по 10-балльной шкале и дай краткий комментарий с разбором ошибок. 
+Верни результат строго в формате:
+ОЦЕНКА: X/10
+КОММЕНТАРИЙ: Твой комментарий..."""
+    
+    ai_response = ask_ai_chat(f"Проверь ответ", system_prompt)
+    
+    ai_score = "Ошибка"
+    ai_comment = ai_response
+    
+    if "ОЦЕНКА:" in ai_response and "КОММЕНТАРИЙ:" in ai_response:
+        try:
+            parts = ai_response.split("КОММЕНТАРИЙ:")
+            score_part = parts[0].replace("ОЦЕНКА:", "").strip()
+            ai_score = score_part
+            ai_comment = parts[1].strip() if len(parts) > 1 else ""
+        except:
+            pass
+    
+    update_response_ai_check(response_id, ai_score, ai_comment)
 
     return redirect(f'/my/trainings/{training_id}')
 
@@ -201,3 +235,40 @@ def admin_submit_check(response_id):
     admin_comment = request.form.get('admin_comment', '').replace('\x00', '')
     update_response_admin_check(response_id, admin_score, admin_comment)
     return redirect('/admin/trainings/checks')
+
+@trainings_bp.route('/admin/trainings/generate', methods=['POST'])
+@login_required
+@admin_required
+def admin_generate_training():
+    from app.ai import ask_ai_chat
+    prompt = request.json.get('prompt')
+    if not prompt:
+        return {'error': 'Пустой запрос'}, 400
+    
+    system_prompt = """Ты помощник для создания учебных тренировок. Создай HTML-код тренировки на основе запроса. 
+Используй стандартные классы: .task-card, .task-number, .task-condition.
+Для интерактивных заданий с выбором ответа используй этот формат:
+<div class="interactive-task" data-type="mcq" data-correct="Индекс_правильного_ответа">
+  <p>Вопрос</p>
+  <ul class="mcq-options">
+    <li data-index="0">Вариант 1</li>
+    <li data-index="1">Вариант 2</li>
+  </ul>
+  <button class="btn btn-sm btn-success" onclick="checkMCQ(this)">Проверить</button>
+  <div class="mcq-result"></div>
+</div>
+Для задач с развёрнутым ответом просто используй .task-condition.
+Отвечай только HTML-кодом, без markdown."""
+    
+    html_content = ask_ai_chat(prompt, system_prompt)
+    
+    if html_content.startswith("Ошибка"):
+        return {'error': html_content}, 500
+    
+    # Очистка от markdown, если ИИ его добавил
+    if html_content.strip().startswith('```html'):
+        html_content = html_content.strip()[7:]
+    if html_content.strip().endswith('```'):
+        html_content = html_content.strip()[:-3]
+    
+    return {'html': html_content}
