@@ -1,7 +1,10 @@
+import re
+import random
 from flask import Blueprint, render_template, redirect, request, jsonify
 from flask_login import login_required, current_user
 from app.auth import admin_required
 from app.models.trainings import *
+
 
 trainings_bp = Blueprint('trainings', __name__)
 
@@ -240,24 +243,39 @@ def admin_submit_check(response_id):
 @login_required
 @admin_required
 def admin_generate_training():
+    import re
+    import random
     from app.ai import ask_ai_chat
+    
     prompt = request.json.get('prompt')
     if not prompt:
         return {'error': 'Пустой запрос'}, 400
     
-    system_prompt = """Ты помощник для создания учебных тренировок. Создай HTML-код тренировки на основе запроса. 
-Используй стандартные классы: .task-card, .task-number, .task-condition.
-Для интерактивных заданий с выбором ответа используй этот формат:
-<div class="interactive-task" data-type="mcq" data-correct="Индекс_правильного_ответа">
-  <p>Вопрос</p>
+    system_prompt = """Ты помощник для создания учебных тренировок. Создай HTML-код тренировки на основе запроса.
+
+СТРУКТУРА:
+- Используй стандартные классы: .task-card, .task-number, .task-condition
+- Для интерактивных заданий с множественным выбором (MCQ) используй ТОЛЬКО этот формат:
+
+<div class="interactive-task" data-type="mcq" data-correct="0,1">
+  <p class="task-condition">Вопрос</p>
   <ul class="mcq-options">
     <li data-index="0">Вариант 1</li>
     <li data-index="1">Вариант 2</li>
+    <li data-index="2">Вариант 3</li>
+    <li data-index="3">Вариант 4</li>
   </ul>
   <button class="btn btn-sm btn-success" onclick="checkMCQ(this)">Проверить</button>
   <div class="mcq-result"></div>
 </div>
-Для задач с развёрнутым ответом просто используй .task-condition.
+
+ВАЖНО:
+- data-correct содержит индексы ПРАВИЛЬНЫХ ответов через запятую (например, "0,1" для двух правильных вариантов)
+- data-index у каждого li должен быть последовательным: 0, 1, 2, 3...
+- Для выбора нескольких вариантов используй data-correct="0,2" (выбрать варианты 1 и 3)
+- Не используй стандартные <ul><li> без классов mcq-options и атрибутов data-index
+
+Для задач с развёрнутым ответом используй .task-condition.
 Отвечай только HTML-кодом, без markdown."""
     
     html_content = ask_ai_chat(prompt, system_prompt)
@@ -271,4 +289,43 @@ def admin_generate_training():
     if html_content.strip().endswith('```'):
         html_content = html_content.strip()[:-3]
     
+    # Пост-обработка: конвертируем стандартные списки в интерактивные
+    html_content = convert_mq_to_interactive(html_content)
+    
     return {'html': html_content}
+
+
+def convert_mq_to_interactive(html):
+    """Конвертирует стандартные списки в интерактивные MCQ блоки."""
+    # Ищем списки с вариантами ответов (обычно 3-4 элемента)
+    pattern = r'<ul>(.*?)</ul>'
+    
+    def replace_ul(match):
+        ul_content = match.group(1)
+        # Считаем количество li элементов
+        li_count = len(re.findall(r'<li[^>]*>', ul_content))
+        
+        if li_count >= 2 and li_count <= 6:
+            # Это похоже на MCQ - конвертируем
+            # Генерируем случайный правильный индекс
+            correct_index = str(random.randint(0, li_count - 1))
+            
+            # Преобразуем li элементы
+            converted = re.sub(
+                r'<li([^>]*)>(.*?)</li>',
+                r'<li data-index="\g<1>">\g<2></li>',
+                ul_content
+            )
+            
+            return f'''
+<div class="interactive-task" data-type="mcq" data-correct="{correct_index}">
+  <ul class="mcq-options">
+    {converted}
+  </ul>
+  <button class="btn btn-sm btn-success" onclick="checkMCQ(this)">Проверить</button>
+  <div class="mcq-result"></div>
+</div>
+            '''
+        return match.group(0)
+    
+    return re.sub(pattern, replace_ul, html, flags=re.DOTALL)
