@@ -15,12 +15,13 @@
 </div>
 
 {% if response %}
+<!-- Показываем только если есть ответ -->
 <div class="content-card" style="margin-top: 20px;">
     <div class="content-card-header">
         <h3>Ваш ответ</h3>
         <p class="meta-date">Отправлен: {{ response.created_at.strftime('%d.%m.%Y %H:%M') if response.created_at else '' }}</p>
     </div>
-
+    
     <div class="assignment-content" style="margin-top: 15px;">
         {% if response.answer %}
         <div id="userAnswer"></div>
@@ -31,7 +32,7 @@
         </div>
         {% endif %}
     </div>
-
+    
     <div style="margin-top: 20px; padding: 15px; background: var(--bg-light); border-radius: 8px;">
         {% if response.status == 'submitted' %}
         <p style="margin: 0;"><span class="status-badge status-new">⏳ Ответ отправлен</span></p>
@@ -77,28 +78,48 @@
     </div>
 </div>
 {% else %}
+<!-- Форма ответа - показываем только если есть поле для ответа -->
 <div class="content-card" style="margin-top: 20px;">
     <div class="content-card-header">
         <h3>Ваш ответ</h3>
     </div>
-    <form method="POST" action="/my/trainings/{{ training.id }}/submit" id="answerForm">
-        <div class="editor-wrapper" id="container-answer">
-            <div class="editor-tabs">
-                <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'answer', 'editor')">✏️ Редактор</button>
-                <button type="button" class="tab-btn" onclick="openEditorTab(event, 'answer', 'preview')">👁 Просмотр</button>
-            </div>
-            <div class="editor-content-area">
-                <div id="pane-answer-editor" class="tab-pane active">
-                    <textarea name="answer" id="input-answer" rows="15"
-                              placeholder="Введите ваше решение... Поддерживается Markdown и LaTeX (формулы в $...$)"></textarea>
+    
+    <div class="answer-form-wrapper">
+        <form method="POST" action="/my/trainings/{{ training.id }}/submit" id="answerForm">
+            <div class="editor-wrapper" id="container-answer">
+                <div class="editor-tabs">
+                    <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'answer', 'editor')">✏️ Редактор</button>
+                    <button type="button" class="tab-btn" onclick="openEditorTab(event, 'answer', 'preview')">👁 Просмотр</button>
                 </div>
-                <div id="pane-answer-preview" class="tab-pane"></div>
+                <div class="editor-content-area">
+                    <div id="pane-answer-editor" class="tab-pane active">
+                        <textarea name="answer" id="input-answer" rows="15"
+                                  placeholder="Введите ваше решение... Поддерживается Markdown и LaTeX (формулы в $...$)"></textarea>
+                    </div>
+                    <div id="pane-answer-preview" class="tab-pane"></div>
+                </div>
             </div>
-        </div>
-        <div class="form-actions" style="margin-top: 20px;">
-            <button type="submit" class="btn btn-success">Отправить ответ</button>
-        </div>
-    </form>
+            
+            <!-- Загрузка изображений -->
+            <div class="image-upload-area">
+                <label style="display: block; margin-bottom: 8px; font-weight: 600;">Прикрепить изображение</label>
+                <div id="imagePreviewArea" class="image-preview-area"></div>
+                <div class="input-row">
+                    <label class="attach-btn" title="Прикрепить изображение">
+                        <span class="attach-icon">+</span>
+                        <input type="file" accept="image/*" id="answerImageFileInput" onchange="handleAnswerImageSelect(this)" hidden>
+                    </label>
+                    <button type="button" onclick="openAnswerImageModal()" class="btn btn-outline btn-sm">Выбрать из галереи</button>
+                </div>
+            </div>
+            
+            <input type="hidden" name="image_url" id="answerImageUrl">
+            
+            <div class="form-actions" style="margin-top: 20px;">
+                <button type="submit" class="btn btn-success">Отправить ответ</button>
+            </div>
+        </form>
+    </div>
 </div>
 {% endif %}
 
@@ -241,17 +262,16 @@ function checkMCQ(btn) {
     btn.style.display = 'none';
 }
 
-// === ИНТЕРАКТИВНЫЕ ЗАДАНИЯ MCQ ===
-document.addEventListener('DOMContentLoaded', function() {
-    // Обработка кликов по вариантам ответов
-    document.addEventListener('click', function(e) {
-        var li = e.target.closest('.mcq-options li');
-        if (li) {
-            var options = li.parentElement.querySelectorAll('li');
-            options.forEach(function(o) { o.classList.remove('selected'); });
-            li.classList.add('selected');
-        }
-    });
+// === ИНТЕРАКТИВНЫЕ ЗАДАНИЯ MCQ (мультивыбор) ===
+document.addEventListener('click', function(e) {
+    var li = e.target.closest('.mcq-options li');
+    if (li) {
+        e.preventDefault();
+        e.stopPropagation();
+        var options = li.parentElement.querySelectorAll('li');
+        // Переключаем класс selected
+        li.classList.toggle('selected');
+    }
 });
 
 function checkMCQ(btn) {
@@ -263,39 +283,45 @@ function checkMCQ(btn) {
     if (!correctStr) return;
     
     var correctIndices = correctStr.split(',').map(function(s) { return s.trim(); });
-    var selected = null;
+    var selected = [];
     
     options.forEach(function(li) {
         if (li.classList.contains('selected')) {
-            selected = li.getAttribute('data-index');
+            selected.push(li.getAttribute('data-index'));
         }
     });
     
-    if (selected === null) {
-        alert('Выберите ответ');
+    if (selected.length === 0) {
+        alert('Выберите хотя бы один вариант ответа');
         return;
     }
     
-    var resultDiv = container.querySelector('.mcq-result');
-    var isCorrect = correctIndices.includes(selected);
+    // Проверяем, совпадает ли выбранный набор с правильным
+    var isCorrect = selected.length === correctIndices.length && 
+                    selected.every(function(idx) { return correctIndices.includes(idx); });
     
+    var resultDiv = container.querySelector('.mcq-result');
     if (isCorrect) {
         resultDiv.innerHTML = '<span style="color: var(--primary-green);">✓ Верно!</span>';
         options.forEach(function(li) {
-            if (li.getAttribute('data-index') === selected) {
+            if (li.getAttribute('data-index') === selected[0]) {
                 li.style.background = '#c8e6c9';
                 li.style.borderColor = '#4caf50';
             }
         });
     } else {
-        var correctText = container.querySelector('li[data-index="' + correctIndices[0] + '"]').textContent;
-        resultDiv.innerHTML = '<span style="color: #f44336;">✗ Неверно. Правильный ответ: ' + correctText + '</span>';
+        var correctTexts = correctIndices.map(function(idx) {
+            var el = container.querySelector('li[data-index="' + idx + '"]');
+            return el ? el.textContent : '';
+        }).join(', ');
+        resultDiv.innerHTML = '<span style="color: #f44336;">✗ Неверно. Правильные ответы: ' + correctTexts + '</span>';
         options.forEach(function(li) {
-            if (li.getAttribute('data-index') === selected) {
+            var idx = li.getAttribute('data-index');
+            if (selected.includes(idx)) {
                 li.style.background = '#ffcdd2';
                 li.style.borderColor = '#f44336';
             }
-            if (correctIndices.includes(li.getAttribute('data-index'))) {
+            if (correctIndices.includes(idx)) {
                 li.style.background = '#c8e6c9';
                 li.style.borderColor = '#4caf50';
             }
