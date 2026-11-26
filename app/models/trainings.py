@@ -103,7 +103,7 @@ def get_published_trainings_for_user(user_id):
                       JOIN training_series s ON t.series_id = s.id
                       JOIN training_subscriptions sub ON sub.series_id = t.series_id
                       LEFT JOIN training_responses r ON r.training_id = t.id AND r.user_id = %s
-                      WHERE sub.user_id = %s AND t.publish_date IS NOT NULL
+                      WHERE sub.user_id = %s AND t.publish_date IS NOT NULL AND t.publish_date <= CURRENT_TIMESTAMP
                       ORDER BY t.publish_date DESC''', (user_id, user_id))
     rows = cursor.fetchall()
     conn.close()
