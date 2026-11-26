@@ -1,5 +1,6 @@
 from flask import Blueprint, render_template, redirect, url_for, request, jsonify
 from flask_login import login_required, current_user
+from app.auth import admin_required  # <-- Добавлен этот импорт
 from app.models.trainings import (
     get_training_series, get_training_series_trainings, get_training,
     get_user_subscriptions, get_published_trainings_for_user,
