@@ -22,6 +22,23 @@
         <div class="dashboard-card-title">Тесты</div>
         <div class="dashboard-card-desc">Создать тест с проверкой</div>
     </a>
+    <a href="/admin/trainings" class="dashboard-card">
+        <div class="dashboard-card-icon">📅</div>
+        <div class="dashboard-card-title">Тренировки</div>
+        <div class="dashboard-card-desc">Управление сериями тренировок</div>
+    </a>
+    {% endif %}
+    {% if current_mode == 'student' %}
+    <a href="/trainings/catalog" class="dashboard-card">
+        <div class="dashboard-card-icon">📚</div>
+        <div class="dashboard-card-title">Каталог тренировок</div>
+        <div class="dashboard-card-desc">Подписаться на серии ежедневных тренировок</div>
+    </a>
+    <a href="/my/trainings" class="dashboard-card">
+        <div class="dashboard-card-icon">🎯</div>
+        <div class="dashboard-card-title">Мои тренировки</div>
+        <div class="dashboard-card-desc">Ежедневные задания на 10-15 минут</div>
+    </a>
     {% endif %}
 </div>
 
@@ -57,6 +74,34 @@
         </div>
     </div>
 </div>
+
+<!-- ТРЕНИРОВКИ (ДЛЯ УЧЕНИКА) -->
+{% if current_mode == 'student' %}
+<div class="dashboard-section">
+    <div class="dashboard-section-header">
+        <h3>📅 Тренировки</h3>
+        <a href="/trainings/catalog" class="btn btn-sm btn-secondary">Каталог</a>
+    </div>
+    <div class="dashboard-stats">
+        <div class="stat-item">
+            <span class="stat-number">{{ training_count }}</span>
+            <span class="stat-label">Доступно тренировок</span>
+        </div>
+        <div class="stat-item">
+            <span class="stat-number">{{ check_count }}</span>
+            <span class="stat-label">Ожидают проверки</span>
+        </div>
+        <div class="stat-item">
+            <span class="stat-number">{{ subscription_count }}</span>
+            <span class="stat-label">Подписок на серии</span>
+        </div>
+    </div>
+    <div style="padding: 15px 20px;">
+        <a href="/my/trainings" class="btn btn-success btn-sm">К тренировкам →</a>
+        <a href="/my/checks" class="btn btn-secondary btn-sm" style="margin-left: 10px;">Мои проверки →</a>
+    </div>
+</div>
+{% endif %}
 
 <!-- ПОСЛЕДНИЕ МАТЕРИАЛЫ -->
 {% if recent_collections %}
@@ -112,6 +157,26 @@
     </div>
 </div>
 {% endif %}
+
+<!-- ТРЕНИРОВКИ ОЖИДАЮЩИЕ ПРОВЕРКИ (ДЛЯ АДМИНА) -->
+{% if pending_checks_count is defined and pending_checks_count > 0 %}
+<div class="dashboard-section">
+    <div class="dashboard-section-header">
+        <h3>📝 Тренировки на проверку</h3>
+        <a href="/admin/trainings/checks" class="btn btn-sm btn-secondary">Все проверки</a>
+    </div>
+    <div class="dashboard-stats">
+        <div class="stat-item">
+            <span class="stat-number" style="color: #f39c12;">{{ pending_checks_count }}</span>
+            <span class="stat-label">Ответов ожидают проверки</span>
+        </div>
+    </div>
+    <div style="padding: 15px 20px;">
+        <a href="/admin/trainings/checks" class="btn btn-success btn-sm">Перейти к проверке →</a>
+    </div>
+</div>
+{% endif %}
+
 {% endif %}
 
 <!-- ЕСЛИ НИЧЕГО НЕТ -->
