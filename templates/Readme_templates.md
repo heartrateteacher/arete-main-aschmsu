@@ -18,6 +18,14 @@
 - `chat_view.html` — страница чата с двумя вкладками: «Чат» (история) и «Подборка» (HTML-редактор с превью)
   - Загрузка изображений через Supabase Storage
   - Поддержка drag&drop и Ctrl+V для изображений
+  - **Окно настроек чата** (`#settingsModal`): вызывается кнопкой «⚙️ Настройки чата»
+    - Выбор режима генерации (промпта) — выпадающий список
+    - Выбор адресата (ученик/группа/без адресата) — для подстановки контекста в промпт
+    - Параметры генерации: temperature, top_p, top_k, frequency_penalty, presence_penalty, max_tokens
+    - Переключатель reasoning (включить/выключить рассуждения ИИ)
+    - Выбор модели ИИ — **только для роли `admin`** (выпадающий список моделей Venice.ai)
+    - Бейдж адресата отображается в шапке чата
+  - Сохранение настроек через `POST /chat/<id>/settings`
 
 ### CRM: ученики и группы
 - `my_students.html` — список учеников + блок заявок + кнопка «Удалить связь»
@@ -64,6 +72,8 @@
 2. **Теги-плашки**: контейнер `tagsContainer`, поле ввода `tagInput`, блок `tagSuggestions` с автокомплитом.
 3. **HTML-поле (подборка)**: редактор для HTML-кода, превью рендерится через `renderEditorPreviewHTML`.
 4. **Даты**: использование `strftime()` вместо среза строк (`[:10]`), т.к. PostgreSQL возвращает `datetime` объекты.
+5. **Настройки чата**: модальное окно с слайдерами (`input[type="range"]`), выпадающими списками и чекбоксом reasoning. CSS-классы: `.settings-section`, `.settings-slider-row`, `.settings-slider-label`, `.settings-slider-value`, `.settings-input-row`, `.settings-checkbox-row`.
+6. **Бейдж адресата**: `.recipient-badge` — отображает выбранного ученика или группу в шапке чата.
 
 ## Переменные из контекстных процессоров
 - `tooltips`, `current_mode` ('teacher'/'student'), `current_user` (объект User), `pending_requests_count` (int)
