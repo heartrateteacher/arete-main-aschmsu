@@ -251,17 +251,22 @@ def admin_generate_training():
     if not prompt:
         return {'error': 'Пустой запрос'}, 400
     
-    system_prompt = """Ты помощник для создания учебных тренировок. Создай HTML-код тренировки на основе запроса.
+    system_prompt = """Ты помощник для создания учебных тренировок по математике. Создай HTML-код тренировки на основе запроса.
 
-СТРУКТУРА:
-- Используй стандартные классы: .task-card, .task-number, .task-condition
-- Для интерактивных заданий с множественным выбором (MCQ) используй ТОЛЬКО этот формат:
+ТРЕБОВАНИЯ К ФОРМАТУ:
+1. ВСЕ математические формулы пиши в LaTeX:
+   - Inline формулы: $sin x = 1/2$
+   - Display формулы: $$x = \\frac{\\pi}{6} + \\pi k$$
+   - Множества: $\\mathbb{Z}$, $\\mathbb{R}$, $\\mathbb{N}$
+   - Греческие буквы: $\\pi$, $\\alpha$, $\\beta$, $\\theta$
+
+2. Для интерактивных заданий с множественным выбором (MCQ) используй ТОЛЬКО этот формат:
 
 <div class="interactive-task" data-type="mcq" data-correct="0,2">
-  <p class="task-condition">Вопрос</p>
+  <p class="task-condition">Вопрос с формулами в $...$</p>
   <ul class="mcq-options">
-    <li data-index="0">Вариант 1</li>
-    <li data-index="1">Вариант 2</li>
+    <li data-index="0">Вариант 1 с $\\frac{a}{b}$</li>
+    <li data-index="1">Вариант 2 с $$x = \\pi$$</li>
     <li data-index="2">Вариант 3</li>
     <li data-index="3">Вариант 4</li>
     <li data-index="4">Вариант 5</li>
@@ -271,15 +276,17 @@ def admin_generate_training():
   <div class="mcq-result"></div>
 </div>
 
-ВАЖНО:
-- data-correct содержит индексы ПРАВИЛЬНЫХ ответов через запятую (например, "0,2" для двух правильных вариантов)
-- data-index у каждого li должен быть последовательным: 0, 1, 2, 3, 4, 5
-- ВСЕГДА используй минимум 6 вариантов ответа для MCQ задач
-- Для выбора нескольких вариантов используй data-correct="0,2" (выбрать варианты 1 и 3)
-- Не используй стандартные <ul><li> без классов mcq-options и атрибутов data-index
+3. Для чертежей/графиков используй JSXGraph в формате JSON:
 
-Для задач с развёрнутым ответом используй .task-condition.
-Отвечай только HTML-кодом, без markdown."""
+<div class="interactive-task" data-type="jsxgraph">
+  <p class="task-condition">Постройте график функции $y = sin(x)$</p>
+  <div class="jsxgraph-container" data-jsxgraph='{"format":"jsxgraph","board":{"xmin":-10,"xmax":10,"ymin":-10,"ymax":10,"axis":true,"grid":true},"points":[],"elements":[{"type":"functiongraph","expr":"sin(x)","style":{"strokeColor":"blue"}}]}'>
+  </div>
+</div>
+
+4. Всегда используй минимум 6 вариантов ответа для MCQ задач
+
+5. Отвечай только HTML-кодом, без markdown и лишних пояснений"""
     
     html_content = ask_ai_chat(prompt, system_prompt)
     
@@ -350,3 +357,38 @@ def upload_training_image(training_id):
     
     url = upload_image_to_storage(file, 'training-answers')
     return {'url': url}
+
+def convert_mq_to_interactive(html):
+    """Конвертирует стандартные списки в интерактивные MCQ блоки с LaTeX."""
+    import re
+    import random
+    
+    # Сначала конвертируем списки в MCQ блоки
+    pattern = r'<ul>(.*?)</ul>'
+    
+    def replace_ul(match):
+        ul_content = match.group(1)
+        li_count = len(re.findall(r'<li[^>]*>', ul_content))
+        
+        if li_count >= 2 and li_count <= 6:
+            correct_index = str(random.randint(0, li_count - 1))
+            
+            # Добавляем data-index и класс mcq-options
+            converted = re.sub(
+                r'<li([^>]*)>(.*?)</li>',
+                r'<li data-index="\g<1>">\g<2></li>',
+                ul_content
+            )
+            
+            return f'''
+<div class="interactive-task" data-type="mcq" data-correct="{correct_index}">
+  <ul class="mcq-options">
+    {converted}
+  </ul>
+  <button class="btn btn-sm btn-success" onclick="checkMCQ(this)">Проверить</button>
+  <div class="mcq-result"></div>
+</div>
+            '''
+        return match.group(0)
+    
+    return re.sub(pattern, replace_ul, html, flags=re.DOTALL)
