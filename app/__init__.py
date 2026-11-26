@@ -32,6 +32,7 @@ def create_app():
     from app.routes.constructor import constructor_bp
     from app.routes.quiz import quiz_bp
     from app.routes.chat import chat_bp
+    from app.routes.trainings import trainings_bp
     
 
     app.register_blueprint(main_bp)
