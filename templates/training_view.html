@@ -110,15 +110,20 @@
     margin: 20px 0;
     background: #f9f9f9;
 }
-.interactive-task > p {
+
+.interactive-task > p,
+.interactive-task .task-condition {
     font-weight: 600;
     margin-bottom: 15px;
+    color: var(--text-main);
 }
+
 .mcq-options {
     list-style: none;
     padding: 0;
     margin: 0 0 15px 0;
 }
+
 .mcq-options li {
     padding: 12px 15px;
     border: 2px solid #e0e0e0;
@@ -127,15 +132,18 @@
     border-radius: 6px;
     transition: all 0.2s;
 }
+
 .mcq-options li:hover {
     background: #e3f2fd;
     border-color: #90caf9;
 }
+
 .mcq-options li.selected {
     background: #e3f2fd;
     border-color: #2196f3;
     font-weight: 600;
 }
+
 .mcq-result {
     margin-top: 10px;
     font-weight: 600;
@@ -225,6 +233,76 @@ function checkMCQ(btn) {
         });
     }
     
+    options.forEach(function(li) {
+        li.style.pointerEvents = 'none';
+        li.style.cursor = 'default';
+    });
+    btn.disabled = true;
+    btn.style.display = 'none';
+}
+
+// === ИНТЕРАКТИВНЫЕ ЗАДАНИЯ MCQ ===
+document.addEventListener('DOMContentLoaded', function() {
+    // Обработка кликов по вариантам ответов
+    document.addEventListener('click', function(e) {
+        var li = e.target.closest('.mcq-options li');
+        if (li) {
+            var options = li.parentElement.querySelectorAll('li');
+            options.forEach(function(o) { o.classList.remove('selected'); });
+            li.classList.add('selected');
+        }
+    });
+});
+
+function checkMCQ(btn) {
+    var container = btn.closest('.interactive-task');
+    if (!container) return;
+    
+    var options = container.querySelectorAll('.mcq-options li');
+    var correctStr = container.getAttribute('data-correct');
+    if (!correctStr) return;
+    
+    var correctIndices = correctStr.split(',').map(function(s) { return s.trim(); });
+    var selected = null;
+    
+    options.forEach(function(li) {
+        if (li.classList.contains('selected')) {
+            selected = li.getAttribute('data-index');
+        }
+    });
+    
+    if (selected === null) {
+        alert('Выберите ответ');
+        return;
+    }
+    
+    var resultDiv = container.querySelector('.mcq-result');
+    var isCorrect = correctIndices.includes(selected);
+    
+    if (isCorrect) {
+        resultDiv.innerHTML = '<span style="color: var(--primary-green);">✓ Верно!</span>';
+        options.forEach(function(li) {
+            if (li.getAttribute('data-index') === selected) {
+                li.style.background = '#c8e6c9';
+                li.style.borderColor = '#4caf50';
+            }
+        });
+    } else {
+        var correctText = container.querySelector('li[data-index="' + correctIndices[0] + '"]').textContent;
+        resultDiv.innerHTML = '<span style="color: #f44336;">✗ Неверно. Правильный ответ: ' + correctText + '</span>';
+        options.forEach(function(li) {
+            if (li.getAttribute('data-index') === selected) {
+                li.style.background = '#ffcdd2';
+                li.style.borderColor = '#f44336';
+            }
+            if (correctIndices.includes(li.getAttribute('data-index'))) {
+                li.style.background = '#c8e6c9';
+                li.style.borderColor = '#4caf50';
+            }
+        });
+    }
+    
+    // Блокируем дальнейшие выборы
     options.forEach(function(li) {
         li.style.pointerEvents = 'none';
         li.style.cursor = 'default';
