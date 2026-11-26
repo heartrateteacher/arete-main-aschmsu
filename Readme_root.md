@@ -69,3 +69,57 @@ Flask-приложение для управления учебным проце
 9. Админ проверяет ответы в админ-панели и отправляет свою оценку
 
 ## Структура
+```
+├── app/                    # Логика приложения (модели, роуты, конфиги)
+│   ├── models/
+│   │   ├── trainings.py    # Серии, тренировки, подписки, ответы
+│   │   └── ...
+│   ├── routes/
+│   │   ├── trainings.py    # Маршруты тренировок (каталог, мои, проверки, админка)
+│   │   └── ...
+│   └── ...
+├── templates/              # HTML-шаблоны Jinja2
+│   ├── trainings_catalog.html
+│   ├── my_trainings.html
+│   ├── training_view.html
+│   ├── my_checks.html
+│   ├── admin_trainings.html
+│   ├── admin_training_series_edit.html
+│   ├── admin_training_series_view.html
+│   ├── admin_training_edit.html
+│   ├── admin_training_checks.html
+│   └── ...
+├── static/                # Статика (CSS, JS, изображения)
+├── run.py                 # Точка входа
+└── requirements.txt       # Зависимости
+```
+
+## Быстрый старт
+1. `pip install -r requirements.txt`
+2. Задать переменные окружения (см. ниже)
+3. `python run.py`
+4. `init_db()` создаст все таблицы автоматически и применит миграции
+
+## Переменные окружения
+| Переменная | Назначение |
+|---|---|
+| `DATABASE_URL` | Connection string Supabase/PostgreSQL |
+| `SECRET_KEY` | Ключ сессий Flask |
+| `VENICE_API_KEY` | API-ключ Venice.ai |
+| `SUPABASE_KEY` | Service Role Key Supabase (для Storage) |
+| `SUPABASE_URL` | URL проекта Supabase |
+| `SUPABASE_STORAGE_BUCKET` | Имя бакета (по умолчанию `chat-images`) |
+| `IMAGE_MODEL` | Модель генерации изображений Venice.ai |
+| `IMAGE_API_URL` | URL API генерации изображений Venice.ai |
+
+## Ключевые файлы для изучения
+1. `run.py` — точка входа
+2. `app/__init__.py` — фабрика приложения
+3. `app/db.py` — схема БД, подключение, миграции (включая таблицы тренировок)
+4. `app/routes/chat.py` — чат-генератор подборок
+5. `app/routes/trainings.py` — система тренировок (каталог, мои, проверки, ИИ-генерация, ИИ-проверка)
+6. `app/models/trainings.py` — CRUD для серий, тренировок, подписок, ответов
+7. `app/routes/auth.py` — поиск пользователей, заявки на связь
+8. `app/ai.py` — обёртки Venice API
+9. `templates/training_view.html` — интерфейс тренировки с MCQ, LaTeX, JSXGraph
+10. `static/scripts.js` — рендеринг Markdown/HTML/JSXGraph
