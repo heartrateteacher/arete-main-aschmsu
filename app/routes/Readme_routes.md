@@ -2,58 +2,80 @@
 
 ## Файлы
 
+### `trainings.py` (blueprint: trainings)
+Система тренировок — серии, тренировки, подписки, ответы с ИИ-проверкой.
+
+**Каталог (для всех авторизованных):**
+- `/trainings/catalog` — список серий с флагом подписки пользователя
+- `/trainings/subscribe/<series_id>` (POST) — подписка на серию
+- `/trainings/unsubscribe/<series_id>` (POST) — отписка от серии
+
+**Мои тренировки:**
+- `/my/trainings` — список опубликованных тренировок из подписанных серий
+- `/my/trainings/<training_id>` — просмотр тренировки
+- `/my/trainings/<training_id>/submit` (POST) — отправка ответа:
+  - Сохранение текстового ответа и/или изображения
+  - Автоматическая ИИ-проверка (оценка X/10, комментарий)
+  - Извлечение текста из HTML тренировки для контекста ИИ
+- `/my/trainings/<training_id>/upload-image` (POST) — загрузка изображения в ответ (Supabase Storage)
+
+**Мои проверки:**
+- `/my/checks` — список ответов пользователя с статусами и оценками
+- `/my/checks/<response_id>/request-admin` (POST) — запрос проверки админом
+
+**Админка — серии:**
+- `/admin/trainings` — список серий (с количеством тренировок и подписчиков)
+- `/admin/trainings/series/add` (GET/POST) — создание серии
+- `/admin/trainings/series/<series_id>/edit` (GET/POST) — редактирование серии
+- `/admin/trainings/series/<series_id>/delete` (POST) — удаление серии
+- `/admin/trainings/series/<series_id>` — просмотр серии со списком тренировок
+
+**Админка — тренировки:**
+- `/admin/trainings/series/<series_id>/training/add` (GET/POST) — создание тренировки
+- `/admin/trainings/series/<series_id>/training/<training_id>/edit` (GET/POST) — редактирование тренировки
+- `/admin/trainings/series/<series_id>/training/<training_id>/delete` (POST) — удаление тренировки
+
+**Админка — проверки:**
+- `/admin/trainings/checks` — список ответов на проверку (фильтр по статусу)
+- `/admin/trainings/checks/<response_id>/submit` (POST) — отправка проверки админом (оценка, комментарий)
+
+**ИИ-генерация:**
+- `/admin/trainings/generate` (POST, JSON) — генерация HTML-кода тренировки через Venice.ai
+  - Системный промпт с требованиями к LaTeX, MCQ-формату, JSXGraph
+  - Пост-обработка: конвертация стандартных `<ul>` в интерактивные MCQ-блоки
+  - Возвращает JSON `{html: "..."}`
+
 ### `auth.py` (blueprint: auth)
 Авторизация, регистрация, поиск пользователей и система заявок.
 - `/login`, `/register`, `/logout`
 - `/search-user` — страница поиска пользователя по нику
 - `/api/search-user/<username>` — API поиска (JSON)
 - `/send-request` (POST) — отправка заявки на связь (AJAX/JSON)
-- `/my/requests/<id>/accept` (POST) — принятие заявки (редирект на `request.referrer`)
+- `/my/requests/<id>/accept` (POST) — принятие заявки
 - `/my/requests/<id>/reject` (POST) — отклонение заявки
 
-### `chat.py` (blueprint: chat) — ГЛАВНЫЙ ФУНКЦИОНАЛ
-Чат-генератор подборок — агентский чат с памятью, vision, function calling и настраиваемыми параметрами генерации.
+### `chat.py` (blueprint: chat)
+Чат-генератор подборок — агентский чат с памятью, vision, function calling.
 - `/chat`, `/chat/new`, `/chat/<id>`
-- `/chat/<id>/send` — AJAX: вызов ИИ, `build_system_prompt`, ИИ возвращает HTML-подборку
-  - Чтение настроек из БД: `temperature`, `top_p`, `top_k`, `max_tokens`, `enable_reasoning`, `frequency_penalty`, `presence_penalty`, `model`
-  - Модель: только админ может задавать (проверка `current_user.role == 'admin'`), по умолчанию `openai-gpt-6-luna`
-  - Контекст адресата: если выбран ученик — подставляются имя, класс, школа, цели, предмет и заметки; если группа — название, предмет, описание, заметки и прогресс-заметки
+- `/chat/<id>/send` — AJAX: вызов ИИ, `build_system_prompt`
 - `/chat/<id>/upload` — загрузка изображения в Supabase Storage
 - `/chat/<id>/collection`, `/title`, `/save-collection`, `/delete`, `/prompt`, `/print`
-- **`/chat/<id>/settings` (POST)** — сохранение настроек чата (JSON)
-  - Принимает: `prompt_id`, `student_profile_id`, `group_id`, `temperature`, `top_p`, `top_k`, `max_tokens`, `enable_reasoning`, `model` (админ), `frequency_penalty`, `presence_penalty`
-  - Поле `model` игнорируется для не-админов
-  - Вызывает `update_chat_settings()` из `app/models/chat.py`
-
-**Инструменты (function calling):**
-- `update_collection(content)` — обновить подборку
-- `generate_image(prompt)` — сгенерировать изображение через Venice.ai
-
-**Постпроцессинг JSXGraph:**
-- `fix_jsxgraph_boundingbox()` — обрезает boundingbox до минимальных размеров +1.5 единицы
-- `fix_jsxgraph_in_html()` — применяет исправление ко всем `data-jsxgraph` атрибутам
-
-**Обработка ответов ИИ:**
-- `filter_reasoning_from_content()` — удаляет блоки reasoning (ENCRYPTED_REASONING, "reasoning:", фразы Venice.ai типа "I want to...", "I'm considering...", "I need..." и др.)
-- Очистка NUL-байтов (`\x00`) перед сохранением в БД
-- Fallback на `reasoning_content` если `content` пустой
-- Обработка `finish_reason == "length"` — понятное сообщение про max_tokens
+- `/chat/<id>/settings` (POST) — сохранение настроек чата (JSON)
 
 ### `students.py` (blueprint: students)
 CRM учеников (только для подтверждённых связей).
-- `/my/students` — список учеников + входящие заявки (`student_to_teacher`)
+- `/my/students` — список учеников + входящие заявки
 - `/my/students/<id>` — карточка ученика
-- `/my/students/<id>/edit` — редактирование (приводит пустые строки к `None` для `INTEGER`)
+- `/my/students/<id>/edit` — редактирование
 - `/my/students/<id>/remove-connection` (POST) — разрыв связи
 - `/my/students/<id>/notes/add`, `/notes/<id>/delete` — заметки
 - `/my/students/<id>/progress/add`, `/progress/<id>/delete` — прогресс
 - `/my/lessons/add`, `/my/lessons/<id>` — занятия
 - `/my/transactions/add`, `/my/transactions/<id>/edit` — транзакции
-- Удаление назначений: `/my/students/<id>/assigned-variant/<aid>/delete` и т.д.
 
 ### `student_mode.py` (blueprint: student)
 Интерфейс ученика.
-- `/my/teachers` — список учителей + входящие заявки (`teacher_to_student`)
+- `/my/teachers` — список учителей + входящие заявки
 - `/my/teachers/<id>` — карточка учителя
 - `/my/teachers/<id>/notes/add`, `/notes/<id>/delete`, `/notes/<id>/edit`
 - `/my/teachers/<id>/remove-connection` (POST) — разрыв связи
@@ -61,26 +83,25 @@ CRM учеников (только для подтверждённых связ�
 - `/my/student/assigned/variant/<id>` — просмотр подборки
 - `/my/student/assigned/quiz/<id>` — прохождение теста
 - `/my/student/groups` — группы ученика
-- `/my/student/groups/<id>` — карточка группы (с заметками и назначениями)
+- `/my/student/groups/<id>` — карточка группы
 
 ### `groups.py` (blueprint: groups)
 - `/my/groups` — список групп
 - `/my/groups/add`, `/my/groups/<id>/edit` — создание/редактирование
-- `/my/groups/<id>` — карточка группы (вкладки: ученики, занятия, прогресс, контекст, отправленное)
-- `/my/groups/<id>/students/add` — добавление ученика (по `user_id` через поиск по нику, с автоматическим нахождением `student_profile_id`)
+- `/my/groups/<id>` — карточка группы
+- `/my/groups/<id>/students/add` — добавление ученика
 - `/my/groups/<id>/students/<id>/remove` — удаление из группы
 - `/my/groups/<id>/lessons/add` — добавление занятия
 - `/my/groups/<id>/notes/add`, `/progress/add` — заметки
-- Удаление назначений для групп
 
 ### `admin.py`, `constructor.py`, `quiz.py`, `catalog.py`, `collections.py`, `main.py`
 Стандартные маршруты. `main.py` содержит редирект `/generate` → `/chat/new`.
 
 ## Общие паттерны
 1. `@login_required` на всех маршрутах кроме auth
-2. `@admin_required` на админ-маршрутах
+2. `@admin_required` на админ-маршрутах (включая `/admin/trainings/*`)
 3. `@tester_required` на скрытых разделах
-4. `current_user.id` — идентификатор пользователя
-5. AJAX-эндпоинты возвращают JSON, остальные рендерят шаблоны
-6. Принятие/отклонение заявок редиректит на `request.referrer`
-7. Все строки, сохраняемые в БД, очищаются от NUL-байтов (`\x00`)
+4. AJAX-эндпоинты возвращают JSON, остальные рендерят шаблоны
+5. Принятие/отклонение заявок редиректит на `request.referrer`
+6. Все строки, сохраняемые в БД, очищаются от NUL-байтов (`\x00`)
+7. Время публикации тренировок хранится в UTC, конвертируется при отображении
