@@ -418,6 +418,9 @@ function handleKeyDown(e) {
 function sendMessage() {
     var input = document.getElementById('messageInput');
     var text = input.value.trim();
+
+    // Удаляем NUL-байты из пользовательского ввода
+    text = text.replace(/\0/g, '');
     
     console.log('[SEND] text:', text.substring(0, 50));
     console.log('[SEND] pendingImageUrl:', pendingImageUrl);
@@ -460,19 +463,23 @@ function sendMessage() {
             return;
         }
 
+        // Удаляем NUL-байты из ответа ИИ на клиенте
+        var aiText = data.assistant_text || '';
+        aiText = aiText.replace(/\0/g, '');
+    
         var aiMsg = document.createElement('div');
         aiMsg.className = 'message message-assistant';
         aiMsg.innerHTML = '<div class="message-meta"><span class="message-role">ИИ</span></div>' +
-                          '<div class="message-text">' + safeMarkdown(data.assistant_text || '') + '</div>';
+                          '<div class="message-text">' + safeMarkdown(aiText) + '</div>';
         container.appendChild(aiMsg);
-
+    
         renderMathJax(container);
         scrollToBottom();
-
+    
         if (data.collection_updated) {
-            currentCollectionContent = data.collection_content || '';
-            if (data.collection_title) currentCollectionTitle = data.collection_title;
-            updateCollectionEditor(data.collection_content, data.collection_title);
+            currentCollectionContent = (data.collection_content || '').replace(/\0/g, '');
+            if (data.collection_title) currentCollectionTitle = data.collection_title.replace(/\0/g, '');
+            updateCollectionEditor(currentCollectionContent, currentCollectionTitle);
         }
 
         pendingImageUrl = null;
