@@ -413,14 +413,17 @@ def process_chat_with_tools(chat_id, messages, max_iterations=7,
                 if tc['name'] == 'update_collection':
                     content = tc['args'].get('content', '')
                     if content:
-                        content = fix_jsxgraph_in_html(content)
-                        update_chat_collection(chat_id, content)
-                        collection_updated = True
-                        collection_content = content
-                        tool_result = {'success': True, 'message': 'Подборка обновлена'}
-                        print(f"[CHAT DEBUG] update_collection: saved {len(content)} chars")
+                      # Удаляем NUL-байты
+                      content = content.replace('\x00', '')
+                      # Постпроцессинг JSXGraph
+                      content = fix_jsxgraph_in_html(content)
+                      update_chat_collection(chat_id, content)
+                      collection_updated = True
+                      collection_content = content
+                      tool_result = {'success': True, 'message': 'Подборка обновлена'}
+                      print(f"[CHAT DEBUG] update_collection: saved {len(content)} chars")
                     else:
-                        tool_result = {'error': 'Пустое содержимое подборки'}
+                      tool_result = {'error': 'Пустое содержимое подборки'}
 
                 elif tc['name'] == 'generate_image':
                     prompt = tc['args'].get('prompt', '')
