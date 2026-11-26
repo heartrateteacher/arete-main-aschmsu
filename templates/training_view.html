@@ -336,5 +336,53 @@ function checkMCQ(btn) {
     btn.disabled = true;
     btn.style.display = 'none';
 }
+
+// === ЗАГРУЗКА ИЗОБРАЖЕНИЙ В ОТВЕТ ===
+var answerPendingImageUrl = null;
+
+function handleAnswerImageSelect(input) {
+    var file = input.files[0];
+    if (!file) return;
+
+    var reader = new FileReader();
+    reader.onload = function(e) {
+        var area = document.getElementById('imagePreviewArea');
+        area.innerHTML = '<div class="image-preview-item"><img src="' + e.target.result + '"><button onclick="removeAnswerImagePreview()" class="remove-img">&times;</button></div>';
+    };
+    reader.readAsDataURL(file);
+
+    var formData = new FormData();
+    formData.append('file', file);
+
+    fetch('/my/trainings/' + {{ training.id }} + '/upload-image', {
+        method: 'POST',
+        body: formData
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+        if (data.url) {
+            answerPendingImageUrl = data.url;
+            document.getElementById('answerImageUrl').value = data.url;
+        } else {
+            alert('Ошибка загрузки: ' + (data.error || 'неизвестная'));
+            removeAnswerImagePreview();
+        }
+    })
+    .catch(function(err) {
+        alert('Ошибка загрузки изображения');
+        removeAnswerImagePreview();
+    });
+}
+
+function removeAnswerImagePreview() {
+    document.getElementById('imagePreviewArea').innerHTML = '';
+    document.getElementById('answerImageUrl').value = '';
+    answerPendingImageUrl = null;
+}
+
+function openAnswerImageModal() {
+    // Можно подключить галерею как в чате
+    alert('Функция галереи изображений будет добавлена в следующем обновлении');
+}
 </script>
 {% endblock %}
