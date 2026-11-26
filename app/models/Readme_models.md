@@ -4,13 +4,51 @@
 
 ## Файлы
 
+### `trainings.py`
+Система тренировок: серии, тренировки, подписки, ответы.
+
+**Серии:**
+- `get_all_series()` — все серии (с количеством тренировок и подписчиков)
+- `get_series(series_id)` — серия по ID
+- `create_series(name, short_name, description)` — создание серии
+- `update_series(series_id, name, short_name, description)` — обновление
+- `delete_series(series_id)` — удаление
+
+**Тренировки:**
+- `get_trainings_by_series(series_id)` — тренировки в серии (сортировка по дате публикации)
+- `get_training(training_id)` — тренировка по ID (с JOIN серии для названия)
+- `create_training(series_id, content, publish_date)` — создание
+- `update_training(training_id, content, publish_date)` — обновление
+- `delete_training(training_id)` — удаление
+- `get_published_trainings_for_user(user_id)` — опубликованные тренировки из подписанных серий
+  - Условие: `publish_date IS NOT NULL AND publish_date <= CURRENT_TIMESTAMP`
+  - JOIN с `training_responses` для проверки наличия ответа
+
+**Подписки:**
+- `subscribe_to_series(user_id, series_id)` — подписка (ON CONFLICT DO NOTHING)
+- `unsubscribe_from_series(user_id, series_id)` — отписка
+- `get_user_subscriptions(user_id)` — список ID серий, на которые подписан пользователь
+- `get_series_with_subscription_status(user_id)` — все серии с флагом `is_subscribed`
+
+**Ответы:**
+- `save_training_response(training_id, user_id, answer, image_url)` — сохранение ответа
+  - Если ответ существует — обновляет (сбрасывает оценки ИИ и админа)
+  - Если нет — создаёт новый
+- `get_training_response(training_id, user_id)` — ответ пользователя на тренировку
+- `get_response_by_id(response_id)` — ответ по ID
+- `update_response_ai_check(response_id, ai_score, ai_comment)` — сохранение оценки ИИ (статус `ai_checked`)
+- `request_admin_review(response_id)` — запрос проверки админом (статус `admin_requested`)
+- `update_response_admin_check(response_id, admin_score, admin_comment)` — сохранение оценки админа (статус `admin_checked`)
+- `get_responses_for_admin(status)` — ответы для проверки админом (с JOIN пользователей и тренировок)
+- `get_user_responses(user_id)` — все ответы пользователя (с информацией о тренировках)
+
 ### `users.py`
 - `create_user(email, password, role, username)` — создаёт пользователя с уникальным никнеймом
 - `get_user_by_email()`, `get_user_by_id()`, `get_user_by_username()` — поиск пользователей
 - `add_login_history()`, `find_user_by_email()`, `get_all_users()`, `update_user_role()`, `delete_user()`
 - `send_connection_request(from_user_id, to_user_id, request_type)` — отправка заявки на связь
-- `get_pending_requests_to_user(user_id)` — входящие pending-заявки (с присоединением `from_username`)
-- `accept_connection_request(request_id, user_id)` — принимает заявку, создаёт `student_profile` и `teacher_students` связь
+- `get_pending_requests_to_user(user_id)` — входящие pending-заявки
+- `accept_connection_request(request_id, user_id)` — принимает заявку, создаёт `student_profile` и `teacher_students`
 - `reject_connection_request(request_id, user_id)` — отклоняет заявку
 - `get_connections_for_user(user_id)` — список связанных пользователей
 
@@ -25,18 +63,14 @@
 ### `chat.py`
 CRUD для чатов генератора подборок.
 - `create_chat()`, `get_chat()`, `get_user_chats()`, `update_chat_title()`, `update_chat_collection()`, `delete_chat()`, `touch_chat()`
-- **`update_chat_settings(chat_id, **kwargs)`** — обновление настроек чата
-  - Принимает: `prompt_id`, `student_profile_id`, `group_id`, `temperature`, `top_p`, `top_k`, `max_tokens`, `enable_reasoning`, `model`, `frequency_penalty`, `presence_penalty`
-  - Преобразует `None` в `NULL` для `student_profile_id`, `group_id`, `prompt_id`
-  - Обновляет `updated_at` через `CURRENT_TIMESTAMP`
+- `update_chat_settings(chat_id, **kwargs)` — обновление настроек чата
 - `add_message()` — сохраняет сообщение, очищает NUL-байты из `content`
-- `get_messages()`, `get_messages_for_ai()` — формирует мультимодальные сообщения (text + image_url)
-- Очистка NUL-байтов (`\x00`) во всех функциях сохранения строк
+- `get_messages()`, `get_messages_for_ai()` — формирует мультимодальные сообщения
 
 ### `students.py`
-- `get_students_by_teacher(teacher_id, status)` — список учеников (с fallback на `username` если `display_name` пуст)
+- `get_students_by_teacher(teacher_id, status)` — список учеников
 - `get_student(student_id, teacher_id)` — карточка ученика
-- `update_teacher_student_link()` — обновление связи (приводит пустые строки к `None` для `INTEGER` полей)
+- `update_teacher_student_link()` — обновление связи
 - `delete_student()`, `get_student_balance()`
 - `remove_teacher_student(teacher_user_id, student_profile_id)` — разрыв связи
 - Заметки: `add_student_note()`, `get_student_notes()`, `get_all_student_notes()`, `delete_student_note()`, `add_progress_note()`, `update_progress_note()`, `delete_progress_note()`
@@ -72,3 +106,4 @@ CRUD для чатов генератора подборок.
 4. Поиск: `ILIKE`
 5. Fallback имён: `COALESCE(ts.display_name, sp.name, u.username)`
 6. Очистка NUL-байтов: все строки очищаются через `content.replace('\x00', '')` перед сохранением
+7. Время публикации тренировок: хранится в UTC, сравнивается с `CURRENT_TIMESTAMP` (UTC на сервере)
