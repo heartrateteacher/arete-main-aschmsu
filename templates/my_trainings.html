@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Мои тренировки{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h2>Мои тренировки</h2>
+    <p style="color: var(--text-muted);">Ежедневные задания на 10–15 минут</p>
+</div>
+
+{% if trainings %}
+<div class="assigned-list">
+    {% for t in trainings %}
+    <a href="/my/trainings/{{ t.id }}" class="assigned-item">
+        <div class="assigned-main">
+            <span class="assigned-title">
+                {{ t.series_short_name or t.series_name }} — {{ t.publish_date.strftime('%d.%m.%Y') if t.publish_date else '' }}
+            </span>
+            <span class="assigned-date">Опубликовано: {{ t.publish_date.strftime('%d.%m.%Y %H:%M') if t.publish_date else '' }}</span>
+        </div>
+        <div class="assigned-meta">
+            {% if t.has_response %}
+            <span class="status-badge status-done">✓ Ответ отправлен</span>
+            {% if t.response_status == 'admin_checked' %}
+            <span class="status-badge status-viewed">Проверено</span>
+            {% elif t.response_status == 'admin_requested' %}
+            <span class="status-badge status-edited">На проверке</span>
+            {% endif %}
+            {% else %}
+            <span class="status-badge status-new">Новое</span>
+            {% endif %}
+        </div>
+    </a>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+    <p>У вас пока нет тренировок.</p>
+    <a href="/trainings/catalog" class="btn btn-success">Подписаться на серии</a>
+</div>
+{% endif %}
+{% endblock %}
