@@ -7,6 +7,7 @@
 - **Стили HTML-подборок**: `.task-card`, `.task-number`, `.task-condition`, `.diagram.float-right`, `.diagram.float-left`, `.diagram.small/medium/large`, `.two-columns`, `.task-grid`
 - Бейдж для счётчика заявок: `.badge` (красный, круглый)
 - Класс `.group-tab-content` — `display: none` по умолчанию, `.active` — `display: block`
+- **Стили настроек чата** (в `chat_view.html`): `.settings-section`, `.settings-slider-row`, `.settings-slider-label`, `.settings-slider-value`, `.settings-input-row`, `.settings-checkbox-row`, `.recipient-badge`
 - Адаптивность и печать
 
 ## JavaScript (`scripts.js`)
@@ -26,6 +27,11 @@
 - `openSaveModal()`, `submitSaveModal()` — сохранение подборок
 - `printWithFilename()`, `downloadCollectionAsPDF()`, `printChatWithoutSaving()` — печать и экспорт
 - Изображения: `openImageModal()`, `uploadImage()`, `insertImageUrl()`, `selectImageForInsert()`
+
+### Функции настроек чата (в `chat_view.html`):
+- `openSettingsModal()` / `closeSettingsModal()` — открытие/закрытие модального окна настроек
+- `updateRecipientSelects()` — переключение видимости выпадающих списков учеников/групп
+- `saveChatSettings()` — отправка настроек на `POST /chat/<id>/settings`, обновление бейджа адресата
 
 ## uploads/images/
 Папка для изображений, загружаемых через админку. На Render файлная система ephemeral, поэтому чат-изображения хранятся в Supabase Storage.
