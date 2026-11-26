@@ -43,26 +43,42 @@
         <a href="/admin/trainings/series/{{ series.id }}" class="btn btn-secondary">Отмена</a>
         <button type="submit" class="btn btn-success">💾 Сохранить</button>
         <button type="button" class="btn btn-info" onclick="openPublishModal()">📅 Опубликовать</button>
+        <button type="button" class="btn btn-primary" onclick="openGenerateModal()">🤖 Сгенерировать с ИИ</button>
     </div>
 </form>
 
-<!-- Модальное окно публикации -->
-<div id="publishModal" class="modal-overlay" onclick="closePublishModal(event)" style="display:none;">
-    <div class="modal-card" onclick="event.stopPropagation()">
+<!-- Модальное окно генерации -->
+<div id="generateModal" class="modal-overlay" onclick="closeGenerateModal(event)" style="display:none;">
+    <div class="modal-card" onclick="event.stopPropagation()" style="max-width:600px;">
         <div class="modal-header">
-            <span>📅 Публикация тренировки</span>
-            <span class="modal-close" onclick="closePublishModal()">&times;</span>
+            <span>🤖 Генерация тренировки</span>
+            <span class="modal-close" onclick="closeGenerateModal()">&times;</span>
         </div>
         <div class="modal-body">
             <div class="form-group">
-                <label>Дата и время публикации</label>
-                <input type="datetime-local" id="modalPublishDate" class="form-control">
-                <span class="form-hint">Тренировка станет доступна подписчикам в это время</span>
+                <label>Запрос для ИИ</label>
+                <textarea id="aiPrompt" class="form-control" rows="5" placeholder="Например: Создай тренировку по алгебре для 10 класса на тему производные. 3 задачи с выбором ответа и 2 с развёрнутым ответом."></textarea>
+                <span class="form-hint">ИИ сгенерирует HTML-код тренировки. Для интерактивных задач (выбор ответа) используй специальный формат: см. подсказку ниже.</span>
             </div>
+            <details style="margin-top: 10px; background: #f8f9fa; padding: 10px; border-radius: 6px;">
+                <summary style="cursor: pointer; font-weight: 600;">Формат для интерактивных задач (MCQ)</summary>
+                <pre style="font-size: 0.8em; overflow-x: auto; margin-top: 10px;">
+&lt;div class="interactive-task" data-type="mcq" data-correct="1"&gt;
+  &lt;p&gt;Сколько будет 2+2?&lt;/p&gt;
+  &lt;ul class="mcq-options"&gt;
+    &lt;li data-index="0"&gt;3&lt;/li&gt;
+    &lt;li data-index="1"&gt;4&lt;/li&gt;
+    &lt;li data-index="2"&gt;5&lt;/li&gt;
+  &lt;/ul&gt;
+  &lt;button onclick="checkMCQ(this)"&gt;Проверить&lt;/button&gt;
+  &lt;div class="mcq-result"&gt;&lt;/div&gt;
+&lt;/div&gt;
+                </pre>
+            </details>
         </div>
         <div class="modal-footer">
-            <button onclick="closePublishModal()" class="btn btn-secondary">Отмена</button>
-            <button onclick="confirmPublish()" class="btn btn-success">Опубликовать</button>
+            <button onclick="closeGenerateModal()" class="btn btn-secondary">Отмена</button>
+            <button id="generateBtn" onclick="generateTrainingAI()" class="btn btn-success">🤖 Сгенерировать</button>
         </div>
     </div>
 </div>
