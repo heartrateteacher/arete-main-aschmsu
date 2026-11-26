@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% block title %}{% if training %}Редактирование тренировки{% else %}Новая тренировка{% endif %}{% endblock %}
+
+{% block content %}
+<div class="page-back">
+    <a href="/admin/trainings/series/{{ series.id }}" class="back-link">← {{ series.name }}</a>
+</div>
+
+<h2>{% if training %}Редактирование тренировки{% else %}Новая тренировка{% endif %}</h2>
+<p style="color: var(--text-muted);">Серия: <strong>{{ series.name }}</strong></p>
+
+<form method="POST" id="trainingForm">
+    <input type="hidden" name="publish_date" id="publishDateInput" 
+           value="{{ training.publish_date.strftime('%Y-%m-%dT%H:%M') if training and training.publish_date else '' }}">
+
+    <div class="form-group">
+        <label>Дата публикации</label>
+        <input type="text" id="publishDateDisplay" class="form-control" readonly 
+               value="{{ training.publish_date.strftime('%d.%m.%Y %H:%M') if training and training.publish_date else 'Не опубликовано' }}"
+               style="cursor: pointer;" onclick="openPublishModal()">
+        <span class="form-hint">Нажмите «Опубликовать», чтобы выбрать дату и время</span>
+    </div>
+
+    <div class="editor-wrapper" id="container-training">
+        <div class="editor-tabs">
+            <button type="button" class="tab-btn active" onclick="openHTMLEditorTab(event, 'training', 'editor')">✏️ Редактор</button>
+            <button type="button" class="tab-btn" onclick="openHTMLEditorTab(event, 'training', 'preview')">👁 Просмотр</button>
+        </div>
+        <div class="editor-content-area">
+            <div id="pane-training-editor" class="tab-pane active">
+                <textarea name="content" id="input-training" rows="30"
+                          placeholder="HTML код тренировки...&#10;&#10;<div class=&quot;task-card&quot;>&#10;  <div class=&quot;task-number&quot;>№1</div>&#10;  <div class=&quot;task-condition&quot;>Условие...</div>&#10;</div>">{{ training.content if training else '' }}</textarea>
+            </div>
+            <div id="pane-training-preview" class="tab-pane"></div>
+        </div>
+    </div>
+
+    <button type="button" class="btn-image" onclick="openImageModal('training')" style="margin-top: 10px;">
+        🖼 Вставить изображение
+    </button>
+
+    <div class="form-actions" style="margin-top: 20px;">
+        <a href="/admin/trainings/series/{{ series.id }}" class="btn btn-secondary">Отмена</a>
+        <button type="submit" class="btn btn-success">💾 Сохранить</button>
+        <button type="button" class="btn btn-info" onclick="openPublishModal()">📅 Опубликовать</button>
+    </div>
+</form>
+
+<!-- Модальное окно публикации -->
+<div id="publishModal" class="modal-overlay" onclick="closePublishModal(event)" style="display:none;">
+    <div class="modal-card" onclick="event.stopPropagation()">
+        <div class="modal-header">
+            <span>📅 Публикация тренировки</span>
+            <span class="modal-close" onclick="closePublishModal()">&times;</span>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label>Дата и время публикации</label>
+                <input type="datetime-local" id="modalPublishDate" class="form-control">
+                <span class="form-hint">Тренировка станет доступна подписчикам в это время</span>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button onclick="closePublishModal()" class="btn btn-secondary">Отмена</button>
+            <button onclick="confirmPublish()" class="btn btn-success">Опубликовать</button>
+        </div>
+    </div>
+</div>
+
+<script>
+// Кастомная функция для HTML-редактора (вызывает renderEditorPreviewHTML вместо renderEditorPreview)
+function openHTMLEditorTab(evt, editorName, tabName) {
+    var container = evt.currentTarget.closest('.editor-wrapper');
+    if (!container) container = evt.currentTarget.closest('.editor-container');
+
+    var btns = container.querySelectorAll('.tab-btn');
+    for (var i = 0; i < btns.length; i++) {
+        btns[i].classList.remove('active');
+    }
+    evt.currentTarget.classList.add('active');
+
+    var panes = container.querySelectorAll('.tab-pane');
+    for (var i = 0; i < panes.length; i++) {
+        panes[i].classList.remove('active');
+        panes[i].style.display = 'none';
+    }
+
+    var targetPane = document.getElementById('pane-' + editorName + '-' + tabName);
+    if (targetPane) {
+        targetPane.classList.add('active');
+        targetPane.style.display = 'block';
+    }
+
+    if (tabName === 'preview') {
+        renderEditorPreviewHTML(editorName);
+    }
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    var textarea = document.getElementById('input-training');
+    if (textarea && textarea.value) {
+        renderEditorPreviewHTML('training');
+    }
+
+    // Устанавливаем текущую дату/время по умолчанию в модалке
+    var now = new Date();
+    now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+    document.getElementById('modalPublishDate').value = now.toISOString().slice(0, 16);
+});
+
+function openPublishModal() {
+    var existing = document.getElementById('publishDateInput').value;
+    if (existing) {
+        document.getElementById('modalPublishDate').value = existing;
+    }
+    document.getElementById('publishModal').style.display = 'flex';
+}
+
+function closePublishModal(event) {
+    if (event && event.target !== document.getElementById('publishModal')) return;
+    document.getElementById('publishModal').style.display = 'none';
+}
+
+function confirmPublish() {
+    var date = document.getElementById('modalPublishDate').value;
+    if (!date) {
+        alert('Укажите дату публикации');
+        return;
+    }
+    document.getElementById('publishDateInput').value = date;
+    closePublishModal();
+    document.getElementById('trainingForm').submit();
+}
+</script>
+{% endblock %}
