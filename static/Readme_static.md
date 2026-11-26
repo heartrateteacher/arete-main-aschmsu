@@ -4,10 +4,18 @@
 Основной файл стилей.
 - Базовые переменные (цвета, отступы, радиусы)
 - Стили шапки, меню, кнопок, форм, карточек, модальных окон
-- **Стили HTML-подборок**: `.task-card`, `.task-number`, `.task-condition`, `.diagram.float-right`, `.diagram.float-left`, `.diagram.small/medium/large`, `.two-columns`, `.task-grid`
-- Бейдж для счётчика заявок: `.badge` (красный, круглый)
+- **Стили HTML-подборок**: `.task-card`, `.task-number`, `.task-condition`, `.diagram`, `.two-columns`, `.task-grid`
+- Бейдж для счётчика заявок: `.badge`
 - Класс `.group-tab-content` — `display: none` по умолчанию, `.active` — `display: block`
-- **Стили настроек чата** (в `chat_view.html`): `.settings-section`, `.settings-slider-row`, `.settings-slider-label`, `.settings-slider-value`, `.settings-input-row`, `.settings-checkbox-row`, `.recipient-badge`
+- **Стили настроек чата**: `.settings-section`, `.settings-slider-row`, `.recipient-badge`
+- **Стили интерактивных тренировок**:
+  - `.interactive-task` — контейнер интерактивного задания
+  - `.mcq-options` — список вариантов ответа
+  - `.mcq-options li` — вариант с hover-эффектом и состоянием `.selected`
+  - `.mcq-result` — блок результата проверки
+  - `.jsxgraph-container` — контейнер для чертежей JSXGraph
+  - `.answer-form-wrapper` — обёртка формы ответа на тренировку
+  - `.image-upload-area`, `.image-preview-item` — загрузка изображений в ответ
 - Адаптивность и печать
 
 ## JavaScript (`scripts.js`)
@@ -16,7 +24,7 @@
 - `renderEditorPreview(editorName)` — рендер превью для Markdown-полей
 - `safeRenderHTML(html)` — безопасный рендер HTML (удаляет скрипты, on* атрибуты, сохраняет inline SVG)
 - `renderHTMLContent(container, html)` — рендер HTML с поддержкой MathJax и JSXGraph
-- `renderEditorPreviewHTML(editorName)` — рендер превью для HTML-полей (подборки)
+- `renderEditorPreviewHTML(editorName)` — рендер превью для HTML-полей (подборки, тренировки)
 - `initAllJSXGraphs(blocks)` — рендер чертежей из `data-jsxgraph` атрибутов
 - `initJSXGraphInElement(container, config)` — инициализация одного чертежа
 - `renderMathJax(element)` — вызов MathJax typesetPromise
@@ -33,5 +41,17 @@
 - `updateRecipientSelects()` — переключение видимости выпадающих списков учеников/групп
 - `saveChatSettings()` — отправка настроек на `POST /chat/<id>/settings`, обновление бейджа адресата
 
+### Функции тренировок (в `training_view.html`):
+- `checkMCQ(btn)` — проверка интерактивного задания MCQ (мультивыбор, сравнение с `data-correct`)
+- Обработка кликов по `.mcq-options li` — переключение класса `selected`
+- `initAllJSXGraphs()` — рендер чертежей в тренировках
+- `handleAnswerImageSelect(input)` — загрузка изображения в ответ на тренировку
+- `removeAnswerImagePreview()` — удаление превью изображения
+
+### Функции админки тренировок (в `admin_training_edit.html`):
+- `openPublishModal()` / `closePublishModal()` / `confirmPublish()` — публикация с конвертацией UTC
+- `openGenerateModal()` / `closeGenerateModal()` / `generateTrainingAI()` — ИИ-генерация тренировки
+- `openHTMLEditorTab()` — переключение вкладок в HTML-редакторе тренировки
+
 ## uploads/images/
-Папка для изображений, загружаемых через админку. На Render файлная система ephemeral, поэтому чат-изображения хранятся в Supabase Storage.
+Папка для изображений, загружаемых через админку. На Render файлная система ephemeral, поэтому чат-изображения и изображения для ответов на тренировки хранятся в Supabase Storage.
