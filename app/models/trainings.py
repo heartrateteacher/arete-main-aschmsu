@@ -2,7 +2,7 @@ from app.db import get_db
 
 # === СЕРИИ ТРЕНИРОВОК ===
 
-def get_training_series():
+def get_all_training_series():
     """Получить все серии тренировок."""
     conn = get_db()
     cursor = conn.cursor()
@@ -11,7 +11,7 @@ def get_training_series():
     conn.close()
     return rows
 
-def get_training_series_by_id(series_id):
+def get_training_series(series_id):
     """Получить серию по ID."""
     conn = get_db()
     cursor = conn.cursor()
@@ -19,9 +19,6 @@ def get_training_series_by_id(series_id):
     row = cursor.fetchone()
     conn.close()
     return row
-
-# Псевдоним для обратной совместимости
-get_training_series = get_training_series_by_id
 
 def save_training_series(name, short_name, description):
     """Создать новую серию."""
