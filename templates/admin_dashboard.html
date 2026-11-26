@@ -3,6 +3,18 @@
 {% block content %}
 <h2>Панель администратора</h2>
 
+<!-- БЛОК ТРЕНИРОВКИ -->
+{% if current_user.role == 'admin' %}
+<div style="margin: 20px 0; padding: 15px; background: #e8f5e9; border-radius: 8px; border-left: 4px solid var(--primary-green);">
+    <h3 style="margin: 0 0 10px 0;">📅 Тренировки</h3>
+    <p style="margin: 0 0 15px 0; color: #555;">Управление сериями тренировок, создание ежедневных заданий и проверка ответов учеников.</p>
+    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+        <a href="/admin/trainings" class="btn btn-success">📋 Серии и тренировки</a>
+        <a href="/admin/trainings/checks" class="btn btn-primary">📝 Проверки ответов</a>
+    </div>
+</div>
+{% endif %}
+
 <div style="margin: 20px 0; padding: 15px; background: #e7f3ff; border-radius: 8px; border-left: 4px solid #0066cc;">
     <h3 style="margin: 0 0 10px 0;">📚 Банк задач</h3>
     <p style="margin: 0; color: #555;">Управление задачами, созданными вручную или через парсер.</p>
