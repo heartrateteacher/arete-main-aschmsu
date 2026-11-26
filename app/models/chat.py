@@ -43,6 +43,14 @@ def update_chat_title(chat_id, title):
 def update_chat_collection(chat_id, content, title=None):
     conn = get_db()
     cursor = conn.cursor()
+    
+    # Удаляем NUL-байты
+    if content:
+        content = content.replace('\x00', '')
+        
+    if title:
+        title = title.replace('\x00', '')
+        
     if title:
         cursor.execute("UPDATE chats SET collection_content = %s, collection_title = %s, updated_at = CURRENT_TIMESTAMP WHERE id = %s",
                        (content, title, chat_id))
@@ -77,6 +85,11 @@ def touch_chat(chat_id):
 def add_message(chat_id, role, content, image_url=None):
     conn = get_db()
     cursor = conn.cursor()
+    
+    # Удаляем NUL-байты, если они есть
+    if content:
+        content = content.replace('\x00', '')
+        
     print(f"[MSG DEBUG] add_message: chat_id={chat_id}, role={role}, content_len={len(content) if content else 0}, image_url={image_url}")
     cursor.execute('''INSERT INTO chat_messages (chat_id, role, content, image_url)
                       VALUES (%s, %s, %s, %s) RETURNING id''',
@@ -85,8 +98,6 @@ def add_message(chat_id, role, content, image_url=None):
     conn.commit()
     conn.close()
     return msg_id
-
-
 
 def get_messages(chat_id):
     conn = get_db()
