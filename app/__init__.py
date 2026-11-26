@@ -45,6 +45,7 @@ def create_app():
     app.register_blueprint(constructor_bp)
     app.register_blueprint(quiz_bp)
     app.register_blueprint(chat_bp)
+    app.register_blueprint(trainings_bp) 
 
     # === МАРШРУТ ДЛЯ ЗАГРУЖЕННЫХ ИЗОБРАЖЕНИЙ ===
     @app.route('/uploads/images/<path:filename>')
