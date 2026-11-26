@@ -257,21 +257,24 @@ def admin_generate_training():
 - Используй стандартные классы: .task-card, .task-number, .task-condition
 - Для интерактивных заданий с множественным выбором (MCQ) используй ТОЛЬКО этот формат:
 
-<div class="interactive-task" data-type="mcq" data-correct="0,1">
+<div class="interactive-task" data-type="mcq" data-correct="0,2">
   <p class="task-condition">Вопрос</p>
   <ul class="mcq-options">
     <li data-index="0">Вариант 1</li>
     <li data-index="1">Вариант 2</li>
     <li data-index="2">Вариант 3</li>
     <li data-index="3">Вариант 4</li>
+    <li data-index="4">Вариант 5</li>
+    <li data-index="5">Вариант 6</li>
   </ul>
   <button class="btn btn-sm btn-success" onclick="checkMCQ(this)">Проверить</button>
   <div class="mcq-result"></div>
 </div>
 
 ВАЖНО:
-- data-correct содержит индексы ПРАВИЛЬНЫХ ответов через запятую (например, "0,1" для двух правильных вариантов)
-- data-index у каждого li должен быть последовательным: 0, 1, 2, 3...
+- data-correct содержит индексы ПРАВИЛЬНЫХ ответов через запятую (например, "0,2" для двух правильных вариантов)
+- data-index у каждого li должен быть последовательным: 0, 1, 2, 3, 4, 5
+- ВСЕГДА используй минимум 6 вариантов ответа для MCQ задач
 - Для выбора нескольких вариантов используй data-correct="0,2" (выбрать варианты 1 и 3)
 - Не используй стандартные <ul><li> без классов mcq-options и атрибутов data-index
 
