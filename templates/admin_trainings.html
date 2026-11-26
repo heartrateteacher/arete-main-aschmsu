@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Тренировки — Админка{% endblock %}
+
+{% block content %}
+<div class="page-back">
+    <a href="/admin" class="back-link">← Админ-панель</a>
+    <div class="header-actions">
+        <a href="/admin/trainings/checks" class="btn btn-info">📝 Проверки</a>
+        <a href="/admin/trainings/series/add" class="btn btn-success">+ Создать серию</a>
+    </div>
+</div>
+
+<h2>Тренировки</h2>
+
+{% if series %}
+<div class="cards-grid">
+    {% for s in series %}
+    <a href="/admin/trainings/series/{{ s.id }}" class="card-item">
+        <h3>{{ s.name }}</h3>
+        {% if s.short_name %}<p class="card-info-text">Краткое имя: {{ s.short_name }}</p>{% endif %}
+        {% if s.description %}<p class="card-info-text">{{ s.description[:100] }}{% if s.description|length > 100 %}...{% endif %}</p>{% endif %}
+        <p class="card-info-text">Тренировок: {{ s.training_count }} · Подписчиков: {{ s.subscriber_count }}</p>
+    </a>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+    <p>Пока нет ни одной серии тренировок.</p>
+    <a href="/admin/trainings/series/add" class="btn btn-success">Создать первую серию</a>
+</div>
+{% endif %}
+{% endblock %}
