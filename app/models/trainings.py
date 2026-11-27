@@ -1,3 +1,4 @@
+import json
 from app.db import get_db
 
 # === СЕРИИ ===
@@ -149,22 +150,25 @@ def get_series_with_subscription_status(user_id):
 
 # === ОТВЕТЫ ===
 
-def save_training_response(training_id, user_id, answer, image_url=None):
+def save_training_response(training_id, user_id, answer, image_url=None, interactive_answers=None):
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute('SELECT id FROM training_responses WHERE training_id = %s AND user_id = %s', (training_id, user_id))
     existing = cursor.fetchone()
+    
+    ia_json = json.dumps(interactive_answers) if interactive_answers else None
+    
     if existing:
         cursor.execute('''UPDATE training_responses 
-                          SET answer = %s, image_url = %s, status = 'submitted',
+                          SET answer = %s, image_url = %s, interactive_answers = %s, status = 'submitted',
                           ai_score = NULL, ai_comment = NULL, admin_score = NULL, admin_comment = NULL,
                           updated_at = CURRENT_TIMESTAMP WHERE id = %s''',
-                       (answer, image_url, existing['id']))
+                       (answer, image_url, ia_json, existing['id']))
         response_id = existing['id']
     else:
-        cursor.execute('''INSERT INTO training_responses (training_id, user_id, answer, image_url, status)
-                          VALUES (%s, %s, %s, %s, 'submitted') RETURNING id''', 
-                       (training_id, user_id, answer, image_url))
+        cursor.execute('''INSERT INTO training_responses (training_id, user_id, answer, image_url, interactive_answers, status)
+                          VALUES (%s, %s, %s, %s, %s, 'submitted') RETURNING id''', 
+                       (training_id, user_id, answer, image_url, ia_json))
         response_id = cursor.fetchone()['id']
     conn.commit()
     conn.close()
