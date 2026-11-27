@@ -15,15 +15,16 @@
 {% if series %}
 <div class="cards-grid">
     {% for s in series %}
-    <div class="card-item series-admin-card" onclick="window.location.href='/admin/trainings/series/{{ s.id }}'" style="cursor: pointer; position: relative;">
-        <button onclick="event.stopPropagation(); openDeleteModal({{ s.id }}, {{ s.name|tojson|safe }}, {{ s.training_count }}, {{ s.subscriber_count }})" 
+    <div class="card-item series-admin-card" style="position: relative; padding: 0; overflow: visible;">
+        <a href="/admin/trainings/series/{{ s.id }}" style="text-decoration: none; color: inherit; display: block; padding: 24px;">
+            <h3>{{ s.name }}</h3>
+            {% if s.short_name %}<p class="card-info-text">Краткое имя: {{ s.short_name }}</p>{% endif %}
+            {% if s.description %}<p class="card-info-text">{{ s.description[:100] }}{% if s.description|length > 100 %}...{% endif %}</p>{% endif %}
+            <p class="card-info-text">Тренировок: {{ s.training_count }} · Подписчиков: {{ s.subscriber_count }}</p>
+        </a>
+        <button onclick="openDeleteModal({{ s.id }}, {{ s.name|tojson|safe }}, {{ s.training_count }}, {{ s.subscriber_count }})" 
                 class="btn-delete-series" 
-                title="Удалить серию"
-                style="position: absolute; top: 12px; right: 12px;">🗑</button>
-        <h3>{{ s.name }}</h3>
-        {% if s.short_name %}<p class="card-info-text">Краткое имя: {{ s.short_name }}</p>{% endif %}
-        {% if s.description %}<p class="card-info-text">{{ s.description[:100] }}{% if s.description|length > 100 %}...{% endif %}</p>{% endif %}
-        <p class="card-info-text">Тренировок: {{ s.training_count }} · Подписчиков: {{ s.subscriber_count }}</p>
+                title="Удалить серию">🗑</button>
     </div>
     {% endfor %}
 </div>
@@ -66,7 +67,24 @@
 </div>
 
 <style>
+.series-admin-card {
+    transition: var(--transition);
+}
+
+.series-admin-card:hover {
+    border-color: var(--primary-green);
+    box-shadow: 0 8px 20px rgba(0,0,0,0.08);
+    transform: translateY(-4px);
+}
+
+.series-admin-card:hover .btn-delete-series {
+    opacity: 1;
+}
+
 .btn-delete-series {
+    position: absolute;
+    top: 12px;
+    right: 12px;
     background: #ffcdd2;
     border: 1px solid #ef9a9a;
     color: #c62828;
@@ -74,8 +92,9 @@
     padding: 6px 10px;
     cursor: pointer;
     font-size: 1rem;
-    transition: var(--transition);
+    transition: all 0.2s;
     z-index: 10;
+    opacity: 0.5;
 }
 
 .btn-delete-series:hover {
@@ -83,20 +102,7 @@
     border-color: #c62828;
     color: white;
     transform: scale(1.1);
-}
-
-.series-admin-card:hover {
-    border-color: var(--primary-green);
-}
-
-/* Убираем конфликт hover-эффектов */
-.series-admin-card:hover .btn-delete-series {
     opacity: 1;
-}
-
-.series-admin-card .btn-delete-series {
-    opacity: 0.6;
-    transition: all 0.2s;
 }
 </style>
 
