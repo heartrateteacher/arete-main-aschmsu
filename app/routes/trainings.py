@@ -443,7 +443,7 @@ def admin_generate_training():
 —"items" — объект {значение: правильная_категория}
 —Ученик кликает по элементу, затем по категории
 
-3а. Для чертежей — SVG.
+3а. Для чертежей — SVG:
 <div class="diagram float-right"><svg viewBox="0 0 230 215" xmlns="http://www.w3.org/2000/svg">
     <line x1="45" y1="170" x2="135" y2="170" stroke="#333" stroke-width="2"/>
     <line x1="45" y1="170" x2="117" y2="45" stroke="#333" stroke-width="2"/>
@@ -464,7 +464,8 @@ def admin_generate_training():
 <div class="jsxgraph-container" data-jsxgraph='{"format":"jsxgraph","board":{"xmin":-10,"xmax":10,"ymin":-10,"ymax":10,"axis":true,"grid":true},"elements":[{"type":"functiongraph","expr":"sin(x)","style":{"strokeColor":"blue"}}]}'></div>
 
 4. Смешивай типы заданий в одной тренировке.
-5. Отвечай ТОЛЬКО HTML-кодом, без markdown и пояснений."""
+5. НЕ используй атрибуты onclick в HTML. Все обработчики кликов будут добавлены через JavaScript делегирование.
+6. Отвечай ТОЛЬКО HTML-кодом, без markdown и пояснений."""
 
     html_content = ask_ai_chat(prompt, system_prompt)
 
