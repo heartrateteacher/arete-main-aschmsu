@@ -15,7 +15,7 @@
             <span class="assigned-title">
                 {{ t.series_short_name or t.series_name }} — {{ t.publish_date.strftime('%d.%m.%Y') if t.publish_date else '' }}
             </span>
-            <span class="assigned-date">Опубликовано: {{ t.publish_date.strftime('%H:%M') if t.publish_date else '' }}</span>
+            <span class="assigned-date">Опубликовано: <span class="publish-time" data-time="{{ t.publish_date.isoformat() if t.publish_date else '' }}">{{ t.publish_date.strftime('%H:%M') if t.publish_date else '' }}</span></span>
         </div>
         <div class="assigned-meta">
             {% if t.has_response %}
