@@ -48,14 +48,15 @@ def get_recent_trainings(series_id):
     result = []
     for r in rows:
         # Извлекаем текст из HTML для превью
-        text = re_module.sub('<[^>]+>', ' ', r['content'] or '')
+        text = re_module.sub(r'<[^>]+>', ' ', r['content'] or '')
         text = re_module.sub(r'\s+', ' ', text).strip()
         # Обрезаем до 250 символов
         preview = text[:250] + '…' if len(text) > 250 else text
         result.append({
             'id': r['id'],
             'preview': preview,
-            'publish_date': r['publish_date'].strftime('%d.%m.%Y') if r['publish_date'] else ''
+            'publish_date': r['publish_date'].strftime('%d.%m.%Y') if r['publish_date'] else '',
+            'content': r['content']  # <--- Добавляем контент для рендеринга
         })
     return jsonify(result)
 
