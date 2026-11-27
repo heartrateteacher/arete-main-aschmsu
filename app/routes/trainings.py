@@ -29,6 +29,36 @@ def unsubscribe(series_id):
     unsubscribe_from_series(current_user.id, series_id)
     return redirect('/trainings/catalog')
 
+@trainings_bp.route('/api/trainings/series/<int:series_id>/recent')
+@login_required
+def get_recent_trainings(series_id):
+    """Возвращает последние 3 опубликованные тренировки серии (превью)."""
+    import re as re_module
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('''SELECT id, content, publish_date 
+                      FROM trainings 
+                      WHERE series_id = %s AND publish_date IS NOT NULL 
+                      AND publish_date <= CURRENT_TIMESTAMP
+                      ORDER BY publish_date DESC 
+                      LIMIT 3''', (series_id,))
+    rows = cursor.fetchall()
+    conn.close()
+    
+    result = []
+    for r in rows:
+        # Извлекаем текст из HTML для превью
+        text = re_module.sub('<[^>]+>', ' ', r['content'] or '')
+        text = re_module.sub(r'\s+', ' ', text).strip()
+        # Обрезаем до 250 символов
+        preview = text[:250] + '…' if len(text) > 250 else text
+        result.append({
+            'id': r['id'],
+            'preview': preview,
+            'publish_date': r['publish_date'].strftime('%d.%m.%Y') if r['publish_date'] else ''
+        })
+    return jsonify(result)
+
 # === МОИ ТРЕНИРОВКИ ===
 
 @trainings_bp.route('/my/trainings')
