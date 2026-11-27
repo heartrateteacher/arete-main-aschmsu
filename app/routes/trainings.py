@@ -471,6 +471,7 @@ def admin_generate_training():
 @trainings_bp.route('/my/trainings/<int:training_id>/upload-image', methods=['POST'])
 @login_required
 def upload_training_image(training_id):
+    import uuid
     from app.models.storage import allowed_file, upload_image_to_storage
     
     if 'file' not in request.files:
@@ -483,5 +484,14 @@ def upload_training_image(training_id):
     if not allowed_file(file.filename):
         return jsonify({'error': 'Недопустимый формат'}), 400
     
-    url = upload_image_to_storage(file, 'training-answers')
-    return jsonify({'url': url})
+    # Генерируем уникальное имя файла
+    ext = file.filename.rsplit('.', 1)[1] if '.' in file.filename else 'png'
+    filename = f"training-{uuid.uuid4().hex[:8]}.{ext}"
+    
+    # upload_image_to_storage ожидает (bytes, filename, content_type)
+    url = upload_image_to_storage(file.read(), filename, file.content_type or 'image/png')
+    
+    if url:
+        return jsonify({'url': url})
+    else:
+        return jsonify({'error': 'Не удалось загрузить файл'}), 500
