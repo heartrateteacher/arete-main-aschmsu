@@ -321,73 +321,51 @@ def admin_generate_training():
 
 {series_context}
 
-ТРЕБОВАНИЯ К ФОРМАТУ:
-1. ВСЕ математические формулы в LaTeX:
-   - Inline: $\\sin x = \\frac{{1}}{{2}}$
-   - Display: $$x = \\frac{{\\pi}}{{6}} + \\pi k$$
+ВАЖНЫЕ ПРАВИЛА:
+1. НЕ пиши теги <html>, <head>, <body>, <style>. Генерируй ТОЛЬКО контент для body.
+2. НЕ пиши никаких CSS-стилей. Используй только существующие классы проекта.
+3. Отвечай ТОЛЬКО HTML-кодом, без markdown и пояснений.
 
-2. Каждый вопрос должен быть оформлен как отдельный блок с номером:
-   <div class="task-card">
-     <div class="task-number">1.</div>
-     <div class="task-condition">Текст задачи с формулами $x^2 + y^2 = R^2$...</div>
-   </div>
+СТРУКТУРА ТРЕНИРОВКИ:
+Каждое задание оформляй как отдельный блок с полем для ответа.
 
-3. ЧЕРТЕЖИ И ГРАФИКИ:
+Пример структуры одного задания:
+<div class="task-card">
+  <div class="task-number">1.</div>
+  <div class="task-condition">
+    Текст задачи с формулами $x^2 + y^2 = R^2$.
+  </div>
+  <div class="task-answer" style="margin-top: 15px; padding: 15px; background: #f9f9f9; border-radius: 8px; border: 1px solid #e0e0e0;">
+    <div style="margin-bottom: 10px; font-weight: 600; color: #333;">Ответ:</div>
+    <textarea class="task-answer-editor" rows="6" style="width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 6px; font-family: monospace;" placeholder="Введите ваше решение..."></textarea>
+    <div style="margin-top: 8px; display: flex; gap: 10px; align-items: center;">
+      <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 0.9em; color: #666;">
+        <span>📎 Прикрепить изображение</span>
+        <input type="file" accept="image/*" style="display: none;">
+      </label>
+    </div>
+  </div>
+</div>
 
-3.1. Для геометрических чертежей (фигуры, треугольники, окружности, схемы) используй inline SVG:
-   - Геометрические фигуры: треугольники, четырёхугольники, окружности, многоугольники
-   - Схемы и диаграммы
-   - Статичные рисунки с подписями
-   - SVG должен иметь viewBox и max-width для адаптивности
+ЧЕРТЕЖИ И ГРАФИКИ:
 
-   Пример SVG чертежа (треугольник с высотой):
-   <svg viewBox="0 0 300 200" style="max-width: 350px; margin: 15px auto; display: block;">
-     <!-- Треугольник ABC -->
-     <polygon points="150,20 280,170 20,170" fill="none" stroke="#333" stroke-width="2"/>
-     <!-- Высота BH -->
-     <line x1="150" y1="20" x2="150" y2="170" stroke="#1565c0" stroke-width="1.5" stroke-dasharray="5,3"/>
-     <!-- Прямой угол -->
-     <rect x="145" y="160" width="10" height="10" fill="none" stroke="#1565c0" stroke-width="1"/>
-     <!-- Подписи вершин -->
-     <text x="146" y="15" font-size="16" font-family="serif" font-style="italic">A</text>
-     <text x="285" y="175" font-size="16" font-family="serif" font-style="italic">B</text>
-     <text x="8" y="175" font-size="16" font-family="serif" font-style="italic">C</text>
-     <text x="155" y="15" font-size="16" font-family="serif" font-style="italic">H</text>
-     <!-- Подписи сторон -->
-     <text x="220" y="100" font-size="13" font-family="serif" font-style="italic">10</text>
-     <text x="75" y="100" font-size="13" font-family="serif" font-style="italic">8</text>
-   </svg>
+3.1. Для геометрических чертежей (треугольники, окружности, схемы) используй SVG:
+<svg viewBox="0 0 300 200" style="max-width: 350px; margin: 15px auto; display: block;">
+  <polygon points="150,20 280,170 20,170" fill="none" stroke="#333" stroke-width="2"/>
+  <text x="146" y="15" font-size="16" font-family="serif" font-style="italic">A</text>
+  <text x="285" y="175" font-size="16" font-family="serif" font-style="italic">B</text>
+  <text x="8" y="175" font-size="16" font-family="serif" font-style="italic">C</text>
+</svg>
 
-   Пример SVG окружности с касательной:
-   <svg viewBox="0 0 300 200" style="max-width: 350px; margin: 15px auto; display: block;">
-     <circle cx="150" cy="100" r="50" fill="none" stroke="#333" stroke-width="2"/>
-     <line x1="100" y1="150" x2="250" y2="0" stroke="#c62828" stroke-width="2"/>
-     <circle cx="180" cy="80" r="2" fill="#333"/>
-     <text x="185" y="75" font-size="14" font-family="serif" font-style="italic">M</text>
-     <text x="135" y="105" font-size="14" font-family="serif" font-style="italic">O</text>
-   </svg>
+3.2. Для графиков функций используй JSXGraph:
+<div class="jsxgraph-container" data-jsxgraph='{{"format":"jsxgraph","board":{{"xmin":-5,"xmax":5,"ymin":-3,"ymax":10,"axis":true,"grid":true}},"elements":[{{"type":"functiongraph","expr":"x*x","style":{{"strokeColor":"#1565c0","strokeWidth":2}}}}]}}'></div>
 
-3.2. Для графиков функций и координатных плоскостей используй JSXGraph в JSON-формате:
-   - Графики функций: параболы, гиперболы, синусоиды и т.д.
-   - Координатные плоскости с осями
-   - Графики с несколькими функциями
-
-   Пример JSXGraph (график функции y = x²):
-   <div class="jsxgraph-container" data-jsxgraph='{{"format":"jsxgraph","board":{{"xmin":-5,"xmax":5,"ymin":-3,"ymax":10,"axis":true,"grid":true}},"elements":[{{"type":"functiongraph","expr":"x*x","style":{{"strokeColor":"#1565c0","strokeWidth":2}}}}]}}'></div>
-
-   Пример JSXGraph (две функции — синус и косинус):
-   <div class="jsxgraph-container" data-jsxgraph='{{"format":"jsxgraph","board":{{"xmin":-7,"xmax":7,"ymin":-2,"ymax":2,"axis":true,"grid":true}},"elements":[{{"type":"functiongraph","expr":"Math.sin(x)","style":{{"strokeColor":"#1565c0","strokeWidth":2}}}},{{"type":"functiongraph","expr":"Math.cos(x)","style":{{"strokeColor":"#c62828","strokeWidth":2,"dash":2}}}}]}}'></div>
-
-   Пример JSXGraph (окружность и точка на ней):
-   <div class="jsxgraph-container" data-jsxgraph='{{"format":"jsxgraph","board":{{"xmin":-6,"xmax":6,"ymin":-6,"ymax":6,"axis":true,"grid":true}},"points":[{{"id":"O","x":0,"y":0,"color":"#333"}},{{"id":"A","x":3,"y":4,"color":"#c62828"}}],"elements":[{{"type":"circle","center":"O","radius":5,"style":{{"strokeColor":"#1565c0","strokeWidth":2}}}},{{"type":"segment","points":["O","A"],"style":{{"strokeColor":"#666","strokeWidth":1,"dash":2}}}}]}}'></div>
-
-4. Отвечай ТОЛЬКО HTML-кодом, без markdown и пояснений.
-
-ВАЖНО: 
-- НЕ пиши полные решения задач. Только условие.
-- НЕ используй атрибуты onclick.
-- НЕ создавай интерактивные задания с выбором ответа.
-- Ответы и решения должны быть только у ученика."""
+ВАЖНО:
+- Напиши 3-5 задач по запросу
+- Каждая задача должна иметь поле для ответа с textarea и кнопкой загрузки изображения
+- НЕ пиши решения задач
+- НЕ используй атрибуты onclick
+- Формулы в LaTeX: $...$ для inline, $$...$$ для display"""
 
     html_content = ask_ai_chat(prompt, system_prompt)
 
