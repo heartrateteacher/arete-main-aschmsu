@@ -669,17 +669,55 @@ function checkCategorizeTask(container, taskData) {
     };
 }
 
-// === КЛИК ПО ВАРИАНТАМ MCQ ===
+// === ДЕЛЕГИРОВАНИЕ КЛИКОВ ===
+// Один обработчик для всех интерактивных элементов,
+// т.к. safeRenderHTML удаляет inline onclick
 document.addEventListener('click', function(e) {
+    // --- Кнопка "Проверить" ---
+    var checkBtn = e.target.closest('.task-check-btn');
+    if (checkBtn && !checkBtn.disabled && !checkBtn.closest('.task-locked')) {
+        e.preventDefault();
+        checkTask(checkBtn);
+        return;
+    }
+
+    // --- Кнопки перемещения в order ---
+    var orderUp = e.target.closest('.order-up');
+    if (orderUp && !orderUp.closest('.task-locked')) {
+        e.preventDefault();
+        moveOrderItem(orderUp, -1);
+        return;
+    }
+    var orderDown = e.target.closest('.order-down');
+    if (orderDown && !orderDown.closest('.task-locked')) {
+        e.preventDefault();
+        moveOrderItem(orderDown, 1);
+        return;
+    }
+
+    // --- Клик по вариантам MCQ ---
     var li = e.target.closest('.task-options li');
-    if (!li) return;
-    if (li.closest('.task-locked')) return;
+    if (!li || li.closest('.task-locked')) return;
 
     var container = li.closest('.interactive-task');
     if (!container) return;
 
     var taskData = parseTaskData(container);
-    var multiple = taskData && taskData.multiple !== false;
+
+    // Определяем множественный выбор.
+    // Если taskData не распарсился — проверяем старый формат (data-type + data-correct).
+    // Если ничего нет — по умолчанию множественный (лучше дать возможность выбрать больше).
+    var multiple = true; // по умолчанию
+    if (taskData && taskData.type === 'mcq') {
+        multiple = taskData.multiple !== false;
+    } else if (!taskData) {
+        // Fallback на старый формат
+        var oldType = container.getAttribute('data-type');
+        var oldCorrect = container.getAttribute('data-correct') || '';
+        if (oldType === 'mcq' && oldCorrect) {
+            multiple = oldCorrect.split(',').length > 1;
+        }
+    }
 
     if (multiple) {
         li.classList.toggle('selected');
