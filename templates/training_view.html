@@ -173,6 +173,68 @@
     cursor: pointer;
     font-size: 12px;
 }
+
+/* === ПОЛЕ ОТВЕТА ДЛЯ ЗАДАНИЙ === */
+.task-answer-wrapper {
+    margin-top: 15px;
+    padding: 15px;
+    background: #f9f9f9;
+    border-radius: 8px;
+    border: 1px solid #e0e0e0;
+}
+
+.task-answer-wrapper .task-answer-editor {
+    width: 100%;
+    padding: 10px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    font-family: "Courier New", monospace;
+    font-size: 0.95em;
+    resize: vertical;
+    min-height: 100px;
+}
+
+.task-answer-wrapper .task-answer-editor:focus {
+    border-color: var(--primary-green);
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(56, 142, 60, 0.1);
+}
+
+.task-answer-wrapper .task-editor-btn,
+.task-answer-wrapper .task-preview-btn {
+    font-size: 0.85em;
+    padding: 6px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.task-answer-wrapper .task-editor-btn:hover,
+.task-answer-wrapper .task-preview-btn:hover {
+    opacity: 0.9;
+    transform: translateY(-1px);
+}
+
+.task-answer-wrapper .task-image-upload {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    font-size: 0.9em;
+    color: #666;
+    margin-top: 8px;
+}
+
+.task-answer-wrapper .task-image-upload:hover {
+    color: var(--primary-green);
+}
+
+.task-answer-wrapper .task-image-upload img {
+    max-width: 80px;
+    max-height: 80px;
+    border-radius: 4px;
+    margin-top: 5px;
+}
 </style>
 
 <script>
