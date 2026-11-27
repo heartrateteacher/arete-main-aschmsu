@@ -845,5 +845,22 @@ function removeAnswerImagePreview() {
     document.getElementById('imagePreviewArea').innerHTML = '';
     document.getElementById('answerImageUrl').value = '';
 }
+
+// Конвертация времени публикации из UTC в локальное
+function formatPublishTime(utcTime) {
+    if (!utcTime) return '';
+    var date = new Date(utcTime);
+    return date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+}
+
+// Применяем к элементам с классом publish-time
+document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('.publish-time').forEach(function(el) {
+        var utcTime = el.getAttribute('data-time');
+        if (utcTime) {
+            el.textContent = formatPublishTime(utcTime);
+        }
+    });
+});
 </script>
 {% endblock %}
