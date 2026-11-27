@@ -82,19 +82,26 @@
                 <span class="form-hint">ИИ сгенерирует HTML-код тренировки.</span>
             </div>
             <details style="margin-top: 10px; background: #f8f9fa; padding: 10px; border-radius: 6px;">
-                <summary style="cursor: pointer; font-weight: 600;">Формат для интерактивных задач (MCQ)</summary>
-                <pre style="font-size: 0.8em; overflow-x: auto; margin-top: 10px;">
-&lt;div class="interactive-task" data-type="mcq" data-correct="1"&gt;
-  &lt;p&gt;Сколько будет 2+2?&lt;/p&gt;
-  &lt;ul class="mcq-options"&gt;
-    &lt;li data-index="0"&gt;3&lt;/li&gt;
-    &lt;li data-index="1"&gt;4&lt;/li&gt;
-    &lt;li data-index="2"&gt;5&lt;/li&gt;
-  &lt;/ul&gt;
-  &lt;button onclick="checkMCQ(this)"&gt;Проверить&lt;/button&gt;
-  &lt;div class="mcq-result"&gt;&lt;/div&gt;
-&lt;/div&gt;
-                </pre>
+                <summary style="cursor: pointer; font-weight: 600;">Форматы интерактивных заданий</summary>
+                <div style="margin-top: 10px; font-size: 0.85em; line-height: 1.6;">
+                    <p><strong>MCQ (множественный выбор):</strong></p>
+                    <pre style="overflow-x: auto; background:#fff; padding:8px; border-radius:4px;">
+            &lt;div class="interactive-task" data-task='{"type":"mcq","correct":["0","2"],"multiple":true}'&gt;
+              &lt;p class="task-condition"&gt;Вопрос&lt;/p&gt;
+              &lt;ul class="task-options"&gt;
+                &lt;li data-index="0"&gt;Вариант 1&lt;/li&gt;
+                ...
+              &lt;/ul&gt;
+              &lt;button class="task-check-btn" onclick="checkTask(this)"&gt;Проверить&lt;/button&gt;
+              &lt;div class="task-result"&gt;&lt;/div&gt;
+            &lt;/div&gt;
+                    </pre>
+                    <p><strong>Текстовый ввод:</strong> <code>{"type":"fill","acceptable":["ответ"],"caseSensitive":false}</code></p>
+                    <p><strong>Числовой ввод:</strong> <code>{"type":"numeric","correct":3.14,"tolerance":0.01}</code></p>
+                    <p><strong>Сопоставление:</strong> <code>{"type":"match","pairs":[["A","1"],["B","2"]]}</code></p>
+                    <p><strong>Упорядочивание:</strong> <code>{"type":"order","correct":["Шаг 1","Шаг 2","Шаг 3"]}</code></p>
+                    <p><strong>Категории:</strong> <code>{"type":"categorize","categories":["Чёт","Нечёт"],"items":{"2":"Чёт","3":"Нечёт"}}</code></p>
+                </div>
             </details>
         </div>
         <div class="modal-footer">
