@@ -6,25 +6,52 @@
     <a href="/admin/trainings" class="back-link">← Тренировки</a>
 </div>
 
-<h2>{% if series %}Редактирование серии{% else %}Новая серия тренировок{% endif %}</h2>
+<h2>{% if series %}Редактирование серии{% else %}Новая серия{% endif %}</h2>
 
-<form method="POST" class="form-container">
+<form method="POST" id="seriesForm">
     <div class="form-group">
         <label>Название серии *</label>
         <input type="text" name="name" class="form-control" value="{{ series.name if series else '' }}" required>
     </div>
     <div class="form-group">
-        <label>Краткое название</label>
-        <input type="text" name="short_name" class="form-control" value="{{ series.short_name if series else '' }}">
-        <span class="form-hint">Используется в названиях тренировок (например: «Алгебра 10»)</span>
+        <label>Краткое название (для бейджей)</label>
+        <input type="text" name="short_name" class="form-control" value="{{ series.short_name if series else '' }}" placeholder="Например: Алгебра 10">
     </div>
     <div class="form-group">
-        <label>Описание</label>
-        <textarea name="description" class="form-control" rows="4">{{ series.description if series else '' }}</textarea>
+        <label>Описание (для каталога)</label>
+        <textarea name="description" class="form-control" rows="3" placeholder="Что это за серия, для кого">{{ series.description if series else '' }}</textarea>
     </div>
+    
+    <div class="form-group">
+        <label>Контекст серии (для ИИ-генерации)</label>
+        <div class="editor-wrapper" id="container-series-context">
+            <div class="editor-tabs">
+                <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'series-context', 'editor')">✏️ Редактор</button>
+                <button type="button" class="tab-btn" onclick="openEditorTab(event, 'series-context', 'preview')">👁 Просмотр</button>
+            </div>
+            <div class="editor-content-area">
+                <div id="pane-series-context-editor" class="tab-pane active">
+                    <textarea name="context" id="input-series-context" rows="10"
+                              placeholder="Опишите общие правила и особенности для этой серии. Например: 'Все задания для 8 класса. Используем школьную программу. В каждой тренировке 2 задачи на квадратные уравнения и 1 на геометрию.' Поддерживается Markdown, LaTeX и JSXGraph.">{{ series.context if series else '' }}</textarea>
+                </div>
+                <div id="pane-series-context-preview" class="tab-pane"></div>
+            </div>
+        </div>
+        <span class="form-hint">Этот текст будет автоматически отправляться ИИ при генерации любой тренировки в этой серии.</span>
+    </div>
+
     <div class="form-actions">
         <a href="/admin/trainings" class="btn btn-secondary">Отмена</a>
-        <button type="submit" class="btn btn-success">Сохранить</button>
+        <button type="submit" class="btn btn-success">💾 Сохранить серию</button>
     </div>
 </form>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    var textarea = document.getElementById('input-series-context');
+    if (textarea && textarea.value) {
+        renderEditorPreview('series-context');
+    }
+});
+</script>
 {% endblock %}
