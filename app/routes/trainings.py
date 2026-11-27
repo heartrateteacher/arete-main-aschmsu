@@ -199,8 +199,9 @@ def admin_add_series():
         name = request.form.get('name')
         short_name = request.form.get('short_name')
         description = request.form.get('description')
+        context = request.form.get('context', '').replace('\x00', '')
         if name:
-            create_series(name, short_name, description)
+            create_series(name, short_name, description, context)
         return redirect('/admin/trainings')
     return render_template('admin_training_series_edit.html', series=None)
 
@@ -215,7 +216,8 @@ def admin_edit_series(series_id):
         name = request.form.get('name')
         short_name = request.form.get('short_name')
         description = request.form.get('description')
-        update_series(series_id, name, short_name, description)
+        context = request.form.get('context', '').replace('\x00', '')
+        update_series(series_id, name, short_name, description, context)
         return redirect('/admin/trainings')
     return render_template('admin_training_series_edit.html', series=series)
 
@@ -302,9 +304,16 @@ def admin_submit_check(response_id):
 @admin_required
 def admin_generate_training():
     prompt = request.json.get('prompt')
+    series_id = request.json.get('series_id')
     if not prompt:
         return jsonify({'error': 'Пустой запрос'}), 400
     
+    # Получаем контекст серии
+    series_context = ""
+    if series_id:
+        series = get_series(series_id)
+        if series and series.get('context'):
+            series_context = f"\n\nКОНТЕКСТ СЕРИИ (учитывай эти особенности при генерации):\n{series['context']}\n"    
     system_prompt = """Ты помощник для создания учебных тренировок по математике. Создай HTML-код тренировки на основе запроса.
 
 ТРЕБОВАНИЯ К ФОРМАТУ:
