@@ -84,9 +84,6 @@
     
     <div class="answer-form-wrapper" id="answerFormContainer">
         <form method="POST" action="/my/trainings/{{ training.id }}/submit" id="answerForm">
-            <!-- Ответы на задания будут добавлены здесь через JS -->
-            <div id="taskAnswersContainer"></div>
-            
             <!-- Дополнительные заметки -->
             <div class="additional-notes-wrapper" style="margin-top: 25px; padding: 20px; background: #f5f5f5; border-radius: 8px; border: 1px solid #e0e0e0;">
                 <div style="margin-bottom: 12px; font-weight: 600; color: #333; font-size: 1em;">
@@ -118,7 +115,7 @@
 
 /* === ПОЛЕ ОТВЕТА ДЛЯ ЗАДАНИЙ === */
 .task-answer-wrapper {
-    margin-top: 15px;
+    margin-top: 20px;
     padding: 15px;
     background: #f9f9f9;
     border-radius: 8px;
@@ -209,6 +206,7 @@
     background: #fafafa;
     border-radius: 4px;
     border: 1px solid #e0e0e0;
+    display: none;
 }
 
 /* === ДОПОЛНИТЕЛЬНЫЕ ЗАМЕТКИ === */
@@ -318,25 +316,25 @@ document.addEventListener('DOMContentLoaded', function() {
 
 // === ДОБАВЛЕНИЕ ПОЛЕЙ ОТВЕТА ПОД КАЖДЫМ ЗАДАНИЕМ ===
 function addTaskAnswerFields() {
+    // Ищем task-card элементы
     var taskCards = document.querySelectorAll('.task-card');
-    var taskAnswersContainer = document.getElementById('taskAnswersContainer');
-    
-    if (!taskCards.length) {
-        // Если task-card не найдены, пробуем найти по task-number
-        taskCards = document.querySelectorAll('.task-number');
-    }
     
     taskCards.forEach(function(taskCard, index) {
         var taskNum = index + 1;
+        var answerId = 'task-answer-' + taskNum;
+        
+        // Проверяем, не добавлено ли уже поле ответа
+        if (document.getElementById(answerId)) return;
         
         // Создаём wrapper для ответа
         var answerWrapper = document.createElement('div');
         answerWrapper.className = 'task-answer-wrapper';
+        answerWrapper.id = 'answer-wrapper-' + taskNum;
         
         // Создаём textarea
         var textarea = document.createElement('textarea');
         textarea.className = 'task-answer-editor';
-        textarea.id = 'task-answer-' + taskNum;
+        textarea.id = answerId;
         textarea.name = 'task_' + taskNum + '_answer';
         textarea.placeholder = 'Введите ваше решение для задания ' + taskNum + '...';
         textarea.rows = 6;
@@ -355,7 +353,6 @@ function addTaskAnswerFields() {
         // Создаём div для превью
         var previewDiv = document.createElement('div');
         previewDiv.className = 'task-preview-content';
-        previewDiv.style.display = 'none';
         
         // Создаём кнопку загрузки изображения
         var fileLabel = document.createElement('label');
@@ -404,7 +401,8 @@ function addTaskAnswerFields() {
         };
         fileLabel.appendChild(uploadBtn);
         
-        taskAnswersContainer.appendChild(answerWrapper);
+        // Вставляем ответ ПОСЛЕ task-card
+        taskCard.parentNode.insertBefore(answerWrapper, taskCard.nextSibling);
         
         // Обработчик переключения вкладок
         editorBtn.onclick = function() {
