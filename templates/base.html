@@ -37,7 +37,10 @@
     <header class="main-header no-print">
         <div class="header-left">
             <span class="menu-toggle" onclick="openNav('leftSidenav')">&#9776;</span>
+            
+            {% if current_mode == 'teacher' %}
             <a href="/chat" class="header-btn {% if request.path.startswith('/chat') %}active{% endif %}">Генератор</a>
+            {% endif %}
             
             {% if current_user.role in ['admin', 'tester'] %}
             <a href="/catalog" class="header-btn {% if request.path == '/catalog' %}active{% endif %}">Каталог</a>
@@ -65,6 +68,7 @@
                 <div id="desktopMenu" class="dropdown-menu-custom">
                     <div class="menu-divider"></div>
 
+                    {% if current_mode == 'teacher' %}
                     <div class="menu-section">
                         <div class="menu-section-title" onclick="toggleMenuSection(this)">Генератор</div>
                         <div class="menu-section-content">
@@ -74,6 +78,7 @@
                             <a href="/my/favorites">Избранные запросы</a>
                         </div>
                     </div>
+                    {% endif %}
                     
                     {% if current_user.role in ['admin', 'tester'] %}
                     <div class="menu-section">
@@ -149,8 +154,10 @@
     <!-- МОБИЛЬНЫЕ МЕНЮ -->
     <div id="leftSidenav" class="sidenav sidenav-left">
         <a href="javascript:void(0)" class="closebtn" onclick="closeNav('leftSidenav')">&times;</a>
-        <a href="/chat/new">Генератор</a>
-        <a href="/my/collections">Мои материалы</a>
+        {% if current_mode == 'teacher' %}
+            <a href="/chat/new">Генератор</a>
+            <a href="/my/collections">Мои материалы</a>
+        {% endif %}
         {% if current_user.role == 'admin' %}
             <a href="/constructor">Конструктор подборок</a>
             <a href="/quiz-constructor">Тесты</a>
@@ -173,6 +180,7 @@
                 <a href="/switch_mode/student" class="{% if current_mode == 'student' %}active{% endif %}">Ученик</a>
             </div>
 
+            {% if current_mode == 'teacher' %}
             <div class="menu-section">
                 <div class="menu-section-title" onclick="toggleMenuSection(this)">Генератор</div>
                 <div class="menu-section-content">
@@ -182,6 +190,8 @@
                     <a href="/my/favorites">Избранные запросы</a>
                 </div>
             </div>
+            {% endif %}
+            
             {% if current_user.role == 'admin' %}
             <div class="menu-section">
                 <div class="menu-section-title" onclick="toggleMenuSection(this)">Подборки</div>
@@ -202,6 +212,7 @@
                 </div>
             </div>
             {% endif %}
+            
             {% if current_mode == 'teacher' %}
             <div class="menu-section">
                 <div class="menu-section-title" onclick="toggleMenuSection(this)">Ученики</div>
