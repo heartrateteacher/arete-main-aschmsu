@@ -306,6 +306,7 @@ def admin_submit_check(response_id):
 def admin_generate_training():
     prompt = request.json.get('prompt')
     series_id = request.json.get('series_id')
+    
     if not prompt:
         return jsonify({'error': 'Пустой запрос'}), 400
     
@@ -314,159 +315,79 @@ def admin_generate_training():
     if series_id:
         series = get_series(series_id)
         if series and series.get('context'):
-            series_context = f"\n\nКОНТЕКСТ СЕРИИ (учитывай эти особенности при генерации):\n{series['context']}\n"    
-    system_prompt = """Ты помощник для создания учебных тренировок по математике. Создай HTML-код тренировки на основе запроса.
+            series_context = f"\n\nКОНТЕКСТ СЕРИИ (учитывай эти особенности при генерации):\n{series['context']}\n"
+    
+    system_prompt = f"""Ты помощник для создания учебных тренировок по математике. Создай HTML-код тренировки на основе запроса.
+
+{series_context}
 
 ТРЕБОВАНИЯ К ФОРМАТУ:
 1. ВСЕ математические формулы в LaTeX:
-   - Inline: $\\sin x = \\frac{1}{2}$
-   - Display: $$x = \\frac{\\pi}{6} + \\pi k$$
+   - Inline: $\\sin x = \\frac{{1}}{{2}}$
+   - Display: $$x = \\frac{{\\pi}}{{6}} + \\pi k$$
 
-2. Интерактивные задания — каждый тип в формате data-task (JSON в одинарных кавычках):
+2. Каждый вопрос должен быть оформлен как отдельный блок с номером:
+   <div class="task-card">
+     <div class="task-number">1.</div>
+     <div class="task-condition">Текст задачи с формулами $x^2 + y^2 = R^2$...</div>
+   </div>
 
-ТИП 1 — Множественный выбор (MCQ):
-<div class="interactive-task" data-task='{"type":"mcq","correct":["0","2"],"multiple":true}'>
-  <p class="task-condition">Вопрос с формулами $x^2$</p>
-  <ul class="task-options">
-    <li data-index="0">Вариант 1</li>
-    <li data-index="1">Вариант 2</li>
-    <li data-index="2">Вариант 3</li>
-    <li data-index="3">Вариант 4</li>
-    <li data-index="4">Вариант 5</li>
-    <li data-index="5">Вариант 6</li>
-  </ul>
-  <button class="task-check-btn">Проверить</button>
-  <div class="task-result"></div>
-</div>
-—"correct" — массив индексов правильных ответов (строки)
-—"multiple":true — множественный выбор, false — одиночный
-—Минимум 4 варианта (лучше 6)
+3. ЧЕРТЕЖИ И ГРАФИКИ:
 
-ТИП 2 — Ввод текста (fill):
-<div class="interactive-task" data-task='{"type":"fill","acceptable":["ответ","Ответ","ОТВЕТ"],"caseSensitive":false}'>
-  <p class="task-condition">Вставьте ответ: ___</p>
-  <input type="text" class="task-input" placeholder="Ваш ответ">
-  <button class="task-check-btn">Проверить</button>
-  <div class="task-result"></div>
-</div>
-—"acceptable" — массив приемлемых ответов
-—"caseSensitive":false — не учитывать регистр
+3.1. Для геометрических чертежей (фигуры, треугольники, окружности, схемы) используй inline SVG:
+   - Геометрические фигуры: треугольники, четырёхугольники, окружности, многоугольники
+   - Схемы и диаграммы
+   - Статичные рисунки с подписями
+   - SVG должен иметь viewBox и max-width для адаптивности
 
-ТИП 3 — Числовой ввод (numeric):
-<div class="interactive-task" data-task='{"type":"numeric","correct":3.14,"tolerance":0.01}'>
-  <p class="task-condition">Вычислите значение $\\pi$</p>
-  <input type="number" class="task-input" step="any" placeholder="Число">
-  <button class="task-check-btn">Проверить</button>
-  <div class="task-result"></div>
-</div>
-—"correct" — правильное число
-—"tolerance" — допустимая погрешность
+   Пример SVG чертежа (треугольник с высотой):
+   <svg viewBox="0 0 300 200" style="max-width: 350px; margin: 15px auto; display: block;">
+     <!-- Треугольник ABC -->
+     <polygon points="150,20 280,170 20,170" fill="none" stroke="#333" stroke-width="2"/>
+     <!-- Высота BH -->
+     <line x1="150" y1="20" x2="150" y2="170" stroke="#1565c0" stroke-width="1.5" stroke-dasharray="5,3"/>
+     <!-- Прямой угол -->
+     <rect x="145" y="160" width="10" height="10" fill="none" stroke="#1565c0" stroke-width="1"/>
+     <!-- Подписи вершин -->
+     <text x="146" y="15" font-size="16" font-family="serif" font-style="italic">A</text>
+     <text x="285" y="175" font-size="16" font-family="serif" font-style="italic">B</text>
+     <text x="8" y="175" font-size="16" font-family="serif" font-style="italic">C</text>
+     <text x="155" y="15" font-size="16" font-family="serif" font-style="italic">H</text>
+     <!-- Подписи сторон -->
+     <text x="220" y="100" font-size="13" font-family="serif" font-style="italic">10</text>
+     <text x="75" y="100" font-size="13" font-family="serif" font-style="italic">8</text>
+   </svg>
 
-ТИП 4 — Сопоставление (match):
-<div class="interactive-task" data-task='{"type":"match","pairs":[["$x^2$","2"],["$x^3$","3"],["$x^4$","4"]]}'>
-  <p class="task-condition">Сопоставьте функции и их степени</p>
-  <div class="match-rows">
-    <div class="match-row">
-      <span class="match-left">$x^2$</span>
-      <select class="match-select"><option value="">— выберите —</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
-    </div>
-    <div class="match-row">
-      <span class="match-left">$x^3$</span>
-      <select class="match-select"><option value="">— выберите —</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
-    </div>
-    <div class="match-row">
-      <span class="match-left">$x^4$</span>
-      <select class="match-select"><option value="">— выберите —</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
-    </div>
-  </div>
-  <button class="task-check-btn">Проверить</button>
-  <div class="task-result"></div>
-</div>
-—"pairs" — массив пар [левое_значение, правое_значение]
-—Левые элементы идут по порядку, в каждом select все правые варианты
+   Пример SVG окружности с касательной:
+   <svg viewBox="0 0 300 200" style="max-width: 350px; margin: 15px auto; display: block;">
+     <circle cx="150" cy="100" r="50" fill="none" stroke="#333" stroke-width="2"/>
+     <line x1="100" y1="150" x2="250" y2="0" stroke="#c62828" stroke-width="2"/>
+     <circle cx="180" cy="80" r="2" fill="#333"/>
+     <text x="185" y="75" font-size="14" font-family="serif" font-style="italic">M</text>
+     <text x="135" y="105" font-size="14" font-family="serif" font-style="italic">O</text>
+   </svg>
 
-ТИП 5 — Упорядочивание (order):
-<div class="interactive-task" data-task='{"type":"order","correct":["1. Найти ОДЗ","2. Решить уравнение","3. Проверить корни","4. Записать ответ"]}'>
-  <p class="task-condition">Расположите шаги решения в правильном порядке</p>
-  <ul class="order-list">
-    <li class="order-item" data-value="3. Проверить корни">
-      <span class="order-text">3. Проверить корни</span>
-      <button class="order-up">▲</button>
-      <button class="order-down">▼</button>
-    </li>
-    <li class="order-item" data-value="1. Найти ОДЗ">
-      <span class="order-text">1. Найти ОДЗ</span>
-      <button class="order-up">▲</button>
-      <button class="order-down">▼</button>
-    </li>
-    <li class="order-item" data-value="2. Решить уравнение">
-      <span class="order-text">2. Решить уравнение</span>
-      <button class="order-up">▲</button>
-      <button class="order-down">▼</button>
-    </li>
-    <li class="order-item" data-value="4. Записать ответ">
-      <span class="order-text">4. Записать ответ</span>
-      <button class="order-up">▲</button>
-      <button class="order-down">▼</button>
-    </li>
-  </ul>
-  <button class="task-check-btn">Проверить</button>
-  <div class="task-result"></div>
-</div>
-—"correct" — правильный порядок значений
-—Элементы перемешиваются при загрузке автоматически
+3.2. Для графиков функций и координатных плоскостей используй JSXGraph в JSON-формате:
+   - Графики функций: параболы, гиперболы, синусоиды и т.д.
+   - Координатные плоскости с осями
+   - Графики с несколькими функциями
 
-ТИП 6 — Распределение по категориям (categorize):
-<div class="interactive-task" data-task='{"type":"categorize","categories":["Чётное","Нечётное"],"items":{"2":"Чётное","3":"Нечётное","4":"Чётное","5":"Нечётное"}}'>
-  <p class="task-condition">Распределите числа по категориям</p>
-  <div class="categorize-container">
-    <div class="category-pool">
-      <div class="category-item" data-value="2">2</div>
-      <div class="category-item" data-value="3">3</div>
-      <div class="category-item" data-value="4">4</div>
-      <div class="category-item" data-value="5">5</div>
-    </div>
-    <div class="category-boxes">
-      <div class="category-box" data-category="Чётное">
-        <h4>Чётное</h4>
-        <div class="category-drop"></div>
-      </div>
-      <div class="category-box" data-category="Нечётное">
-        <h4>Нечётное</h4>
-        <div class="category-drop"></div>
-      </div>
-    </div>
-  </div>
-  <button class="task-check-btn">Проверить</button>
-  <div class="task-result"></div>
-</div>
-—"categories" — массив названий категорий
-—"items" — объект {значение: правильная_категория}
-—Ученик кликает по элементу, затем по категории
+   Пример JSXGraph (график функции y = x²):
+   <div class="jsxgraph-container" data-jsxgraph='{{"format":"jsxgraph","board":{{"xmin":-5,"xmax":5,"ymin":-3,"ymax":10,"axis":true,"grid":true}},"elements":[{{"type":"functiongraph","expr":"x*x","style":{{"strokeColor":"#1565c0","strokeWidth":2}}}}]}}'></div>
 
-3а. Для чертежей — SVG:
-<div class="diagram float-right"><svg viewBox="0 0 230 215" xmlns="http://www.w3.org/2000/svg">
-    <line x1="45" y1="170" x2="135" y2="170" stroke="#333" stroke-width="2"/>
-    <line x1="45" y1="170" x2="117" y2="45" stroke="#333" stroke-width="2"/>
-    <line x1="135" y1="170" x2="117" y2="45" stroke="#333" stroke-width="2"/>
-    <path d="M 77 170 A 32 32 0 0 0 61 142" fill="none" stroke="#555" stroke-width="1.5"/>
-    <circle cx="45" cy="170" r="2.5" fill="#333"/>
-    <circle cx="135" cy="170" r="2.5" fill="#333"/>
-    <circle cx="117" cy="45" r="2.5" fill="#333"/>
-    <text x="34" y="187" font-size="14" text-anchor="middle">A</text>
-    <text x="142" y="187" font-size="14" text-anchor="middle">B</text>
-    <text x="119" y="35" font-size="14" text-anchor="middle">C</text>
-    <text x="90" y="194" font-size="13" text-anchor="middle">5</text>
-    <text x="65" y="98" font-size="13" text-anchor="middle">8</text>
-    <text x="83" y="151" font-size="12" text-anchor="middle">60°</text>
-  </svg></div>
+   Пример JSXGraph (две функции — синус и косинус):
+   <div class="jsxgraph-container" data-jsxgraph='{{"format":"jsxgraph","board":{{"xmin":-7,"xmax":7,"ymin":-2,"ymax":2,"axis":true,"grid":true}},"elements":[{{"type":"functiongraph","expr":"Math.sin(x)","style":{{"strokeColor":"#1565c0","strokeWidth":2}}}},{{"type":"functiongraph","expr":"Math.cos(x)","style":{{"strokeColor":"#c62828","strokeWidth":2,"dash":2}}}}]}}'></div>
 
-3б. Для графиков — JSXGraph:
-<div class="jsxgraph-container" data-jsxgraph='{"format":"jsxgraph","board":{"xmin":-10,"xmax":10,"ymin":-10,"ymax":10,"axis":true,"grid":true},"elements":[{"type":"functiongraph","expr":"sin(x)","style":{"strokeColor":"blue"}}]}'></div>
+   Пример JSXGraph (окружность и точка на ней):
+   <div class="jsxgraph-container" data-jsxgraph='{{"format":"jsxgraph","board":{{"xmin":-6,"xmax":6,"ymin":-6,"ymax":6,"axis":true,"grid":true}},"points":[{{"id":"O","x":0,"y":0,"color":"#333"}},{{"id":"A","x":3,"y":4,"color":"#c62828"}}],"elements":[{{"type":"circle","center":"O","radius":5,"style":{{"strokeColor":"#1565c0","strokeWidth":2}}}},{{"type":"segment","points":["O","A"],"style":{{"strokeColor":"#666","strokeWidth":1,"dash":2}}}}]}}'></div>
 
-4. Смешивай типы заданий в одной тренировке.
-5. НЕ используй атрибуты onclick в HTML. Все обработчики кликов будут добавлены через JavaScript делегирование.
-6. Отвечай ТОЛЬКО HTML-кодом, без markdown и пояснений."""
+4. Отвечай ТОЛЬКО HTML-кодом, без markdown и пояснений.
+
+ВАЖНО: 
+- НЕ пиши полные решения задач. Только условие.
+- НЕ используй атрибуты onclick.
+- НЕ создавай интерактивные задания с выбором ответа.
+- Ответы и решения должны быть только у ученика."""
 
     html_content = ask_ai_chat(prompt, system_prompt)
 
