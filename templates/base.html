@@ -37,7 +37,6 @@
     <header class="main-header no-print">
         <div class="header-left">
             <span class="menu-toggle" onclick="openNav('leftSidenav')">&#9776;</span>
-            <a href="/" class="header-btn {% if request.path == '/' %}active{% endif %}">Главная</a>
             <a href="/chat" class="header-btn {% if request.path.startswith('/chat') %}active{% endif %}">Генератор</a>
             
             {% if current_user.role in ['admin', 'tester'] %}
@@ -45,22 +44,25 @@
             {% endif %}
             
             {% if current_mode == 'student' %}
-            <a href="/trainings/catalog" class="header-btn {% if request.path.startswith('/trainings') %}active{% endif %}">Тренировки</a>
+            <a href="/trainings/catalog" class="header-btn {% if request.path.startswith('/trainings') %}active{% endif %}">Каталог тренировок</a>
             {% endif %}
         </div>
 
-        <a href="/" class="header-logo">АРЕТЕ</a>
+        <div class="header-center">
+            <a href="/" class="header-logo">АРЕТ<span class="logo-flip">Е</span></a>
+            {% if current_user.is_authenticated %}
+            <div class="mode-switch-header">
+                <a href="/switch_mode/teacher" class="{% if current_mode == 'teacher' %}active{% endif %}">Учитель</a>
+                <a href="/switch_mode/student" class="{% if current_mode == 'student' %}active{% endif %}">Ученик</a>
+            </div>
+            {% endif %}
+        </div>
        
         <div class="header-right">
             {% if current_user.is_authenticated %}
             <div class="dropdown-wrapper">
                 <a href="javascript:void(0);" class="header-btn" onclick="event.stopPropagation(); toggleDesktopMenu();">Кабинет</a>
                 <div id="desktopMenu" class="dropdown-menu-custom">
-                    <div class="mode-switch">
-                        <span class="mode-label">Режим:</span>
-                        <a href="/switch_mode/teacher" class="{% if current_mode == 'teacher' %}active{% endif %}">Учитель</a>
-                        <a href="/switch_mode/student" class="{% if current_mode == 'student' %}active{% endif %}">Ученик</a>
-                    </div>
                     <div class="menu-divider"></div>
 
                     <div class="menu-section">
@@ -147,7 +149,6 @@
     <!-- МОБИЛЬНЫЕ МЕНЮ -->
     <div id="leftSidenav" class="sidenav sidenav-left">
         <a href="javascript:void(0)" class="closebtn" onclick="closeNav('leftSidenav')">&times;</a>
-        <a href="/">Главная</a>
         <a href="/chat/new">Генератор</a>
         <a href="/my/collections">Мои материалы</a>
         {% if current_user.role == 'admin' %}
