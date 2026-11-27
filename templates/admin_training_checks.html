@@ -32,8 +32,16 @@
         <strong>Ответ ученика:</strong>
         <div id="userAnswer-{{ r.id }}" class="assignment-content" style="margin-top: 10px;"></div>
         {% if r.image_url %}
-        <div style="margin-top: 10px;">
-            <img src="{{ r.image_url }}" style="max-width: 100%; border-radius: 8px; border: 1px solid #ddd;">
+        <div style="margin-top: 10px; display: flex; flex-wrap: wrap; gap: 10px;">
+            {% set img_str = r.image_url.strip() %}
+            {% if img_str.startswith('[') %}
+                {% set image_list = img_str|fromjson %}
+                {% for img_url in image_list %}
+                <img src="{{ img_url }}" style="max-width: 200px; max-height: 200px; border-radius: 8px; border: 1px solid #ddd;">
+                {% endfor %}
+            {% else %}
+                <img src="{{ img_str }}" style="max-width: 200px; max-height: 200px; border-radius: 8px; border: 1px solid #ddd;">
+            {% endif %}
         </div>
         {% endif %}
     </div>
