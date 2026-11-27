@@ -43,6 +43,9 @@ def update_series(series_id, name, short_name, description):
 def delete_series(series_id):
     conn = get_db()
     cursor = conn.cursor()
+    # Явно удаляем подписки (нет ON DELETE CASCADE)
+    cursor.execute('DELETE FROM training_subscriptions WHERE series_id = %s', (series_id,))
+    # Удаляем серию — trainings и training_responses удалятся каскадно
     cursor.execute('DELETE FROM training_series WHERE id = %s', (series_id,))
     conn.commit()
     conn.close()
