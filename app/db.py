@@ -601,6 +601,17 @@ def init_db():
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )''')
 
+    cursor.execute('''CREATE TABLE IF NOT EXISTS training_series (
+        id SERIAL PRIMARY KEY,
+        name TEXT NOT NULL,
+        short_name TEXT,
+        description TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )''')
+    
+    # МИГРАЦИЯ: Добавляем контекст для ИИ-генерации
+    cursor.execute("ALTER TABLE training_series ADD COLUMN IF NOT EXISTS context TEXT")
+
     cursor.execute('''CREATE TABLE IF NOT EXISTS trainings (
         id SERIAL PRIMARY KEY,
         series_id INTEGER NOT NULL,
