@@ -26,8 +26,16 @@
         <div id="userAnswer"></div>
         {% endif %}
         {% if response.image_url %}
-        <div style="margin-top: 15px;">
-            <img src="{{ response.image_url }}" style="max-width: 100%; border-radius: 8px; border: 1px solid #ddd;">
+        <div style="margin-top: 15px; display: flex; flex-wrap: wrap; gap: 10px;">
+            {% set img_str = response.image_url.strip() %}
+            {% if img_str.startswith('[') %}
+                {% set image_list = img_str|fromjson %}
+                {% for img_url in image_list %}
+                <img src="{{ img_url }}" style="max-width: 150px; max-height: 150px; border-radius: 8px; border: 1px solid #ddd;">
+                {% endfor %}
+            {% else %}
+                <img src="{{ img_str }}" style="max-width: 150px; max-height: 150px; border-radius: 8px; border: 1px solid #ddd;">
+            {% endif %}
         </div>
         {% endif %}
     </div>
@@ -84,7 +92,8 @@
     
     <div class="answer-form-wrapper" id="answerFormContainer">
         <form method="POST" action="/my/trainings/{{ training.id }}/submit" id="answerForm">
-            <!-- Дополнительные заметки -->
+            <div id="taskAnswersContainer"></div>
+            
             <div class="additional-notes-wrapper" style="margin-top: 25px; padding: 20px; background: #f5f5f5; border-radius: 8px; border: 1px solid #e0e0e0;">
                 <div style="margin-bottom: 12px; font-weight: 600; color: #333; font-size: 1em;">
                     📝 Дополнительные заметки (необязательно)
@@ -243,41 +252,6 @@
     border-radius: 8px;
     border: 1px solid var(--border-color);
 }
-
-.image-upload-area {
-    margin: 10px 0;
-    padding: 10px;
-    background: #f0f0f0;
-    border-radius: 6px;
-    border: 2px dashed #ccc;
-}
-
-.image-preview-item {
-    display: inline-block;
-    margin: 5px 5px 0 0;
-    position: relative;
-}
-
-.image-preview-item img {
-    max-width: 100px;
-    max-height: 100px;
-    border-radius: 4px;
-    border: 1px solid #ccc;
-}
-
-.image-preview-item .remove-img {
-    position: absolute;
-    top: -5px;
-    right: -5px;
-    background: #dc3545;
-    color: white;
-    border: none;
-    border-radius: 50%;
-    width: 20px;
-    height: 20px;
-    cursor: pointer;
-    font-size: 12px;
-}
 </style>
 
 <script>
@@ -316,22 +290,18 @@ document.addEventListener('DOMContentLoaded', function() {
 
 // === ДОБАВЛЕНИЕ ПОЛЕЙ ОТВЕТА ПОД КАЖДЫМ ЗАДАНИЕМ ===
 function addTaskAnswerFields() {
-    // Ищем task-card элементы
     var taskCards = document.querySelectorAll('.task-card');
     
     taskCards.forEach(function(taskCard, index) {
         var taskNum = index + 1;
         var answerId = 'task-answer-' + taskNum;
         
-        // Проверяем, не добавлено ли уже поле ответа
         if (document.getElementById(answerId)) return;
         
-        // Создаём wrapper для ответа
         var answerWrapper = document.createElement('div');
         answerWrapper.className = 'task-answer-wrapper';
         answerWrapper.id = 'answer-wrapper-' + taskNum;
         
-        // Создаём textarea
         var textarea = document.createElement('textarea');
         textarea.className = 'task-answer-editor';
         textarea.id = answerId;
@@ -339,7 +309,6 @@ function addTaskAnswerFields() {
         textarea.placeholder = 'Введите ваше решение для задания ' + taskNum + '...';
         textarea.rows = 6;
         
-        // Создаём кнопки переключения
         var editorBtn = document.createElement('button');
         editorBtn.type = 'button';
         editorBtn.className = 'task-editor-btn';
@@ -350,11 +319,9 @@ function addTaskAnswerFields() {
         previewBtn.className = 'task-preview-btn';
         previewBtn.textContent = '👁 Просмотр';
         
-        // Создаём div для превью
         var previewDiv = document.createElement('div');
         previewDiv.className = 'task-preview-content';
         
-        // Создаём кнопку загрузки изображения
         var fileLabel = document.createElement('label');
         fileLabel.className = 'task-image-upload';
         fileLabel.innerHTML = '<span>📎 Прикрепить изображение</span>';
@@ -373,16 +340,34 @@ function addTaskAnswerFields() {
                     fileLabel.appendChild(img);
                 };
                 reader.readAsDataURL(this.files[0]);
+                
+                // Загружаем файл на сервер
+                var formData = new FormData();
+                formData.append('file', this.files[0]);
+                
+                fetch('/my/trainings/{{ training.id }}/upload-image', {
+                    method: 'POST',
+                    body: formData
+                })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    if (data.url) {
+                        document.getElementById('task_' + taskNum + '_image_url').value = data.url;
+                    } else {
+                        alert('Ошибка загрузки: ' + (data.error || 'неизвестная'));
+                    }
+                })
+                .catch(function() {
+                    alert('Ошибка загрузки изображения');
+                });
             }
         };
         
-        // Создаём скрытый input для URL изображения
         var hiddenInput = document.createElement('input');
         hiddenInput.type = 'hidden';
         hiddenInput.name = 'task_' + taskNum + '_image_url';
         hiddenInput.id = 'task_' + taskNum + '_image_url';
         
-        // Добавляем элементы в wrapper
         answerWrapper.appendChild(editorBtn);
         answerWrapper.appendChild(previewBtn);
         answerWrapper.appendChild(textarea);
@@ -390,7 +375,6 @@ function addTaskAnswerFields() {
         answerWrapper.appendChild(fileLabel);
         answerWrapper.appendChild(hiddenInput);
         
-        // Добавляем кнопку загрузки изображения
         var uploadBtn = document.createElement('button');
         uploadBtn.type = 'button';
         uploadBtn.className = 'task-upload-btn';
@@ -401,10 +385,8 @@ function addTaskAnswerFields() {
         };
         fileLabel.appendChild(uploadBtn);
         
-        // Вставляем ответ ПОСЛЕ task-card
         taskCard.parentNode.insertBefore(answerWrapper, taskCard.nextSibling);
         
-        // Обработчик переключения вкладок
         editorBtn.onclick = function() {
             textarea.style.display = 'block';
             previewDiv.style.display = 'none';
@@ -414,7 +396,6 @@ function addTaskAnswerFields() {
         previewBtn.onclick = function() {
             textarea.style.display = 'none';
             previewDiv.style.display = 'block';
-            // Рендерим превью
             var content = textarea.value;
             previewDiv.innerHTML = safeMarkdown(content);
             renderMathJax(previewDiv);
@@ -430,7 +411,6 @@ document.addEventListener('DOMContentLoaded', function() {
             var answers = [];
             var allImages = [];
             
-            // Собираем ответы из всех task-answer-editor
             document.querySelectorAll('.task-answer-editor').forEach(function(textarea) {
                 var taskNum = textarea.id.replace('task-answer-', '');
                 answers.push({
@@ -438,7 +418,6 @@ document.addEventListener('DOMContentLoaded', function() {
                     answer: textarea.value.trim()
                 });
                 
-                // Собираем URL изображений
                 var imageInput = document.getElementById('task_' + taskNum + '_image_url');
                 if (imageInput && imageInput.value) {
                     allImages.push({
@@ -448,7 +427,6 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
             });
             
-            // Собираем дополнительные заметки
             var additionalNotes = document.getElementById('input-additional-notes');
             if (additionalNotes && additionalNotes.value.trim()) {
                 answers.push({
@@ -457,7 +435,6 @@ document.addEventListener('DOMContentLoaded', function() {
                 });
             }
             
-            // Сохраняем ответы в скрытые поля
             var answersInput = document.getElementById('task-answers');
             if (!answersInput) {
                 answersInput = document.createElement('input');
@@ -468,7 +445,6 @@ document.addEventListener('DOMContentLoaded', function() {
             }
             answersInput.value = JSON.stringify(answers);
             
-            // Сохраняем URL изображений
             var imagesInput = document.getElementById('task-images');
             if (!imagesInput) {
                 imagesInput = document.createElement('input');
@@ -479,7 +455,6 @@ document.addEventListener('DOMContentLoaded', function() {
             }
             imagesInput.value = JSON.stringify(allImages);
             
-            // Отправляем форму
             form.submit();
         });
     }
