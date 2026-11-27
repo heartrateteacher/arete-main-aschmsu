@@ -10,7 +10,11 @@
 {% if series %}
 <div class="cards-grid">
     {% for s in series %}
-    <div class="card-item series-card" onclick="openSeriesModal({{ s.id }}, {{ s.name|tojson|safe }})" style="cursor: pointer;">
+    <div class="card-item series-card" 
+         data-series-id="{{ s.id }}"
+         data-series-name="{{ s.name }}"
+         onclick="openSeriesModal(this)" 
+         style="cursor: pointer;">
         <h3>{{ s.name }}</h3>
         {% if s.short_name %}<p class="card-info-text"><strong>{{ s.short_name }}</strong></p>{% endif %}
         {% if s.description %}<p class="card-info-text">{{ s.description }}</p>{% endif %}
@@ -37,12 +41,12 @@
 
 <!-- Модальное окно серии -->
 <div id="seriesModal" class="modal-overlay" onclick="closeSeriesModal(event)" style="display:none;">
-    <div class="modal-card" onclick="event.stopPropagation()" style="max-width: 700px;">
+    <div class="modal-card" onclick="event.stopPropagation()" style="max-width: 700px; max-height: 80vh; display: flex; flex-direction: column;">
         <div class="modal-header">
             <span id="seriesModalTitle">Серия</span>
             <span class="modal-close" onclick="closeSeriesModal()">&times;</span>
         </div>
-        <div class="modal-body" id="seriesModalBody">
+        <div class="modal-body" id="seriesModalBody" style="overflow-y: auto; flex-grow: 1; padding: 20px;">
             <p style="text-align: center; color: var(--text-muted);">Загрузка...</p>
         </div>
         <div class="modal-footer">
@@ -64,6 +68,8 @@
     padding: 16px;
     background: var(--bg-light);
     transition: var(--transition);
+    text-decoration: none;
+    color: inherit;
 }
 
 .recent-training-item:hover {
@@ -86,13 +92,34 @@
     font-size: 0.95em;
 }
 
+.recent-training-link {
+    display: block;
+    margin-top: 10px;
+    color: var(--primary-green);
+    font-size: 0.9em;
+}
+
+.recent-training-link:hover {
+    text-decoration: underline;
+}
+
 .series-card:hover {
     border-color: var(--primary-green);
+    box-shadow: 0 8px 20px rgba(0,0,0,0.08);
+    transform: translateY(-4px);
 }
 </style>
 
 <script>
-function openSeriesModal(seriesId, seriesName) {
+function openSeriesModal(element) {
+    var seriesId = element.getAttribute('data-series-id');
+    var seriesName = element.getAttribute('data-series-name');
+    
+    if (!seriesId) {
+        console.error('seriesId не найден в data-series-id');
+        return;
+    }
+    
     document.getElementById('seriesModalTitle').textContent = seriesName;
     document.getElementById('seriesModal').style.display = 'flex';
     document.getElementById('seriesModalBody').innerHTML = 
@@ -113,6 +140,7 @@ function openSeriesModal(seriesId, seriesName) {
                 html += '<div class="recent-training-item">';
                 html += '<div class="recent-training-date">📅 ' + t.publish_date + '</div>';
                 html += '<div class="recent-training-preview">' + t.preview + '</div>';
+                html += '<a href="/my/trainings/' + t.id + '" class="recent-training-link">Открыть →</a>';
                 html += '</div>';
             });
             html += '</div>';
@@ -120,6 +148,7 @@ function openSeriesModal(seriesId, seriesName) {
             body.innerHTML = html;
         })
         .catch(function(err) {
+            console.error('Ошибка загрузки:', err);
             document.getElementById('seriesModalBody').innerHTML = 
                 '<p style="color: #dc3545; text-align: center;">Ошибка загрузки. Попробуйте позже.</p>';
         });
