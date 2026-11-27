@@ -82,31 +82,16 @@
         <h3>Ваш ответ</h3>
     </div>
     
-    <div class="answer-form-wrapper">
+    <div class="answer-form-wrapper" id="answerFormContainer">
         <form method="POST" action="/my/trainings/{{ training.id }}/submit" id="answerForm">
-            <div class="editor-wrapper" id="container-answer">
-                <div class="editor-tabs">
-                    <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'answer', 'editor')">✏️ Редактор</button>
-                    <button type="button" class="tab-btn" onclick="openEditorTab(event, 'answer', 'preview')">👁 Просмотр</button>
-                </div>
-                <div class="editor-content-area">
-                    <div id="pane-answer-editor" class="tab-pane active">
-                        <textarea name="answer" id="input-answer" rows="15"
-                                  placeholder="Введите ваше решение... Поддерживается Markdown и LaTeX (формулы в \$...\$)"></textarea>
-                    </div>
-                    <div id="pane-answer-preview" class="tab-pane"></div>
-                </div>
-            </div>
+            <!-- Ответы на задания будут добавлены здесь через JS -->
+            <div id="taskAnswersContainer"></div>
             
-            <div class="image-upload-area">
-                <label style="display: block; margin-bottom: 8px; font-weight: 600;">Прикрепить изображение</label>
-                <div id="imagePreviewArea" class="image-preview-area"></div>
-                <div class="input-row">
-                    <label class="attach-btn" title="Прикрепить изображение">
-                        <span class="attach-icon">+</span>
-                        <input type="file" accept="image/*" id="answerImageFileInput" onchange="handleAnswerImageSelect(this)" hidden>
-                    </label>
-                </div>
+            <!-- Дополнительные заметки -->
+            <div class="task-answer-wrapper" style="margin-top: 20px;">
+                <div style="margin-bottom: 10px; font-weight: 600; color: #333;">Дополнительные заметки (необязательно)</div>
+                <textarea name="additional_notes" id="input-additional-notes" rows="4"
+                          placeholder="Здесь вы можете написать дополнительные комментарии или заметки..."></textarea>
             </div>
             
             <input type="hidden" name="image_url" id="answerImageUrl">
@@ -128,6 +113,82 @@
     border: 1px solid #e0e0e0;
     border-radius: 4px;
     background: #fafafa;
+}
+
+/* === ПОЛЕ ОТВЕТА ДЛЯ ЗАДАНИЙ === */
+.task-answer-wrapper {
+    margin-top: 15px;
+    padding: 15px;
+    background: #f9f9f9;
+    border-radius: 8px;
+    border: 1px solid #e0e0e0;
+}
+
+.task-answer-wrapper .task-answer-editor {
+    width: 100%;
+    padding: 10px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    font-family: "Courier New", monospace;
+    font-size: 0.95em;
+    resize: vertical;
+    min-height: 100px;
+    display: block;
+}
+
+.task-answer-wrapper .task-answer-editor:focus {
+    border-color: var(--primary-green);
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(56, 142, 60, 0.1);
+}
+
+.task-answer-wrapper .task-editor-btn,
+.task-answer-wrapper .task-preview-btn {
+    font-size: 0.85em;
+    padding: 6px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.2s;
+    margin-right: 8px;
+}
+
+.task-answer-wrapper .task-editor-btn {
+    background: #e8f5e9;
+    border: 1px solid #c8e6c9;
+    color: #2e7d32;
+}
+
+.task-answer-wrapper .task-preview-btn {
+    background: #f5f5f5;
+    border: 1px solid #ddd;
+    color: #666;
+}
+
+.task-answer-wrapper .task-editor-btn:hover,
+.task-answer-wrapper .task-preview-btn:hover {
+    opacity: 0.9;
+    transform: translateY(-1px);
+}
+
+.task-answer-wrapper .task-image-upload {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    font-size: 0.9em;
+    color: #666;
+    margin-top: 8px;
+}
+
+.task-answer-wrapper .task-image-upload:hover {
+    color: var(--primary-green);
+}
+
+.task-answer-wrapper .task-image-upload img {
+    max-width: 80px;
+    max-height: 80px;
+    border-radius: 4px;
+    margin-top: 5px;
 }
 
 /* === ФОРМА ОТВЕТА === */
@@ -173,68 +234,6 @@
     cursor: pointer;
     font-size: 12px;
 }
-
-/* === ПОЛЕ ОТВЕТА ДЛЯ ЗАДАНИЙ === */
-.task-answer-wrapper {
-    margin-top: 15px;
-    padding: 15px;
-    background: #f9f9f9;
-    border-radius: 8px;
-    border: 1px solid #e0e0e0;
-}
-
-.task-answer-wrapper .task-answer-editor {
-    width: 100%;
-    padding: 10px;
-    border: 1px solid #ccc;
-    border-radius: 6px;
-    font-family: "Courier New", monospace;
-    font-size: 0.95em;
-    resize: vertical;
-    min-height: 100px;
-}
-
-.task-answer-wrapper .task-answer-editor:focus {
-    border-color: var(--primary-green);
-    outline: none;
-    box-shadow: 0 0 0 3px rgba(56, 142, 60, 0.1);
-}
-
-.task-answer-wrapper .task-editor-btn,
-.task-answer-wrapper .task-preview-btn {
-    font-size: 0.85em;
-    padding: 6px 12px;
-    border-radius: 4px;
-    cursor: pointer;
-    transition: all 0.2s;
-}
-
-.task-answer-wrapper .task-editor-btn:hover,
-.task-answer-wrapper .task-preview-btn:hover {
-    opacity: 0.9;
-    transform: translateY(-1px);
-}
-
-.task-answer-wrapper .task-image-upload {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    cursor: pointer;
-    font-size: 0.9em;
-    color: #666;
-    margin-top: 8px;
-}
-
-.task-answer-wrapper .task-image-upload:hover {
-    color: var(--primary-green);
-}
-
-.task-answer-wrapper .task-image-upload img {
-    max-width: 80px;
-    max-height: 80px;
-    border-radius: 4px;
-    margin-top: 5px;
-}
 </style>
 
 <script>
@@ -266,121 +265,169 @@ document.addEventListener('DOMContentLoaded', function() {
         adminComment.innerHTML = safeMarkdown(comment);
         renderMathJax(adminComment);
     }
+
+    // === ИНИЦИАЛИЗАЦИЯ РЕДАКТОРОВ ОТВЕТОВ ===
+    initTaskAnswerEditors();
+});
+
+// === ИНИЦИАЛИЗАЦИЯ РЕДАКТОРОВ ОТВЕТОВ ===
+function initTaskAnswerEditors() {
+    // Ищем все textarea с классом task-answer-editor
+    document.querySelectorAll('.task-answer-editor').forEach(function(textarea, index) {
+        // Добавляем уникальный ID
+        var textareaId = 'task-answer-' + index;
+        textarea.id = textareaId;
+        
+        // Находим родительский блок
+        var answerBlock = textarea.closest('.task-answer-wrapper');
+        if (answerBlock) {
+            // Сохраняем исходное содержимое
+            textarea.setAttribute('data-original-content', textarea.value);
+            
+            // Добавляем кнопки переключения
+            var previewBtn = document.createElement('button');
+            previewBtn.type = 'button';
+            previewBtn.className = 'task-preview-btn';
+            previewBtn.textContent = '👁 Просмотр';
+            answerBlock.insertBefore(previewBtn, textarea);
+            
+            // Создаём div для превью
+            var previewDiv = document.createElement('div');
+            previewDiv.className = 'task-preview-content';
+            previewDiv.style.display = 'none';
+            answerBlock.insertBefore(previewDiv, textarea);
+            
+            // Переключаем видимость
+            previewBtn.onclick = function() {
+                textarea.style.display = 'none';
+                previewDiv.style.display = 'block';
+                // Рендерим превью
+                var content = textarea.value;
+                previewDiv.innerHTML = safeMarkdown(content);
+                renderMathJax(previewDiv);
+            };
+        }
+    });
+}
+
+// === СБОР ОТВЕТОВ ПЕРЕД ОТПРАВКОЙ ===
+document.addEventListener('DOMContentLoaded', function() {
+    var form = document.getElementById('answerForm');
+    if (form) {
+        form.addEventListener('submit', function(e) {
+            var answers = [];
+            var allImages = [];
+            
+            // Собираем ответы из всех task-answer-editor
+            document.querySelectorAll('.task-answer-editor').forEach(function(textarea) {
+                var taskNum = textarea.id.replace('task-answer-', '');
+                answers.push({
+                    task: parseInt(taskNum),
+                    answer: textarea.value.trim()
+                });
+                
+                // Собираем прикрепленные изображения
+                var imageInput = textarea.closest('.task-answer-wrapper').querySelector('input[type="file"]');
+                if (imageInput && imageInput.files.length > 0) {
+                    allImages.push({
+                        task: parseInt(taskNum),
+                        file: imageInput.files[0]
+                    });
+                }
+            });
+            
+            // Собираем дополнительные заметки
+            var additionalNotes = document.getElementById('additional-notes');
+            if (additionalNotes && additionalNotes.value.trim()) {
+                answers.push({
+                    task: 0,
+                    answer: additionalNotes.value.trim()
+                });
+            }
+            
+            // Сохраняем ответы в скрытые поля
+            var answersInput = document.getElementById('task-answers');
+            if (answersInput) {
+                answersInput.value = JSON.stringify(answers);
+            }
+            
+            // Сохраняем список изображений
+            var imagesInput = document.getElementById('task-images');
+            if (imagesInput) {
+                imagesInput.value = JSON.stringify(allImages);
+            }
+            
+            // Загружаем изображения отдельно
+            if (allImages.length > 0) {
+                e.preventDefault();
+                var formData = new FormData();
+                
+                allImages.forEach(function(img) {
+                    formData.append('task_' + img.task + '_image', img.file);
+                });
+                
+                fetch('/my/trainings/{{ training.id }}/upload-images', {
+                    method: 'POST',
+                    body: formData
+                })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    if (data.urls) {
+                        // Сохраняем URL изображений
+                        var imageUrls = JSON.stringify(data.urls);
+                        document.getElementById('image_urls').value = imageUrls;
+                        form.submit();
+                    } else {
+                        alert('Ошибка загрузки изображений: ' + (data.error || 'неизвестная'));
+                    }
+                })
+                .catch(function(err) {
+                    alert('Ошибка загрузки изображений: ' + err.message);
+                });
+            }
+        });
+    }
 });
 
 // === ЗАГРУЗКА ИЗОБРАЖЕНИЙ В ОТВЕТ ===
-function handleAnswerImageSelect(input) {
+function handleAnswerImageSelect(input, taskIndex) {
     var file = input.files[0];
     if (!file) return;
 
     var reader = new FileReader();
     reader.onload = function(e) {
-        var area = document.getElementById('imagePreviewArea');
-        area.innerHTML = '<div class="image-preview-item"><img src="' + e.target.result + '"><button onclick="removeAnswerImagePreview()" class="remove-img">&times;</button></div>';
+        var area = document.getElementById('imagePreviewArea-' + taskIndex);
+        area.innerHTML = '<div class="image-preview-item"><img src="' + e.target.result + '"><button onclick="removeAnswerImagePreview(' + taskIndex + ')" class="remove-img">&times;</button></div>';
     };
     reader.readAsDataURL(file);
 
     var formData = new FormData();
     formData.append('file', file);
 
-    fetch('/my/trainings/' + {{ training.id }} + '/upload-image', {
+    fetch('/my/trainings/{{ training.id }}/upload-image', {
         method: 'POST',
         body: formData
     })
     .then(function(r) { return r.json(); })
     .then(function(data) {
         if (data.url) {
-            document.getElementById('answerImageUrl').value = data.url;
+            document.getElementById('answerImageUrl-' + taskIndex).value = data.url;
         } else {
             alert('Ошибка загрузки: ' + (data.error || 'неизвестная'));
-            removeAnswerImagePreview();
+            removeAnswerImagePreview(taskIndex);
         }
     })
     .catch(function() {
         alert('Ошибка загрузки изображения');
-        removeAnswerImagePreview();
+        removeAnswerImagePreview(taskIndex);
     });
 }
 
-function removeAnswerImagePreview() {
-    document.getElementById('imagePreviewArea').innerHTML = '';
-    document.getElementById('answerImageUrl').value = '';
+function removeAnswerImagePreview(taskIndex) {
+    var area = document.getElementById('imagePreviewArea-' + taskIndex);
+    if (area) area.innerHTML = '';
+    var input = document.getElementById('answerImageUrl-' + taskIndex);
+    if (input) input.value = '';
 }
-
-// === ИНИЦИАЛИЗАЦИЯ РЕДАКТОРОВ ОТВЕТОВ ===
-document.addEventListener('DOMContentLoaded', function() {
-    // Ищем все textarea с классом task-answer-editor
-    document.querySelectorAll('.task-answer-editor').forEach(function(textarea) {
-        // Добавляем уникальный ID
-        var textareaId = textarea.id || 'task-answer-' + Date.now() + '-' + Math.random().toString(36).substr(2, 9);
-        textarea.id = textareaId;
-        
-        // Находим родительский блок
-        var answerBlock = textarea.closest('.task-answer');
-        if (answerBlock) {
-            // Добавляем класс для стилизации
-            answerBlock.classList.add('task-answer-wrapper');
-            
-            // Добавляем кнопку переключения на просмотр
-            var previewBtn = document.createElement('button');
-            previewBtn.type = 'button';
-            previewBtn.className = 'task-preview-btn';
-            previewBtn.textContent = '👁 Просмотр';
-            previewBtn.style.cssText = 'margin-left: auto; padding: 6px 12px; background: #f5f5f5; border: 1px solid #ddd; border-radius: 4px; cursor: pointer; font-size: 0.85em;';
-            
-            // Добавляем кнопку переключения на редактор
-            var editorBtn = document.createElement('button');
-            editorBtn.type = 'button';
-            editorBtn.className = 'task-editor-btn';
-            editorBtn.textContent = '✏️ Редактор';
-            editorBtn.style.cssText = 'padding: 6px 12px; background: #e8f5e9; border: 1px solid #c8e6c9; border-radius: 4px; cursor: pointer; font-size: 0.85em;';
-            
-            // Вставляем кнопки перед textarea
-            answerBlock.insertBefore(editorBtn, textarea);
-            answerBlock.insertBefore(previewBtn, textarea);
-            
-            // Добавляем кнопку загрузки изображения
-            var fileInput = textarea.closest('label')?.querySelector('input[type="file"]') || 
-                           document.createElement('input');
-            if (!textarea.closest('label')) {
-                var fileLabel = document.createElement('label');
-                fileLabel.className = 'task-image-upload';
-                fileLabel.style.cssText = 'display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 0.9em; color: #666; margin-top: 8px;';
-                
-                var fileInput = document.createElement('input');
-                fileInput.type = 'file';
-                fileInput.accept = 'image/*';
-                fileInput.style.display = 'none';
-                fileInput.onchange = function() {
-                    if (this.files && this.files[0]) {
-                        var reader = new FileReader();
-                        reader.onload = function(e) {
-                            var img = document.createElement('img');
-                            img.src = e.target.result;
-                            img.style.cssText = 'max-width: 80px; max-height: 80px; border-radius: 4px; margin-top: 5px;';
-                            fileLabel.appendChild(img);
-                        };
-                        reader.readAsDataURL(this.files[0]);
-                    }
-                };
-                fileLabel.appendChild(fileInput);
-                answerBlock.insertBefore(fileLabel, textarea);
-            }
-            
-            // Обработчик переключения вкладок
-            editorBtn.onclick = function() {
-                textarea.style.display = 'block';
-                previewBtn.style.display = 'none';
-                textarea.focus();
-            };
-            
-            previewBtn.onclick = function() {
-                textarea.style.display = 'none';
-                previewBtn.style.display = 'block';
-                // Здесь можно добавить рендеринг превью (Markdown/LaTeX)
-            };
-        }
-    });
-});
 </script>
 {% endblock %}
