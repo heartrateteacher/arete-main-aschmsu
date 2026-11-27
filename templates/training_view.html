@@ -88,15 +88,16 @@
             <div id="taskAnswersContainer"></div>
             
             <!-- Дополнительные заметки -->
-            <div class="task-answer-wrapper" style="margin-top: 20px;">
-                <div style="margin-bottom: 10px; font-weight: 600; color: #333;">Дополнительные заметки (необязательно)</div>
+            <div class="additional-notes-wrapper" style="margin-top: 25px; padding: 20px; background: #f5f5f5; border-radius: 8px; border: 1px solid #e0e0e0;">
+                <div style="margin-bottom: 12px; font-weight: 600; color: #333; font-size: 1em;">
+                    📝 Дополнительные заметки (необязательно)
+                </div>
                 <textarea name="additional_notes" id="input-additional-notes" rows="4"
-                          placeholder="Здесь вы можете написать дополнительные комментарии или заметки..."></textarea>
+                          placeholder="Здесь вы можете написать дополнительные комментарии или заметки..."
+                          style="width: 100%; padding: 12px; border: 1px solid #ccc; border-radius: 6px; font-family: inherit; font-size: 0.95em; resize: vertical; min-height: 80px;"></textarea>
             </div>
             
-            <input type="hidden" name="image_url" id="answerImageUrl">
-            
-            <div class="form-actions" style="margin-top: 20px;">
+            <div class="form-actions" style="margin-top: 25px;">
                 <button type="submit" class="btn btn-success">Отправить ответ</button>
             </div>
         </form>
@@ -126,14 +127,15 @@
 
 .task-answer-wrapper .task-answer-editor {
     width: 100%;
-    padding: 10px;
+    padding: 12px;
     border: 1px solid #ccc;
     border-radius: 6px;
     font-family: "Courier New", monospace;
     font-size: 0.95em;
     resize: vertical;
-    min-height: 100px;
+    min-height: 120px;
     display: block;
+    box-sizing: border-box;
 }
 
 .task-answer-wrapper .task-answer-editor:focus {
@@ -145,23 +147,27 @@
 .task-answer-wrapper .task-editor-btn,
 .task-answer-wrapper .task-preview-btn {
     font-size: 0.85em;
-    padding: 6px 12px;
+    padding: 8px 14px;
     border-radius: 4px;
     cursor: pointer;
     transition: all 0.2s;
     margin-right: 8px;
+    margin-bottom: 8px;
+    display: inline-block;
 }
 
 .task-answer-wrapper .task-editor-btn {
     background: #e8f5e9;
     border: 1px solid #c8e6c9;
     color: #2e7d32;
+    font-weight: 600;
 }
 
 .task-answer-wrapper .task-preview-btn {
     background: #f5f5f5;
     border: 1px solid #ddd;
     color: #666;
+    font-weight: 600;
 }
 
 .task-answer-wrapper .task-editor-btn:hover,
@@ -177,11 +183,16 @@
     cursor: pointer;
     font-size: 0.9em;
     color: #666;
-    margin-top: 8px;
+    margin-top: 10px;
+    padding: 8px;
+    background: #f0f0f0;
+    border-radius: 4px;
+    transition: all 0.2s;
 }
 
 .task-answer-wrapper .task-image-upload:hover {
     color: var(--primary-green);
+    background: #e8f5e9;
 }
 
 .task-answer-wrapper .task-image-upload img {
@@ -189,6 +200,41 @@
     max-height: 80px;
     border-radius: 4px;
     margin-top: 5px;
+}
+
+.task-preview-content {
+    line-height: 1.7;
+    font-size: 0.95em;
+    padding: 10px;
+    background: #fafafa;
+    border-radius: 4px;
+    border: 1px solid #e0e0e0;
+}
+
+/* === ДОПОЛНИТЕЛЬНЫЕ ЗАМЕТКИ === */
+.additional-notes-wrapper {
+    padding: 20px;
+    background: #f5f5f5;
+    border-radius: 8px;
+    border: 1px solid #e0e0e0;
+}
+
+.additional-notes-wrapper textarea {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    font-family: inherit;
+    font-size: 0.95em;
+    resize: vertical;
+    min-height: 80px;
+    box-sizing: border-box;
+}
+
+.additional-notes-wrapper textarea:focus {
+    border-color: var(--primary-green);
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(56, 142, 60, 0.1);
 }
 
 /* === ФОРМА ОТВЕТА === */
@@ -266,47 +312,115 @@ document.addEventListener('DOMContentLoaded', function() {
         renderMathJax(adminComment);
     }
 
-    // === ИНИЦИАЛИЗАЦИЯ РЕДАКТОРОВ ОТВЕТОВ ===
-    initTaskAnswerEditors();
+    // === ДОБАВЛЕНИЕ ПОЛЕЙ ОТВЕТА ПОД КАЖДЫМ ЗАДАНИЕМ ===
+    addTaskAnswerFields();
 });
 
-// === ИНИЦИАЛИЗАЦИЯ РЕДАКТОРОВ ОТВЕТОВ ===
-function initTaskAnswerEditors() {
-    // Ищем все textarea с классом task-answer-editor
-    document.querySelectorAll('.task-answer-editor').forEach(function(textarea, index) {
-        // Добавляем уникальный ID
-        var textareaId = 'task-answer-' + index;
-        textarea.id = textareaId;
+// === ДОБАВЛЕНИЕ ПОЛЕЙ ОТВЕТА ПОД КАЖДЫМ ЗАДАНИЕМ ===
+function addTaskAnswerFields() {
+    var taskCards = document.querySelectorAll('.task-card');
+    var taskAnswersContainer = document.getElementById('taskAnswersContainer');
+    
+    if (!taskCards.length) {
+        // Если task-card не найдены, пробуем найти по task-number
+        taskCards = document.querySelectorAll('.task-number');
+    }
+    
+    taskCards.forEach(function(taskCard, index) {
+        var taskNum = index + 1;
         
-        // Находим родительский блок
-        var answerBlock = textarea.closest('.task-answer-wrapper');
-        if (answerBlock) {
-            // Сохраняем исходное содержимое
-            textarea.setAttribute('data-original-content', textarea.value);
-            
-            // Добавляем кнопки переключения
-            var previewBtn = document.createElement('button');
-            previewBtn.type = 'button';
-            previewBtn.className = 'task-preview-btn';
-            previewBtn.textContent = '👁 Просмотр';
-            answerBlock.insertBefore(previewBtn, textarea);
-            
-            // Создаём div для превью
-            var previewDiv = document.createElement('div');
-            previewDiv.className = 'task-preview-content';
+        // Создаём wrapper для ответа
+        var answerWrapper = document.createElement('div');
+        answerWrapper.className = 'task-answer-wrapper';
+        
+        // Создаём textarea
+        var textarea = document.createElement('textarea');
+        textarea.className = 'task-answer-editor';
+        textarea.id = 'task-answer-' + taskNum;
+        textarea.name = 'task_' + taskNum + '_answer';
+        textarea.placeholder = 'Введите ваше решение для задания ' + taskNum + '...';
+        textarea.rows = 6;
+        
+        // Создаём кнопки переключения
+        var editorBtn = document.createElement('button');
+        editorBtn.type = 'button';
+        editorBtn.className = 'task-editor-btn';
+        editorBtn.textContent = '✏️ Редактор';
+        
+        var previewBtn = document.createElement('button');
+        previewBtn.type = 'button';
+        previewBtn.className = 'task-preview-btn';
+        previewBtn.textContent = '👁 Просмотр';
+        
+        // Создаём div для превью
+        var previewDiv = document.createElement('div');
+        previewDiv.className = 'task-preview-content';
+        previewDiv.style.display = 'none';
+        
+        // Создаём кнопку загрузки изображения
+        var fileLabel = document.createElement('label');
+        fileLabel.className = 'task-image-upload';
+        fileLabel.innerHTML = '<span>📎 Прикрепить изображение</span>';
+        
+        var fileInput = document.createElement('input');
+        fileInput.type = 'file';
+        fileInput.accept = 'image/*';
+        fileInput.style.display = 'none';
+        fileInput.onchange = function() {
+            if (this.files && this.files[0]) {
+                var reader = new FileReader();
+                reader.onload = function(e) {
+                    var img = document.createElement('img');
+                    img.src = e.target.result;
+                    img.style.cssText = 'max-width: 80px; max-height: 80px; border-radius: 4px; margin-top: 5px;';
+                    fileLabel.appendChild(img);
+                };
+                reader.readAsDataURL(this.files[0]);
+            }
+        };
+        
+        // Создаём скрытый input для URL изображения
+        var hiddenInput = document.createElement('input');
+        hiddenInput.type = 'hidden';
+        hiddenInput.name = 'task_' + taskNum + '_image_url';
+        hiddenInput.id = 'task_' + taskNum + '_image_url';
+        
+        // Добавляем элементы в wrapper
+        answerWrapper.appendChild(editorBtn);
+        answerWrapper.appendChild(previewBtn);
+        answerWrapper.appendChild(textarea);
+        answerWrapper.appendChild(previewDiv);
+        answerWrapper.appendChild(fileLabel);
+        answerWrapper.appendChild(hiddenInput);
+        
+        // Добавляем кнопку загрузки изображения
+        var uploadBtn = document.createElement('button');
+        uploadBtn.type = 'button';
+        uploadBtn.className = 'task-upload-btn';
+        uploadBtn.textContent = 'Загрузить';
+        uploadBtn.style.cssText = 'padding: 6px 12px; background: #e3f2fd; border: 1px solid #90caf9; border-radius: 4px; cursor: pointer; font-size: 0.85em; margin-left: 8px;';
+        uploadBtn.onclick = function() {
+            fileInput.click();
+        };
+        fileLabel.appendChild(uploadBtn);
+        
+        taskAnswersContainer.appendChild(answerWrapper);
+        
+        // Обработчик переключения вкладок
+        editorBtn.onclick = function() {
+            textarea.style.display = 'block';
             previewDiv.style.display = 'none';
-            answerBlock.insertBefore(previewDiv, textarea);
-            
-            // Переключаем видимость
-            previewBtn.onclick = function() {
-                textarea.style.display = 'none';
-                previewDiv.style.display = 'block';
-                // Рендерим превью
-                var content = textarea.value;
-                previewDiv.innerHTML = safeMarkdown(content);
-                renderMathJax(previewDiv);
-            };
-        }
+            textarea.focus();
+        };
+        
+        previewBtn.onclick = function() {
+            textarea.style.display = 'none';
+            previewDiv.style.display = 'block';
+            // Рендерим превью
+            var content = textarea.value;
+            previewDiv.innerHTML = safeMarkdown(content);
+            renderMathJax(previewDiv);
+        };
     });
 }
 
@@ -326,18 +440,18 @@ document.addEventListener('DOMContentLoaded', function() {
                     answer: textarea.value.trim()
                 });
                 
-                // Собираем прикрепленные изображения
-                var imageInput = textarea.closest('.task-answer-wrapper').querySelector('input[type="file"]');
-                if (imageInput && imageInput.files.length > 0) {
+                // Собираем URL изображений
+                var imageInput = document.getElementById('task_' + taskNum + '_image_url');
+                if (imageInput && imageInput.value) {
                     allImages.push({
                         task: parseInt(taskNum),
-                        file: imageInput.files[0]
+                        url: imageInput.value
                     });
                 }
             });
             
             // Собираем дополнительные заметки
-            var additionalNotes = document.getElementById('additional-notes');
+            var additionalNotes = document.getElementById('input-additional-notes');
             if (additionalNotes && additionalNotes.value.trim()) {
                 answers.push({
                     task: 0,
@@ -347,87 +461,30 @@ document.addEventListener('DOMContentLoaded', function() {
             
             // Сохраняем ответы в скрытые поля
             var answersInput = document.getElementById('task-answers');
-            if (answersInput) {
-                answersInput.value = JSON.stringify(answers);
+            if (!answersInput) {
+                answersInput = document.createElement('input');
+                answersInput.type = 'hidden';
+                answersInput.name = 'task-answers';
+                answersInput.id = 'task-answers';
+                form.appendChild(answersInput);
             }
+            answersInput.value = JSON.stringify(answers);
             
-            // Сохраняем список изображений
+            // Сохраняем URL изображений
             var imagesInput = document.getElementById('task-images');
-            if (imagesInput) {
-                imagesInput.value = JSON.stringify(allImages);
+            if (!imagesInput) {
+                imagesInput = document.createElement('input');
+                imagesInput.type = 'hidden';
+                imagesInput.name = 'task-images';
+                imagesInput.id = 'task-images';
+                form.appendChild(imagesInput);
             }
+            imagesInput.value = JSON.stringify(allImages);
             
-            // Загружаем изображения отдельно
-            if (allImages.length > 0) {
-                e.preventDefault();
-                var formData = new FormData();
-                
-                allImages.forEach(function(img) {
-                    formData.append('task_' + img.task + '_image', img.file);
-                });
-                
-                fetch('/my/trainings/{{ training.id }}/upload-images', {
-                    method: 'POST',
-                    body: formData
-                })
-                .then(function(r) { return r.json(); })
-                .then(function(data) {
-                    if (data.urls) {
-                        // Сохраняем URL изображений
-                        var imageUrls = JSON.stringify(data.urls);
-                        document.getElementById('image_urls').value = imageUrls;
-                        form.submit();
-                    } else {
-                        alert('Ошибка загрузки изображений: ' + (data.error || 'неизвестная'));
-                    }
-                })
-                .catch(function(err) {
-                    alert('Ошибка загрузки изображений: ' + err.message);
-                });
-            }
+            // Отправляем форму
+            form.submit();
         });
     }
 });
-
-// === ЗАГРУЗКА ИЗОБРАЖЕНИЙ В ОТВЕТ ===
-function handleAnswerImageSelect(input, taskIndex) {
-    var file = input.files[0];
-    if (!file) return;
-
-    var reader = new FileReader();
-    reader.onload = function(e) {
-        var area = document.getElementById('imagePreviewArea-' + taskIndex);
-        area.innerHTML = '<div class="image-preview-item"><img src="' + e.target.result + '"><button onclick="removeAnswerImagePreview(' + taskIndex + ')" class="remove-img">&times;</button></div>';
-    };
-    reader.readAsDataURL(file);
-
-    var formData = new FormData();
-    formData.append('file', file);
-
-    fetch('/my/trainings/{{ training.id }}/upload-image', {
-        method: 'POST',
-        body: formData
-    })
-    .then(function(r) { return r.json(); })
-    .then(function(data) {
-        if (data.url) {
-            document.getElementById('answerImageUrl-' + taskIndex).value = data.url;
-        } else {
-            alert('Ошибка загрузки: ' + (data.error || 'неизвестная'));
-            removeAnswerImagePreview(taskIndex);
-        }
-    })
-    .catch(function() {
-        alert('Ошибка загрузки изображения');
-        removeAnswerImagePreview(taskIndex);
-    });
-}
-
-function removeAnswerImagePreview(taskIndex) {
-    var area = document.getElementById('imagePreviewArea-' + taskIndex);
-    if (area) area.innerHTML = '';
-    var input = document.getElementById('answerImageUrl-' + taskIndex);
-    if (input) input.value = '';
-}
 </script>
 {% endblock %}
