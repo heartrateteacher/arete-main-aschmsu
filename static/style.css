@@ -78,8 +78,8 @@ h2 { font-size: 1.75rem; margin-bottom: 1.5rem; }
 .main-header {
     background-color: var(--primary-green);
     color: white;
-    padding: 0 30px;
-    height: 70px;
+    padding: 0 25px;
+    height: 80px;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -88,39 +88,89 @@ h2 { font-size: 1.75rem; margin-bottom: 1.5rem; }
     box-shadow: 0 4px 12px rgba(0,0,0,0.08);
 }
 
-.header-logo {
+/* === ЦЕНТР ШАПКИ: ЛОГО + ПЕРЕКЛЮЧАТЕЛЬ === */
+.header-center {
     position: absolute;
     left: 50%;
     transform: translateX(-50%);
-    font-size: 26px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    z-index: 1;
+}
+
+.header-logo {
+    font-size: 34px;
     font-weight: 800;
     color: white;
-    letter-spacing: 2px;
+    letter-spacing: 3px;
     text-transform: uppercase;
+    text-decoration: none;
+    line-height: 1;
 }
 .header-logo:hover { color: rgba(255,255,255,0.9); }
 
-.header-left, .header-right { display: flex; align-items: center; gap: 15px; z-index: 1; }
+/* Зеркальная последняя Е */
+.logo-flip {
+    display: inline-block;
+    transform: scaleX(-1);
+}
+
+/* === ПЕРЕКЛЮЧАТЕЛЬ РЕЖИМОВ В ШАПКЕ === */
+.mode-switch-header {
+    display: flex;
+    align-items: center;
+    background: rgba(255, 255, 255, 0.15);
+    border-radius: 20px;
+    padding: 2px;
+    gap: 2px;
+}
+
+.mode-switch-header a {
+    padding: 3px 14px;
+    border-radius: 18px;
+    font-size: 0.72em;
+    color: rgba(255, 255, 255, 0.7);
+    text-decoration: none;
+    font-weight: 600;
+    transition: var(--transition);
+    letter-spacing: 0.3px;
+}
+
+.mode-switch-header a:hover {
+    color: rgba(255, 255, 255, 0.95);
+}
+
+.mode-switch-header a.active {
+    background: white;
+    color: var(--primary-green);
+    font-weight: 700;
+}
+
+.header-left, .header-right { display: flex; align-items: center; gap: 8px; z-index: 2; }
 
 .header-btn {
-    background: rgba(255,255,255,0.15);
+    background: rgba(255,255,255,0.12);
     color: white;
-    padding: 10px 20px;
-    border-radius: 8px;
+    padding: 7px 14px;
+    border-radius: 6px;
     text-decoration: none;
-    font-size: 15px;
+    font-size: 13px;
     font-weight: 500;
     border: 1px solid transparent;
     transition: var(--transition);
+    white-space: nowrap;
 }
-.header-btn:hover { background: rgba(255,255,255,0.25); color: white; }
+.header-btn:hover { background: rgba(255,255,255,0.22); color: white; }
 .header-btn.active { background: white; color: var(--primary-green); font-weight: 600; }
 
 .menu-toggle { display: none; font-size: 24px; cursor: pointer; color: white; padding: 5px; }
 .icon-user { width: 26px; height: 26px; fill: white; vertical-align: middle; }
 
-/* Шапка чата*/
-/* Шапка */
+/* ============================================
+   ШАПКА ЧАТА
+   ============================================ */
 .chat-top-bar { 
     display: flex; 
     flex-direction: column; 
@@ -129,7 +179,6 @@ h2 { font-size: 1.75rem; margin-bottom: 1.5rem; }
     padding: 0 0 12px 0;
 }
 
-/* Первая строка: навигация */
 .chat-nav-row { 
     display: flex; 
     justify-content: space-between; 
@@ -148,7 +197,6 @@ h2 { font-size: 1.75rem; margin-bottom: 1.5rem; }
     color: var(--primary-green); 
 }
 
-/* Вторая строка: действия */
 .chat-actions-row { 
     display: flex; 
     gap: 8px; 
@@ -160,7 +208,6 @@ h2 { font-size: 1.75rem; margin-bottom: 1.5rem; }
     min-width: 200px;
 }
 
-/* Название чата */
 .chat-title-area {
     margin: 10px 0 15px 0;
 }
@@ -183,7 +230,6 @@ h2 { font-size: 1.75rem; margin-bottom: 1.5rem; }
     background: transparent; 
 }
 
-/* Зона ввода */
 .chat-input-area { 
     background: white; 
     border: 1px solid #ddd; 
@@ -254,7 +300,6 @@ h2 { font-size: 1.75rem; margin-bottom: 1.5rem; }
     border-radius: 8px; 
     font-size: 0.95em; 
 }
-
 
 
 /* ============================================
@@ -513,10 +558,12 @@ h2 { font-size: 1.75rem; margin-bottom: 1.5rem; }
    АДАПТИВНОСТЬ (МОБИЛЬНЫЕ)
    ============================================ */
 @media (max-width: 768px) {
-    .container { margin: 0; padding: 5px; border-radius: 0; box-shadow: none; min-height: calc(100vh - 70px); }
+    .container { margin: 0; padding: 5px; border-radius: 0; box-shadow: none; min-height: calc(100vh - 80px); }
     .header-btn { display: none; }
     .menu-toggle { display: block; }
-    .header-logo { font-size: 22px; }
+    .header-logo { font-size: 26px; letter-spacing: 2px; }
+    .mode-switch-header { display: none; }
+    .main-header { height: 70px; padding: 0 15px; }
 }
 
 /* ============================================
