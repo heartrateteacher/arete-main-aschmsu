@@ -49,15 +49,8 @@
             {% endif %}
         </div>
 
-        <div>
-            <a href="/" class="header-logo">АРЕТЕ</a>
-            <div class="mode-switch">
-                <span class="mode-label">Режим:</span>
-                <a href="/switch_mode/teacher" class="{% if current_mode == 'teacher' %}active{% endif %}">Учитель</a>
-                <a href="/switch_mode/student" class="{% if current_mode == 'student' %}active{% endif %}">Ученик</a>
-            </div>
-        </div>
-        
+        <a href="/" class="header-logo">АРЕТЕ</a>
+       
         <div class="header-right">
             {% if current_user.is_authenticated %}
             <div class="dropdown-wrapper">
