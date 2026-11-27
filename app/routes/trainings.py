@@ -32,7 +32,7 @@ def unsubscribe(series_id):
 @trainings_bp.route('/api/trainings/series/<int:series_id>/recent')
 @login_required
 def get_recent_trainings(series_id):
-    """Возвращает последние 3 опубликованные тренировки серии (превью)."""
+    """Возвращает последние 3 опубликованные тренировки серии (ТОЛЬКО УСЛОВИЯ)."""
     import re as re_module
     conn = get_db()
     cursor = conn.cursor()
@@ -47,16 +47,24 @@ def get_recent_trainings(series_id):
     
     result = []
     for r in rows:
-        # Извлекаем текст из HTML для превью
-        text = re_module.sub(r'<[^>]+>', ' ', r['content'] or '')
+        # Извлекаем только условие (без task-answer-editor)
+        content = r['content'] or ''
+        
+        # Удаляем task-answer-editor и связанные элементы
+        content = re_module.sub(r'<textarea[^>]*>.*?</textarea>', '', content, flags=re.DOTALL)
+        content = re_module.sub(r'<div[^>]*class="task-answer-wrapper"[^>]*>.*?</div>', '', content, flags=re.DOTALL)
+        content = re_module.sub(r'<button[^>]*class="task-.*?btn".*?</button>', '', content, flags=re.DOTALL)
+        
+        # Извлекаем текст для превью
+        text = re_module.sub(r'<[^>]+>', ' ', content)
         text = re_module.sub(r'\s+', ' ', text).strip()
-        # Обрезаем до 250 символов
         preview = text[:250] + '…' if len(text) > 250 else text
+        
         result.append({
             'id': r['id'],
             'preview': preview,
             'publish_date': r['publish_date'].strftime('%d.%m.%Y') if r['publish_date'] else '',
-            'content': r['content']  # <--- Добавляем контент для рендеринга
+            'content': content  # Очищенный контент без полей ответа
         })
     return jsonify(result)
 
@@ -94,51 +102,53 @@ def submit_training(training_id):
     if training['series_id'] not in subs:
         return "Вы не подписаны на эту серию", 403
 
-    answer = request.form.get('answer', '')
+    # Собираем все ответы из task-answers
+    task_answers_str = request.form.get('task-answers', '[]')
+    try:
+        task_answers = json.loads(task_answers_str)
+    except:
+        task_answers = []
+    
+    # Формируем общий ответ
+    answer_parts = []
+    for ans in task_answers:
+        if ans.get('answer'):
+            answer_parts.append(f"Задание {ans.get('task', '?')}: {ans['answer']}")
+    
+    answer = '\n\n'.join(answer_parts) if answer_parts else ''
+    
+    # Загружаем изображения
+    image_url = None
+    image_urls_str = request.form.get('image_urls', '[]')
+    try:
+        image_urls = json.loads(image_urls_str)
+        if image_urls:
+            # Берём первое изображение или объединяем
+            image_url = image_urls.get(0, {}).get('url') if isinstance(image_urls, list) else None
+    except:
+        pass
+    
     if answer:
         answer = answer.replace('\x00', '')
 
-    image_url = request.form.get('image_url')
-    if image_url:
-        image_url = image_url.replace('\x00', '')
-
-    # Парсим ответы интерактивных заданий
-    interactive_answers = None
-    ia_str = request.form.get('interactive_answers', '')
-    if ia_str:
-        try:
-            interactive_answers = json.loads(ia_str)
-        except:
-            interactive_answers = None
-
-    response_id = save_training_response(training_id, current_user.id, answer, image_url, interactive_answers)
+    response_id = save_training_response(training_id, current_user.id, answer, image_url)
 
     # === ИИ-ПРОВЕРКА ===
     training_text = re.sub('<[^>]+>', ' ', training['content'])
     training_text = training_text[:3000]
-
-    # Контекст интерактивных заданий
-    interactive_context = ""
-    if interactive_answers:
-        interactive_context = "\n\nРезультаты интерактивных заданий:\n"
-        for i, ans in enumerate(interactive_answers):
-            status = "верно" if ans.get('correct') else "неверно"
-            interactive_context += f"Задание {i+1} ({ans.get('type','')}): {status} — ответ: {ans.get('answer', 'нет')}\n"
 
     system_prompt = f"""Ты строгий учитель. Проверь ответ ученика на тренировку.
 Тренировка:
 {training_text}
 
 Ответ ученика:
-{answer if answer else 'Текст отсутствует' + (' (прикреплено изображение)' if image_url else '')}
-{interactive_context}
+{answer if answer else 'Текст отсутствует'}
 
 Оцени ответ по 10-балльной шкале и дай краткий комментарий с разбором ошибок. 
 Верни результат строго в формате:
 ОЦЕНКА: X/10
 КОММЕНТАРИЙ: Твой комментарий..."""
 
-    # Vision API если есть изображение
     if image_url:
         user_content = [
             {"type": "text", "text": f"Проверь ответ ученика на тренировку.\n\nОтвет: {answer if answer else 'Текст отсутствует, решение на изображении.'}"},
@@ -165,6 +175,30 @@ def submit_training(training_id):
 
     update_response_ai_check(response_id, ai_score, ai_comment)
     return redirect(f'/my/trainings/{training_id}')
+
+# === ЗАГРУЗКА НЕСКОЛЬКИХ ИЗОБРАЖЕНИЙ ===
+@trainings_bp.route('/my/trainings/<int:training_id>/upload-images', methods=['POST'])
+@login_required
+def upload_training_images(training_id):
+    import uuid
+    from app.models.storage import allowed_file, upload_image_to_storage
+    
+    urls = []
+    
+    for key in request.files:
+        if key.startswith('task_') and key.endswith('_image'):
+            file = request.files[key]
+            if file and file.filename != '':
+                if not allowed_file(file.filename):
+                    continue
+                
+                ext = file.filename.rsplit('.', 1)[1] if '.' in file.filename else 'png'
+                filename = f"training-{uuid.uuid4().hex[:8]}.{ext}"
+                url = upload_image_to_storage(file.read(), filename, file.content_type or 'image/png')
+                if url:
+                    urls.append({'url': url})
+    
+    return jsonify({'urls': urls})
     
 # === МОИ ПРОВЕРКИ ===
 
