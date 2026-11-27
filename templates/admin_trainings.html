@@ -22,8 +22,11 @@
             {% if s.description %}<p class="card-info-text">{{ s.description[:100] }}{% if s.description|length > 100 %}...{% endif %}</p>{% endif %}
             <p class="card-info-text">Тренировок: {{ s.training_count }} · Подписчиков: {{ s.subscriber_count }}</p>
         </a>
-        <button onclick="openDeleteModal({{ s.id }}, {{ s.name|tojson|safe }}, {{ s.training_count }}, {{ s.subscriber_count }})" 
-                class="btn-delete-series" 
+        <button class="btn-delete-series" 
+                data-series-id="{{ s.id }}"
+                data-series-name="{{ s.name }}"
+                data-training-count="{{ s.training_count }}"
+                data-sub-count="{{ s.subscriber_count }}"
                 title="Удалить серию">🗑</button>
     </div>
     {% endfor %}
@@ -70,17 +73,14 @@
 .series-admin-card {
     transition: var(--transition);
 }
-
 .series-admin-card:hover {
     border-color: var(--primary-green);
     box-shadow: 0 8px 20px rgba(0,0,0,0.08);
     transform: translateY(-4px);
 }
-
 .series-admin-card:hover .btn-delete-series {
     opacity: 1;
 }
-
 .btn-delete-series {
     position: absolute;
     top: 12px;
@@ -96,7 +96,6 @@
     z-index: 10;
     opacity: 0.5;
 }
-
 .btn-delete-series:hover {
     background: #ef5350;
     border-color: #c62828;
@@ -107,6 +106,22 @@
 </style>
 
 <script>
+// Делегирование клика для кнопок удаления
+document.addEventListener('click', function(e) {
+    var btn = e.target.closest('.btn-delete-series');
+    if (!btn) return;
+    
+    e.preventDefault();
+    e.stopPropagation();
+    
+    openDeleteModal(
+        btn.getAttribute('data-series-id'),
+        btn.getAttribute('data-series-name'),
+        btn.getAttribute('data-training-count'),
+        btn.getAttribute('data-sub-count')
+    );
+});
+
 function openDeleteModal(seriesId, seriesName, trainingCount, subCount) {
     document.getElementById('deleteSeriesName').textContent = seriesName;
     document.getElementById('deleteTrainingsCount').textContent = 'Тренировок: ' + trainingCount;
