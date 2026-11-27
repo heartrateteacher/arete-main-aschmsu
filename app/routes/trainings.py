@@ -119,12 +119,11 @@ def submit_training(training_id):
     
     # Загружаем изображения
     image_url = None
-    image_urls_str = request.form.get('image_urls', '[]')
+    images_str = request.form.get('task-images', '[]')
     try:
-        image_urls = json.loads(image_urls_str)
-        if image_urls:
-            # Берём первое изображение или объединяем
-            image_url = image_urls.get(0, {}).get('url') if isinstance(image_urls, list) else None
+        images = json.loads(images_str)
+        if images and len(images) > 0:
+            image_url = images[0].get('url')
     except:
         pass
     
