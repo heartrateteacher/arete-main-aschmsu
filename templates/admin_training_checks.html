@@ -38,6 +38,27 @@
         {% endif %}
     </div>
 
+    <!-- Интерактивные ответы -->
+    {% if r.interactive_answers %}
+    <div style="margin-top: 15px;">
+        <strong>Результаты интерактивных заданий:</strong>
+        <ul style="list-style: none; padding: 0; margin-top: 8px;">
+        {% for ans in r.interactive_answers %}
+            <li style="padding: 6px 0; border-bottom: 1px solid #eee; font-size: 0.9em;">
+                {% if ans.correct %}
+                    <span style="color: #4caf50; font-weight: bold;">✓</span>
+                {% else %}
+                    <span style="color: #f44336; font-weight: bold;">✗</span>
+                {% endif %}
+                Задание {{ loop.index }} 
+                {% if ans.type %}<span style="color: #666;">({{ ans.type }})</span>{% endif %}:
+                <code style="background: #f5f5f5; padding: 2px 6px; border-radius: 3px;">{{ ans.answer }}</code>
+            </li>
+        {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+
     <!-- Оценка ИИ (если есть) -->
     {% if r.ai_score or r.ai_comment %}
     <div style="margin-top: 15px; padding: 15px; background: #e8f5e9; border-radius: 8px;">
@@ -91,6 +112,7 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+    // === Рендеринг контента тренировок и ответов ===
     {% for r in responses %}
     var trainDiv = document.getElementById('trainingContent-{{ r.id }}');
     if (trainDiv) {
@@ -119,6 +141,179 @@ document.addEventListener('DOMContentLoaded', function() {
         renderMathJax(adminDiv);
     }
     {% endfor %}
+
+    // === Делаем интерактивные задания read-only ===
+    document.querySelectorAll('.interactive-task').forEach(function(task) {
+        task.classList.add('task-locked');
+        
+        // Скрываем кнопки проверки (поддерживаем оба формата — старый и новый)
+        var btn = task.querySelector('.task-check-btn, [onclick*="checkMCQ"], [onclick*="checkTask"]');
+        if (btn) btn.style.display = 'none';
+        
+        // Парсим data-task (новый формат) или data-type/data-correct (старый)
+        var taskData = null;
+        var taskStr = task.getAttribute('data-task');
+        
+        if (taskStr) {
+            taskStr = taskStr.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+            try {
+                taskData = JSON.parse(taskStr);
+            } catch(e) {
+                console.error('data-task parse error:', e);
+            }
+        }
+        
+        // Fallback на старый формат MCQ
+        if (!taskData) {
+            var oldType = task.getAttribute('data-type');
+            if (oldType === 'mcq') {
+                var correct = task.getAttribute('data-correct') || '';
+                taskData = {
+                    type: 'mcq',
+                    correct: correct.split(',').map(function(s) { return s.trim(); }),
+                    multiple: correct.split(',').length > 1
+                };
+            }
+        }
+        
+        if (!taskData) return;
+        
+        // Подсвечиваем правильные ответы в зависимости от типа
+        switch(taskData.type) {
+            case 'mcq':
+                // MCQ — подсвечиваем правильные варианты
+                (taskData.correct || []).forEach(function(idx) {
+                    var li = task.querySelector('li[data-index="' + idx + '"]');
+                    if (li) li.classList.add('correct-answer');
+                });
+                break;
+                
+            case 'fill':
+                // Fill — показываем правильный ответ в результате
+                var fillResult = task.querySelector('.task-result');
+                if (fillResult && taskData.acceptable && taskData.acceptable.length > 0) {
+                    fillResult.innerHTML = '<span style="color: #2e7d32; font-weight: 600;">Правильный ответ: ' + taskData.acceptable[0] + '</span>';
+                }
+                break;
+                
+            case 'numeric':
+                // Numeric — показываем правильное число
+                var numericResult = task.querySelector('.task-result');
+                if (numericResult && taskData.correct !== undefined) {
+                    var tolerance = taskData.tolerance || 0;
+                    var tolStr = tolerance > 0 ? ' (±' + tolerance + ')' : '';
+                    numericResult.innerHTML = '<span style="color: #2e7d32; font-weight: 600;">Правильный ответ: ' + taskData.correct + tolStr + '</span>';
+                }
+                break;
+                
+            case 'match':
+                // Match — подсвечиваем правильные пары в select'ах
+                var pairs = taskData.pairs || [];
+                var selects = task.querySelectorAll('.match-select');
+                selects.forEach(function(sel, i) {
+                    if (pairs[i]) {
+                        var correctValue = pairs[i][1];
+                        // Добавляем правильный ответ, если его нет в вариантах
+                        var exists = false;
+                        sel.querySelectorAll('option').forEach(function(opt) {
+                            if (opt.value === correctValue) exists = true;
+                        });
+                        if (!exists) {
+                            var opt = document.createElement('option');
+                            opt.value = correctValue;
+                            opt.textContent = correctValue;
+                            opt.style.color = '#2e7d32';
+                            sel.appendChild(opt);
+                        }
+                        // Устанавливаем правильное значение
+                        sel.value = correctValue;
+                        sel.classList.add('correct');
+                        sel.disabled = true;
+                    }
+                });
+                break;
+                
+            case 'order':
+                // Order — выстраиваем в правильном порядке
+                var correctOrder = taskData.correct || [];
+                var list = task.querySelector('.order-list');
+                if (list) {
+                    var items = Array.from(list.children);
+                    // Сортируем по правильному порядку
+                    items.sort(function(a, b) {
+                        var aIdx = correctOrder.indexOf(a.getAttribute('data-value'));
+                        var bIdx = correctOrder.indexOf(b.getAttribute('data-value'));
+                        return aIdx - bIdx;
+                    });
+                    // Перемещаем элементы в правильном порядке
+                    items.forEach(function(item) {
+                        list.appendChild(item);
+                        item.classList.add('correct');
+                        // Блокируем кнопки перемещения
+                        var upBtn = item.querySelector('.order-up');
+                        var downBtn = item.querySelector('.order-down');
+                        if (upBtn) upBtn.style.display = 'none';
+                        if (downBtn) downBtn.style.display = 'none';
+                    });
+                }
+                break;
+                
+            case 'categorize':
+                // Categorize — распределяем по правильным категориям
+                var items = taskData.items || {};
+                var boxes = task.querySelectorAll('.category-box');
+                var pool = task.querySelector('.category-pool');
+                
+                // Очищаем все drop-зоны
+                boxes.forEach(function(box) {
+                    var drop = box.querySelector('.category-drop');
+                    if (drop) drop.innerHTML = '';
+                });
+                
+                // Распределяем элементы по правильным категориям
+                Object.keys(items).forEach(function(value) {
+                    var correctCategory = items[value];
+                    var box = task.querySelector('.category-box[data-category="' + correctCategory + '"]');
+                    if (box) {
+                        var drop = box.querySelector('.category-drop');
+                        if (drop) {
+                            var placed = document.createElement('div');
+                            placed.className = 'category-placed-item correct';
+                            placed.textContent = value;
+                            placed.setAttribute('data-value', value);
+                            drop.appendChild(placed);
+                        }
+                    }
+                });
+                
+                // Очищаем pool
+                if (pool) pool.innerHTML = '';
+                
+                // Подсвечиваем коробки
+                boxes.forEach(function(box) {
+                    box.classList.add('correct-drop');
+                });
+                break;
+        }
+    });
 });
 </script>
+
+<style>
+.interactive-task.task-locked .task-options li,
+.interactive-task.task-locked .task-input,
+.interactive-task.task-locked .match-select,
+.interactive-task.task-locked .category-item,
+.interactive-task.task-locked .order-up,
+.interactive-task.task-locked .order-down {
+    pointer-events: none;
+    cursor: default;
+}
+
+.task-options li.correct-answer {
+    background: #c8e6c9 !important;
+    border-color: #4caf50 !important;
+}
+</style>
+
 {% endblock %}
