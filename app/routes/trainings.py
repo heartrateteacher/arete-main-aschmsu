@@ -117,20 +117,24 @@ def submit_training(training_id):
     
     answer = '\n\n'.join(answer_parts) if answer_parts else ''
     
-    # Загружаем изображения
-    image_url = None
+    # Собираем ВСЕ URL изображений
+    image_urls = []
     images_str = request.form.get('task-images', '[]')
     try:
-        images = json.loads(images_str)
-        if images and len(images) > 0:
-            image_url = images[0].get('url')
+        images_data = json.loads(images_str)
+        for img in images_data:
+            if img.get('url'):
+                image_urls.append(img['url'])
     except:
         pass
     
     if answer:
         answer = answer.replace('\x00', '')
 
-    response_id = save_training_response(training_id, current_user.id, answer, image_url)
+    # Сохраняем изображения как JSON-строку
+    image_url_str = json.dumps(image_urls) if image_urls else None
+
+    response_id = save_training_response(training_id, current_user.id, answer, image_url_str)
 
     # === ИИ-ПРОВЕРКА ===
     training_text = re.sub('<[^>]+>', ' ', training['content'])
@@ -148,11 +152,14 @@ def submit_training(training_id):
 ОЦЕНКА: X/10
 КОММЕНТАРИЙ: Твой комментарий..."""
 
-    if image_url:
+    if image_urls:
+        # Формируем контент со ВСЕМИ изображениями
         user_content = [
-            {"type": "text", "text": f"Проверь ответ ученика на тренировку.\n\nОтвет: {answer if answer else 'Текст отсутствует, решение на изображении.'}"},
-            {"type": "image_url", "image_url": {"url": image_url}}
+            {"type": "text", "text": f"Проверь ответ ученика на тренировку.\n\nОтвет: {answer if answer else 'Текст отсутствует, решение на изображениях.'}"}
         ]
+        for url in image_urls:
+            user_content.append({"type": "image_url", "image_url": {"url": url}})
+        
         messages = [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_content}
