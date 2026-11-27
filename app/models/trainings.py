@@ -22,21 +22,21 @@ def get_series(series_id):
     conn.close()
     return row
 
-def create_series(name, short_name, description):
+def create_series(name, short_name, description, context):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('''INSERT INTO training_series (name, short_name, description) 
-                      VALUES (%s, %s, %s) RETURNING id''', (name, short_name, description))
+    cursor.execute('''INSERT INTO training_series (name, short_name, description, context) 
+                      VALUES (%s, %s, %s, %s) RETURNING id''', (name, short_name, description, context))
     new_id = cursor.fetchone()['id']
     conn.commit()
     conn.close()
     return new_id
 
-def update_series(series_id, name, short_name, description):
+def update_series(series_id, name, short_name, description, context):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('''UPDATE training_series SET name = %s, short_name = %s, description = %s 
-                      WHERE id = %s''', (name, short_name, description, series_id))
+    cursor.execute('''UPDATE training_series SET name = %s, short_name = %s, description = %s, context = %s 
+                      WHERE id = %s''', (name, short_name, description, context, series_id))
     conn.commit()
     conn.close()
 
