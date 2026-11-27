@@ -46,9 +46,9 @@
             <span id="seriesModalTitle">Серия</span>
             <span class="modal-close" onclick="closeSeriesModal()">&times;</span>
         </div>
-        <div style="padding: 15px 20px; background: #e8f5e9; border-bottom: 1px solid #c8e6c9;">
-            <p style="margin: 0; color: #2e7d32; font-size: 0.9em;">
-                📬 Подпишитесь на эту серию, и новые тренировки будут приходить автоматически!
+        <div style="padding: 18px 20px; background: #e8f5e9; border-bottom: 1px solid #c8e6c9;">
+            <p style="margin: 0; color: #2e7d32; font-size: 1.1em; font-weight: 600;">
+                📬 Подпишитесь на эту серию, и новые тренировки будут приходить каждое утро!
             </p>
         </div>
         <div class="modal-body" id="seriesModalBody" style="overflow-y: auto; flex-grow: 1; padding: 20px;">
@@ -163,10 +163,7 @@ function openSeriesModal(element) {
             trainings.forEach(function(t) {
                 html += '<div class="recent-training-item">';
                 html += '<div class="recent-training-date">📅 ' + t.publish_date + '</div>';
-                html += '<div class="recent-training-content" data-html="' + encodeURIComponent(t.content) + '"></div>';
-                html += '<div class="recent-training-footer">';
-                html += '<a href="/my/trainings/' + t.id + '" class="recent-training-link">Открыть тренировку →</a>';
-                html += '</div>';
+                html += '<div class="recent-training-content"></div>';
                 html += '</div>';
             });
             html += '</div>';
@@ -175,11 +172,13 @@ function openSeriesModal(element) {
             
             // Рендерим HTML после загрузки
             setTimeout(function() {
-                body.querySelectorAll('.recent-training-content').forEach(function(el) {
-                    var html = decodeURIComponent(el.getAttribute('data-html'));
-                    el.removeAttribute('data-html');
-                    el.innerHTML = html;
-                    renderHTMLContent(el, html);
+                var items = body.querySelectorAll('.recent-training-item');
+                trainings.forEach(function(t, i) {
+                    var contentDiv = items[i].querySelector('.recent-training-content');
+                    if (contentDiv && t.content) {
+                        contentDiv.innerHTML = t.content;
+                        renderHTMLContent(contentDiv, t.content);
+                    }
                 });
             }, 100);
         })
