@@ -15,12 +15,16 @@
 {% if series %}
 <div class="cards-grid">
     {% for s in series %}
-    <a href="/admin/trainings/series/{{ s.id }}" class="card-item">
+    <div class="card-item series-admin-card" onclick="window.location.href='/admin/trainings/series/{{ s.id }}'" style="cursor: pointer; position: relative;">
+        <button onclick="event.stopPropagation(); openDeleteModal({{ s.id }}, {{ s.name|tojson|safe }}, {{ s.training_count }}, {{ s.subscriber_count }})" 
+                class="btn-delete-series" 
+                title="Удалить серию"
+                style="position: absolute; top: 12px; right: 12px;">🗑</button>
         <h3>{{ s.name }}</h3>
         {% if s.short_name %}<p class="card-info-text">Краткое имя: {{ s.short_name }}</p>{% endif %}
         {% if s.description %}<p class="card-info-text">{{ s.description[:100] }}{% if s.description|length > 100 %}...{% endif %}</p>{% endif %}
         <p class="card-info-text">Тренировок: {{ s.training_count }} · Подписчиков: {{ s.subscriber_count }}</p>
-    </a>
+    </div>
     {% endfor %}
 </div>
 {% else %}
@@ -29,4 +33,87 @@
     <a href="/admin/trainings/series/add" class="btn btn-success">Создать первую серию</a>
 </div>
 {% endif %}
+
+<!-- Модальное окно удаления -->
+<div id="deleteModal" class="modal-overlay" onclick="closeDeleteModal(event)" style="display:none;">
+    <div class="modal-card" onclick="event.stopPropagation()" style="max-width: 480px;">
+        <div class="modal-header" style="color: #c62828;">
+            <span>🗑 Удаление серии</span>
+            <span class="modal-close" onclick="closeDeleteModal()">&times;</span>
+        </div>
+        <div class="modal-body">
+            <p style="font-size: 1.05em; margin-bottom: 15px;">
+                Вы собираетесь удалить серию <strong id="deleteSeriesName">—</strong>
+            </p>
+            <div style="background: #fff3e0; border-left: 4px solid #ff9800; padding: 12px 16px; border-radius: 0 8px 8px 0; margin-bottom: 15px;">
+                <p style="margin: 0; font-weight: 600; color: #e65100;">⚠ Будут удалены безвозвратно:</p>
+                <ul style="margin: 8px 0 0 0; padding-left: 20px; color: #555;">
+                    <li id="deleteTrainingsCount">Тренировок: —</li>
+                    <li id="deleteSubsCount">Подписок учеников: —</li>
+                    <li>Все ответы на тренировки этой серии</li>
+                    <li>Все результаты ИИ- и админ-проверок</li>
+                </ul>
+            </div>
+            <p style="color: #c62828; font-weight: 600;">Это действие нельзя отменить.</p>
+        </div>
+        <div class="modal-footer">
+            <button onclick="closeDeleteModal()" class="btn btn-secondary">Отмена</button>
+            <form id="deleteForm" method="POST" style="display: inline;">
+                <button type="submit" class="btn btn-danger">🗑 Удалить навсегда</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<style>
+.btn-delete-series {
+    background: #ffcdd2;
+    border: 1px solid #ef9a9a;
+    color: #c62828;
+    border-radius: 6px;
+    padding: 6px 10px;
+    cursor: pointer;
+    font-size: 1rem;
+    transition: var(--transition);
+    z-index: 10;
+}
+
+.btn-delete-series:hover {
+    background: #ef5350;
+    border-color: #c62828;
+    color: white;
+    transform: scale(1.1);
+}
+
+.series-admin-card:hover {
+    border-color: var(--primary-green);
+}
+
+/* Убираем конфликт hover-эффектов */
+.series-admin-card:hover .btn-delete-series {
+    opacity: 1;
+}
+
+.series-admin-card .btn-delete-series {
+    opacity: 0.6;
+    transition: all 0.2s;
+}
+</style>
+
+<script>
+function openDeleteModal(seriesId, seriesName, trainingCount, subCount) {
+    document.getElementById('deleteSeriesName').textContent = seriesName;
+    document.getElementById('deleteTrainingsCount').textContent = 'Тренировок: ' + trainingCount;
+    document.getElementById('deleteSubsCount').textContent = 'Подписок учеников: ' + subCount;
+    document.getElementById('deleteForm').action = '/admin/trainings/series/' + seriesId + '/delete';
+    document.getElementById('deleteModal').style.display = 'flex';
+}
+
+function closeDeleteModal(event) {
+    var modal = document.getElementById('deleteModal');
+    if (!event || event.target === modal) {
+        modal.style.display = 'none';
+    }
+}
+</script>
 {% endblock %}
