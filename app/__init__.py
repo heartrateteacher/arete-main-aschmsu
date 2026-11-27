@@ -1,4 +1,5 @@
 import os
+import json
 from flask import Flask
 from flask_login import LoginManager
 from app.config import Config
@@ -33,7 +34,6 @@ def create_app():
     from app.routes.quiz import quiz_bp
     from app.routes.chat import chat_bp
     from app.routes.trainings import trainings_bp
-    
 
     app.register_blueprint(main_bp)
     app.register_blueprint(auth_bp)
@@ -46,13 +46,24 @@ def create_app():
     app.register_blueprint(constructor_bp)
     app.register_blueprint(quiz_bp)
     app.register_blueprint(chat_bp)
-    app.register_blueprint(trainings_bp) 
+    app.register_blueprint(trainings_bp)
 
     # === МАРШРУТ ДЛЯ ЗАГРУЖЕННЫХ ИЗОБРАЖЕНИЙ ===
     @app.route('/uploads/images/<path:filename>')
     def serve_image(filename):
         upload_folder = os.path.abspath(os.path.join(app.root_path, '..', 'static', 'uploads', 'images'))
         return send_from_directory(upload_folder, filename)
+
+    # === Кастомный фильтр fromjson для Jinja2 ===
+    @app.template_filter('fromjson')
+    def fromjson_filter(value):
+        """Парсит JSON-строку и возвращает Python-объект."""
+        if not value:
+            return []
+        try:
+            return json.loads(value)
+        except (json.JSONDecodeError, TypeError, ValueError):
+            return []
 
     # Контекстный процессор для подсказок
     from app.utils import load_tooltips
