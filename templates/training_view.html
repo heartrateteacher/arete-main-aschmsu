@@ -627,33 +627,110 @@ function checkNumericTask(container, taskData) {
     };
 }
 
-// === MATCH (сопоставление) ===
+// === MATCH (drag & drop) ===
 function checkMatchTask(container, taskData) {
+    var drops = container.querySelectorAll('.match-drop');
     var pairs = taskData.pairs || [];
-    var selects = container.querySelectorAll('.match-select');
-    if (selects.length === 0) return {correct: false, feedback: 'Нет полей выбора'};
-
-    var allFilled = true;
+    var correctMap = {};
+    pairs.forEach(function(pair) {
+        correctMap[pair[0]] = pair[1];
+    });
+    
     var allCorrect = true;
-
-    selects.forEach(function(sel, i) {
-        if (!sel.value) allFilled = false;
-        var correctValue = pairs[i] ? pairs[i][1] : '';
-        if (sel.value !== correctValue) {
-            allCorrect = false;
-            sel.classList.add('wrong');
+    var allPlaced = true;
+    
+    drops.forEach(function(drop, i) {
+        var placed = drop.querySelector('.match-item');
+        if (!placed) {
+            allPlaced = false;
+            return;
+        }
+        
+        var itemValue = placed.getAttribute('data-value');
+        var correctValue = drop.getAttribute('data-accepts');
+        
+        if (itemValue === correctValue) {
+            drop.classList.add('correct');
+            drop.classList.remove('wrong');
         } else {
-            sel.classList.add('correct');
+            drop.classList.add('wrong');
+            drop.classList.remove('correct');
+            allCorrect = false;
         }
     });
-
-    if (!allFilled) return {correct: false, feedback: 'Заполните все поля'};
-
+    
+    // Помечаем оставшиеся опции как использованные
+    container.querySelectorAll('.match-option').forEach(function(opt) {
+        opt.classList.add('placed');
+    });
+    
+    if (!allPlaced) return {correct: false, feedback: 'Заполните все поля'};
+    
     return {
         correct: allCorrect,
         feedback: allCorrect ? '' : 'Неверные сопоставления отмечены красным'
     };
 }
+
+// Drag & drop для match
+document.addEventListener('dragstart', function(e) {
+    if (e.target.classList.contains('match-item') || e.target.classList.contains('match-option')) {
+        e.dataTransfer.setData('text/plain', e.target.getAttribute('data-value'));
+        e.target.classList.add('dragging');
+    }
+});
+
+document.addEventListener('dragend', function(e) {
+    if (e.target.classList.contains('match-item') || e.target.classList.contains('match-option')) {
+        e.target.classList.remove('dragging');
+    }
+});
+
+document.addEventListener('dragover', function(e) {
+    if (e.target.classList.contains('match-drop')) {
+        e.preventDefault();
+        e.target.classList.add('drag-over');
+    }
+});
+
+document.addEventListener('dragleave', function(e) {
+    if (e.target.classList.contains('match-drop')) {
+        e.target.classList.remove('drag-over');
+    }
+});
+
+document.addEventListener('drop', function(e) {
+    e.preventDefault();
+    var drop = e.target.closest('.match-drop');
+    if (!drop || drop.classList.contains('drag-over')) return;
+    
+    drop.classList.remove('drag-over');
+    
+    var value = e.dataTransfer.getData('text/plain');
+    var existingItem = drop.querySelector('.match-item');
+    
+    if (existingItem) {
+        // Если уже есть элемент, возвращаем его обратно в pool
+        var pool = drop.closest('.match-container').querySelector('.match-options');
+        if (pool) {
+            pool.appendChild(existingItem);
+        }
+    }
+    
+    // Ищем элемент с этим value в pool
+    var pool = drop.closest('.match-container').querySelector('.match-options');
+    var item = pool ? pool.querySelector('.match-option[data-value="' + value + '"]') : null;
+    
+    if (!item) {
+        // Создаём новый элемент
+        item = document.createElement('div');
+        item.className = 'match-item';
+        item.setAttribute('data-value', value);
+        item.textContent = e.dataTransfer.getData('text/plain');
+    }
+    
+    drop.appendChild(item);
+});
 
 // === ORDER (упорядочивание) ===
 function moveOrderItem(btn, direction) {
