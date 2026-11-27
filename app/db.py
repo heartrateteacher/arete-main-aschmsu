@@ -640,6 +640,8 @@ def init_db():
 
     cursor.execute("ALTER TABLE knowledge_base ADD COLUMN IF NOT EXISTS type TEXT DEFAULT 'rules'")
     cursor.execute("ALTER TABLE knowledge_base ADD COLUMN IF NOT EXISTS folder TEXT")
+    # === МИГРАЦИЯ: Интерактивные ответы ===
+    cursor.execute("ALTER TABLE training_responses ADD COLUMN IF NOT EXISTS interactive_answers JSONB")
 
 
     
