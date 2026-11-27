@@ -334,7 +334,7 @@ def admin_generate_training():
     <li data-index="4">Вариант 5</li>
     <li data-index="5">Вариант 6</li>
   </ul>
-  <button class="task-check-btn" onclick="checkTask(this)">Проверить</button>
+  <button class="task-check-btn">Проверить</button>
   <div class="task-result"></div>
 </div>
 —"correct" — массив индексов правильных ответов (строки)
@@ -345,7 +345,7 @@ def admin_generate_training():
 <div class="interactive-task" data-task='{"type":"fill","acceptable":["ответ","Ответ","ОТВЕТ"],"caseSensitive":false}'>
   <p class="task-condition">Вставьте ответ: ___</p>
   <input type="text" class="task-input" placeholder="Ваш ответ">
-  <button class="task-check-btn" onclick="checkTask(this)">Проверить</button>
+  <button class="task-check-btn">Проверить</button>
   <div class="task-result"></div>
 </div>
 —"acceptable" — массив приемлемых ответов
@@ -355,7 +355,7 @@ def admin_generate_training():
 <div class="interactive-task" data-task='{"type":"numeric","correct":3.14,"tolerance":0.01}'>
   <p class="task-condition">Вычислите значение $\\pi$</p>
   <input type="number" class="task-input" step="any" placeholder="Число">
-  <button class="task-check-btn" onclick="checkTask(this)">Проверить</button>
+  <button class="task-check-btn">Проверить</button>
   <div class="task-result"></div>
 </div>
 —"correct" — правильное число
@@ -378,7 +378,7 @@ def admin_generate_training():
       <select class="match-select"><option value="">— выберите —</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
     </div>
   </div>
-  <button class="task-check-btn" onclick="checkTask(this)">Проверить</button>
+  <button class="task-check-btn">Проверить</button>
   <div class="task-result"></div>
 </div>
 —"pairs" — массив пар [левое_значение, правое_значение]
@@ -390,26 +390,26 @@ def admin_generate_training():
   <ul class="order-list">
     <li class="order-item" data-value="3. Проверить корни">
       <span class="order-text">3. Проверить корни</span>
-      <button class="order-up" onclick="moveOrderItem(this, -1)">▲</button>
-      <button class="order-down" onclick="moveOrderItem(this, 1)">▼</button>
+      <button class="order-up">▲</button>
+      <button class="order-down">▼</button>
     </li>
     <li class="order-item" data-value="1. Найти ОДЗ">
       <span class="order-text">1. Найти ОДЗ</span>
-      <button class="order-up" onclick="moveOrderItem(this, -1)">▲</button>
-      <button class="order-down" onclick="moveOrderItem(this, 1)">▼</button>
+      <button class="order-up">▲</button>
+      <button class="order-down">▼</button>
     </li>
     <li class="order-item" data-value="2. Решить уравнение">
       <span class="order-text">2. Решить уравнение</span>
-      <button class="order-up" onclick="moveOrderItem(this, -1)">▲</button>
-      <button class="order-down" onclick="moveOrderItem(this, 1)">▼</button>
+      <button class="order-up">▲</button>
+      <button class="order-down">▼</button>
     </li>
     <li class="order-item" data-value="4. Записать ответ">
       <span class="order-text">4. Записать ответ</span>
-      <button class="order-up" onclick="moveOrderItem(this, -1)">▲</button>
-      <button class="order-down" onclick="moveOrderItem(this, 1)">▼</button>
+      <button class="order-up">▲</button>
+      <button class="order-down">▼</button>
     </li>
   </ul>
-  <button class="task-check-btn" onclick="checkTask(this)">Проверить</button>
+  <button class="task-check-btn">Проверить</button>
   <div class="task-result"></div>
 </div>
 —"correct" — правильный порядок значений
@@ -436,14 +436,31 @@ def admin_generate_training():
       </div>
     </div>
   </div>
-  <button class="task-check-btn" onclick="checkTask(this)">Проверить</button>
+  <button class="task-check-btn">Проверить</button>
   <div class="task-result"></div>
 </div>
 —"categories" — массив названий категорий
 —"items" — объект {значение: правильная_категория}
 —Ученик кликает по элементу, затем по категории
 
-3. Для чертежей/графиков — JSXGraph:
+3а. Для чертежей — SVG.
+<div class="diagram float-right"><svg viewBox="0 0 230 215" xmlns="http://www.w3.org/2000/svg">
+    <line x1="45" y1="170" x2="135" y2="170" stroke="#333" stroke-width="2"/>
+    <line x1="45" y1="170" x2="117" y2="45" stroke="#333" stroke-width="2"/>
+    <line x1="135" y1="170" x2="117" y2="45" stroke="#333" stroke-width="2"/>
+    <path d="M 77 170 A 32 32 0 0 0 61 142" fill="none" stroke="#555" stroke-width="1.5"/>
+    <circle cx="45" cy="170" r="2.5" fill="#333"/>
+    <circle cx="135" cy="170" r="2.5" fill="#333"/>
+    <circle cx="117" cy="45" r="2.5" fill="#333"/>
+    <text x="34" y="187" font-size="14" text-anchor="middle">A</text>
+    <text x="142" y="187" font-size="14" text-anchor="middle">B</text>
+    <text x="119" y="35" font-size="14" text-anchor="middle">C</text>
+    <text x="90" y="194" font-size="13" text-anchor="middle">5</text>
+    <text x="65" y="98" font-size="13" text-anchor="middle">8</text>
+    <text x="83" y="151" font-size="12" text-anchor="middle">60°</text>
+  </svg></div>
+
+3б. Для графиков — JSXGraph:
 <div class="jsxgraph-container" data-jsxgraph='{"format":"jsxgraph","board":{"xmin":-10,"xmax":10,"ymin":-10,"ymax":10,"axis":true,"grid":true},"elements":[{"type":"functiongraph","expr":"sin(x)","style":{"strokeColor":"blue"}}]}'></div>
 
 4. Смешивай типы заданий в одной тренировке.
