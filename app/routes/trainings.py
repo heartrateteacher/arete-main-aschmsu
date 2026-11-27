@@ -427,37 +427,6 @@ def admin_generate_training():
     return jsonify({'html': html_content})
 
 
-def convert_mq_to_interactive(html):
-    """Конвертирует стандартные списки в интерактивные MCQ блоки с LaTeX."""
-    pattern = r'<ul>(.*?)</ul>'
-    
-    def replace_ul(match):
-        ul_content = match.group(1)
-        li_count = len(re.findall(r'<li[^>]*>', ul_content))
-        
-        if li_count >= 2 and li_count <= 6:
-            correct_index = str(random.randint(0, li_count - 1))
-            
-            converted = re.sub(
-                r'<li([^>]*)>(.*?)</li>',
-                r'<li data-index="\g<1>">\g<2></li>',
-                ul_content
-            )
-            
-            return f'''
-<div class="interactive-task" data-type="mcq" data-correct="{correct_index}">
-  <ul class="mcq-options">
-    {converted}
-  </ul>
-  <button class="btn btn-sm btn-success" onclick="checkMCQ(this)">Проверить</button>
-  <div class="mcq-result"></div>
-</div>
-            '''
-        return match.group(0)
-    
-    return re.sub(pattern, replace_ul, html, flags=re.DOTALL)
-
-
 # === ЗАГРУЗКА ИЗОБРАЖЕНИЙ ===
 
 @trainings_bp.route('/my/trainings/<int:training_id>/upload-image', methods=['POST'])
