@@ -15,7 +15,6 @@
 </div>
 
 {% if response %}
-<!-- Показываем только если есть ответ -->
 <div class="content-card" style="margin-top: 20px;">
     <div class="content-card-header">
         <h3>Ваш ответ</h3>
@@ -33,10 +32,17 @@
         {% endif %}
     </div>
     
+    {% if response.interactive_answers %}
+    <div style="margin-top: 15px;">
+        <h4>Результаты интерактивных заданий:</h4>
+        <div id="interactiveResults"></div>
+    </div>
+    {% endif %}
+    
     <div style="margin-top: 20px; padding: 15px; background: var(--bg-light); border-radius: 8px;">
         {% if response.status == 'submitted' %}
         <p style="margin: 0;"><span class="status-badge status-new">⏳ Ответ отправлен</span></p>
-        <p style="margin-top: 10px; color: var(--text-muted); font-size: 0.9em;">Ожидает проверки. Вы можете отправить на проверку админу, если не хотите ждать ИИ.</p>
+        <p style="margin-top: 10px; color: var(--text-muted); font-size: 0.9em;">Ожидает проверки.</p>
         <form method="POST" action="/my/checks/{{ response.id }}/request-admin" style="margin-top: 10px;" onsubmit="return confirm('Отправить на проверку админу?')">
             <button type="submit" class="btn btn-info btn-sm">📤 Отправить на проверку админу</button>
         </form>
@@ -78,7 +84,6 @@
     </div>
 </div>
 {% else %}
-<!-- Форма ответа - показываем только если есть поле для ответа -->
 <div class="content-card" style="margin-top: 20px;">
     <div class="content-card-header">
         <h3>Ваш ответ</h3>
@@ -94,13 +99,12 @@
                 <div class="editor-content-area">
                     <div id="pane-answer-editor" class="tab-pane active">
                         <textarea name="answer" id="input-answer" rows="15"
-                                  placeholder="Введите ваше решение... Поддерживается Markdown и LaTeX (формулы в $...$)"></textarea>
+                                  placeholder="Введите ваше решение... Поддерживается Markdown и LaTeX (формулы в \$...\$)"></textarea>
                     </div>
                     <div id="pane-answer-preview" class="tab-pane"></div>
                 </div>
             </div>
             
-            <!-- Загрузка изображений -->
             <div class="image-upload-area">
                 <label style="display: block; margin-bottom: 8px; font-weight: 600;">Прикрепить изображение</label>
                 <div id="imagePreviewArea" class="image-preview-area"></div>
@@ -109,7 +113,6 @@
                         <span class="attach-icon">+</span>
                         <input type="file" accept="image/*" id="answerImageFileInput" onchange="handleAnswerImageSelect(this)" hidden>
                     </label>
-                    <button type="button" onclick="openAnswerImageModal()" class="btn btn-outline btn-sm">Выбрать из галереи</button>
                 </div>
             </div>
             
@@ -124,7 +127,7 @@
 {% endif %}
 
 <style>
-/* === ИНТЕРАКТИВНЫЕ ТРЕНИРОВКИ === */
+/* === ИНТЕРАКТИВНЫЕ ЗАДАНИЯ === */
 .interactive-task {
     border: 1px solid var(--border-color);
     border-radius: 8px;
@@ -139,23 +142,13 @@
     color: var(--text-main);
 }
 
-/* Стили для JSXGraph */
-.jsxgraph-container {
-    width: 100%;
-    height: 300px;
-    margin: 15px 0;
-    border: 1px solid #e0e0e0;
-    border-radius: 4px;
-    background: #fafafa;
-}
-
-.mcq-options {
+.task-options {
     list-style: none;
     padding: 0;
     margin: 0 0 12px 0;
 }
 
-.mcq-options li {
+.task-options li {
     padding: 10px 14px;
     border: 2px solid #e0e0e0;
     margin-bottom: 6px;
@@ -165,31 +158,170 @@
     font-size: 0.95em;
 }
 
-.mcq-options li:hover {
+.task-options li:hover {
     background: #e3f2fd;
     border-color: #90caf9;
 }
 
-.mcq-options li.selected {
+.task-options li.selected {
     background: #e3f2fd;
     border-color: #2196f3;
     font-weight: 600;
 }
 
-.mcq-result {
-    margin-top: 8px;
-    font-weight: 600;
-    font-size: 0.9em;
+.task-options li.correct-answer {
+    background: #c8e6c9;
+    border-color: #4caf50;
 }
 
-/* Формулы LaTeX */
-.math-inline {
-    font-style: italic;
-    font-family: "Times New Roman", serif;
+.task-options li.wrong-answer {
+    background: #ffcdd2;
+    border-color: #f44336;
+}
+
+.task-input {
+    width: 100%;
+    padding: 10px 14px;
+    border: 2px solid #e0e0e0;
+    border-radius: 6px;
+    font-size: 1em;
+    margin-bottom: 10px;
+    box-sizing: border-box;
+}
+
+.task-input:focus {
+    border-color: #2196f3;
+    outline: none;
+}
+
+.task-check-btn {
+    padding: 8px 20px;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.9em;
+    background: #4caf50;
+    color: white;
+    font-weight: 600;
+}
+
+.task-check-btn:hover { background: #43a047; }
+
+.task-result {
+    margin-top: 10px;
+    font-weight: 600;
+    font-size: 0.95em;
+}
+
+.task-correct { color: #2e7d32; }
+.task-wrong { color: #c62828; }
+
+/* Match */
+.match-rows { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.match-row { display: flex; align-items: center; gap: 15px; }
+.match-left { flex: 1; font-weight: 600; }
+.match-select {
+    padding: 8px 12px;
+    border: 2px solid #e0e0e0;
+    border-radius: 6px;
+    font-size: 0.95em;
+    min-width: 150px;
+}
+.match-select.correct { border-color: #4caf50; background: #c8e6c9; }
+.match-select.wrong { border-color: #f44336; background: #ffcdd2; }
+
+/* Order */
+.order-list { list-style: none; padding: 0; margin: 0 0 12px 0; }
+.order-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    border: 2px solid #e0e0e0;
+    margin-bottom: 6px;
+    border-radius: 6px;
+    background: white;
+}
+.order-text { flex: 1; }
+.order-up, .order-down {
+    border: 1px solid #ccc;
+    background: #f5f5f5;
+    border-radius: 4px;
+    padding: 4px 10px;
+    cursor: pointer;
+    font-size: 0.8em;
+    margin-left: 5px;
+}
+.order-up:hover, .order-down:hover { background: #e0e0e0; }
+.order-item.correct { border-color: #4caf50; background: #c8e6c9; }
+.order-item.wrong { border-color: #f44336; background: #ffcdd2; }
+
+/* Categorize */
+.categorize-container { display: flex; flex-direction: column; gap: 15px; }
+.category-pool {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px;
+    border: 2px dashed #ccc;
+    border-radius: 8px;
+    min-height: 50px;
+}
+.category-item {
+    padding: 8px 16px;
+    background: #e3f2fd;
+    border: 2px solid #90caf9;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: 600;
+}
+.category-item:hover { background: #bbdefb; }
+.category-item.selected { background: #2196f3; color: white; border-color: #1976d2; }
+.category-boxes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 600px) { .category-boxes { grid-template-columns: 1fr; } }
+.category-box {
+    border: 2px solid #e0e0e0;
+    border-radius: 8px;
+    padding: 10px;
+    min-height: 60px;
+}
+.category-box h4 { margin: 0 0 8px 0; font-size: 1em; }
+.category-drop { display: flex; flex-wrap: wrap; gap: 6px; min-height: 40px; }
+.category-placed-item {
+    padding: 6px 12px;
+    background: white;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    font-weight: 600;
+}
+.category-box.correct-drop { border-color: #4caf50; background: #e8f5e9; }
+.category-box.wrong-drop { border-color: #f44336; background: #ffebee; }
+.category-placed-item.correct { background: #c8e6c9; border-color: #4caf50; }
+.category-placed-item.wrong { background: #ffcdd2; border-color: #f44336; }
+
+/* JSXGraph */
+.jsxgraph-container {
+    width: 100%;
+    height: 300px;
+    margin: 15px 0;
+    border: 1px solid #e0e0e0;
+    border-radius: 4px;
+    background: #fafafa;
+}
+
+.task-locked .task-options li,
+.task-locked .task-input,
+.task-locked .match-select,
+.task-locked .order-up,
+.task-locked .order-down,
+.task-locked .category-item {
+    pointer-events: none;
+    cursor: default;
 }
 </style>
 
 <script>
+// === РЕНДЕРИНГ КОНТЕНТА ТРЕНИРОВКИ ===
 document.addEventListener('DOMContentLoaded', function() {
     var contentDiv = document.getElementById('trainingContent');
     if (contentDiv) {
@@ -217,147 +349,427 @@ document.addEventListener('DOMContentLoaded', function() {
         adminComment.innerHTML = safeMarkdown(comment);
         renderMathJax(adminComment);
     }
+
+    // Рендерим результаты интерактивных заданий
+    var interactiveResults = document.getElementById('interactiveResults');
+    if (interactiveResults) {
+        var iaData = {{ (response.interactive_answers or [])|tojson|safe }};
+        if (iaData && iaData.length > 0) {
+            var html = '<ul style="list-style:none; padding:0;">';
+            iaData.forEach(function(ans, i) {
+                var icon = ans.correct ? '✓' : '✗';
+                var color = ans.correct ? '#4caf50' : '#f44336';
+                html += '<li style="padding:6px 0; border-bottom:1px solid #eee;">';
+                html += '<span style="color:' + color + '; font-weight:bold;">' + icon + '</span> ';
+                html += 'Задание ' + (i+1) + ' (' + (ans.type || '') + '): ' + (ans.answer || '—');
+                html += '</li>';
+            });
+            html += '</ul>';
+            interactiveResults.innerHTML = html;
+        }
+    }
+
+    // Инициализируем order-list (перемешиваем)
+    shuffleOrderLists();
 });
 
-// === ИНТЕРАКТИВНЫЕ ЗАДАНИЯ ===
+// === УНИВЕРСАЛЬНАЯ ПРОВЕРКА ЗАДАНИЙ ===
+function checkTask(btn) {
+    var container = btn.closest('.interactive-task');
+    if (!container) return;
+
+    var taskData = parseTaskData(container);
+    if (!taskData) return;
+
+    var resultDiv = container.querySelector('.task-result');
+    if (!resultDiv) return;
+
+    var isCorrect = false;
+    var feedback = '';
+
+    switch(taskData.type) {
+        case 'mcq':
+            var res = checkMCQTask(container, taskData);
+            isCorrect = res.correct;
+            feedback = res.feedback;
+            break;
+        case 'fill':
+            var res = checkFillTask(container, taskData);
+            isCorrect = res.correct;
+            feedback = res.feedback;
+            break;
+        case 'numeric':
+            var res = checkNumericTask(container, taskData);
+            isCorrect = res.correct;
+            feedback = res.feedback;
+            break;
+        case 'match':
+            var res = checkMatchTask(container, taskData);
+            isCorrect = res.correct;
+            feedback = res.feedback;
+            break;
+        case 'order':
+            var res = checkOrderTask(container, taskData);
+            isCorrect = res.correct;
+            feedback = res.feedback;
+            break;
+        case 'categorize':
+            var res = checkCategorizeTask(container, taskData);
+            isCorrect = res.correct;
+            feedback = res.feedback;
+            break;
+    }
+
+    resultDiv.innerHTML = isCorrect
+        ? '<span class="task-correct">✓ Верно!</span>'
+        : '<span class="task-wrong">✗ ' + (feedback || 'Неверно') + '</span>';
+
+    container.classList.add('task-locked');
+    btn.disabled = true;
+    btn.style.display = 'none';
+}
+
+function parseTaskData(container) {
+    // Новый формат: data-task
+    var taskStr = container.getAttribute('data-task');
+    if (taskStr) {
+        taskStr = taskStr.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+        try {
+            return JSON.parse(taskStr);
+        } catch(e) {
+            console.error('data-task parse error:', e);
+        }
+    }
+    // Старый формат: data-type + data-correct
+    var oldType = container.getAttribute('data-type');
+    if (oldType === 'mcq') {
+        var correct = container.getAttribute('data-correct') || '';
+        return {
+            type: 'mcq',
+            correct: correct.split(',').map(function(s) { return s.trim(); }),
+            multiple: correct.split(',').length > 1
+        };
+    }
+    return null;
+}
+
+// === MCQ ===
+function checkMCQTask(container, taskData) {
+    var options = container.querySelectorAll('.task-options li');
+    var correctIndices = taskData.correct || [];
+    var multiple = taskData.multiple !== false;
+
+    if (!multiple) {
+        // Одиночный выбор
+        var selected = null;
+        options.forEach(function(li) {
+            if (li.classList.contains('selected')) selected = li.getAttribute('data-index');
+        });
+        if (!selected) return {correct: false, feedback: 'Выберите ответ'};
+        var isCorrect = correctIndices.indexOf(selected) > -1;
+        options.forEach(function(li) {
+            var idx = li.getAttribute('data-index');
+            if (correctIndices.indexOf(idx) > -1) li.classList.add('correct-answer');
+            else if (idx === selected && !isCorrect) li.classList.add('wrong-answer');
+        });
+        return {correct: isCorrect, feedback: isCorrect ? '' : 'Правильный ответ отмечен зелёным'};
+    }
+
+    // Множественный выбор
+    var selected = [];
+    options.forEach(function(li) {
+        if (li.classList.contains('selected')) selected.push(li.getAttribute('data-index'));
+    });
+    if (selected.length === 0) return {correct: false, feedback: 'Выберите хотя бы один вариант'};
+
+    var isCorrect = selected.length === correctIndices.length &&
+                    selected.every(function(idx) { return correctIndices.indexOf(idx) > -1; });
+
+    options.forEach(function(li) {
+        var idx = li.getAttribute('data-index');
+        if (correctIndices.indexOf(idx) > -1) li.classList.add('correct-answer');
+        if (selected.indexOf(idx) > -1 && correctIndices.indexOf(idx) === -1) li.classList.add('wrong-answer');
+    });
+
+    return {correct: isCorrect, feedback: isCorrect ? '' : 'Правильные ответы отмечены зелёным'};
+}
+
+// === FILL (текстовый ввод) ===
+function checkFillTask(container, taskData) {
+    var input = container.querySelector('.task-input');
+    if (!input) return {correct: false, feedback: 'Поле ввода не найдено'};
+
+    var userAnswer = input.value.trim();
+    if (!userAnswer) return {correct: false, feedback: 'Введите ответ'};
+
+    var acceptable = taskData.acceptable || [];
+    var caseSensitive = taskData.caseSensitive === true;
+
+    var isCorrect = acceptable.some(function(acc) {
+        if (caseSensitive) return userAnswer === acc;
+        return userAnswer.toLowerCase() === acc.toLowerCase();
+    });
+
+    return {
+        correct: isCorrect,
+        feedback: isCorrect ? '' : 'Правильный ответ: ' + acceptable[0]
+    };
+}
+
+// === NUMERIC (числовой ввод) ===
+function checkNumericTask(container, taskData) {
+    var input = container.querySelector('.task-input');
+    if (!input) return {correct: false, feedback: 'Поле ввода не найдено'};
+
+    var userVal = parseFloat(input.value);
+    if (isNaN(userVal)) return {correct: false, feedback: 'Введите число'};
+
+    var correct = taskData.correct;
+    var tolerance = taskData.tolerance || 0;
+    var isCorrect = Math.abs(userVal - correct) <= tolerance;
+
+    return {
+        correct: isCorrect,
+        feedback: isCorrect ? '' : 'Правильный ответ: ' + correct
+    };
+}
+
+// === MATCH (сопоставление) ===
+function checkMatchTask(container, taskData) {
+    var pairs = taskData.pairs || [];
+    var selects = container.querySelectorAll('.match-select');
+    if (selects.length === 0) return {correct: false, feedback: 'Нет полей выбора'};
+
+    var allFilled = true;
+    var allCorrect = true;
+
+    selects.forEach(function(sel, i) {
+        if (!sel.value) allFilled = false;
+        var correctValue = pairs[i] ? pairs[i][1] : '';
+        if (sel.value !== correctValue) {
+            allCorrect = false;
+            sel.classList.add('wrong');
+        } else {
+            sel.classList.add('correct');
+        }
+    });
+
+    if (!allFilled) return {correct: false, feedback: 'Заполните все поля'};
+
+    return {
+        correct: allCorrect,
+        feedback: allCorrect ? '' : 'Неверные сопоставления отмечены красным'
+    };
+}
+
+// === ORDER (упорядочивание) ===
+function moveOrderItem(btn, direction) {
+    var item = btn.closest('.order-item');
+    var list = item.parentElement;
+    var items = Array.from(list.children);
+    var index = items.indexOf(item);
+    var newIndex = index + direction;
+    if (newIndex < 0 || newIndex >= items.length) return;
+    list.removeChild(item);
+    list.insertBefore(item, items[newIndex]);
+}
+
+function shuffleOrderLists() {
+    document.querySelectorAll('.order-list').forEach(function(list) {
+        var items = Array.from(list.children);
+        for (var i = items.length - 1; i > 0; i--) {
+            var j = Math.floor(Math.random() * (i + 1));
+            list.appendChild(items[j]);
+            items.splice(j, 1);
+        }
+    });
+}
+
+function checkOrderTask(container, taskData) {
+    var correctOrder = taskData.correct || [];
+    var items = container.querySelectorAll('.order-item');
+    var userOrder = Array.from(items).map(function(li) { return li.getAttribute('data-value'); });
+
+    var isCorrect = userOrder.length === correctOrder.length &&
+                    userOrder.every(function(val, i) { return val === correctOrder[i]; });
+
+    if (isCorrect) {
+        items.forEach(function(li) { li.classList.add('correct'); });
+    } else {
+        items.forEach(function(li, i) {
+            if (li.getAttribute('data-value') === correctOrder[i]) li.classList.add('correct');
+            else li.classList.add('wrong');
+        });
+    }
+
+    return {
+        correct: isCorrect,
+        feedback: isCorrect ? '' : 'Правильный порядок: ' + correctOrder.join(' → ')
+    };
+}
+
+// === CATEGORIZE (распределение по категориям) ===
+var categorizeSelectedItem = null;
+
 document.addEventListener('click', function(e) {
-    if (e.target.closest('.mcq-options li')) {
-        var li = e.target.closest('.mcq-options li');
+    var item = e.target.closest('.category-item');
+    if (item && !item.closest('.task-locked')) {
+        // Снимаем выделение с других
+        document.querySelectorAll('.category-item.selected').forEach(function(el) {
+            if (el !== item) el.classList.remove('selected');
+        });
+        item.classList.toggle('selected');
+        categorizeSelectedItem = item.classList.contains('selected') ? item : null;
+        return;
+    }
+
+    var box = e.target.closest('.category-box');
+    if (box && categorizeSelectedItem && !box.closest('.task-locked')) {
+        var clone = document.createElement('div');
+        clone.className = 'category-placed-item';
+        clone.textContent = categorizeSelectedItem.textContent;
+        clone.setAttribute('data-value', categorizeSelectedItem.getAttribute('data-value'));
+        box.querySelector('.category-drop').appendChild(clone);
+        categorizeSelectedItem.remove();
+        categorizeSelectedItem = null;
+    }
+});
+
+function checkCategorizeTask(container, taskData) {
+    var items = taskData.items || {};
+    var boxes = container.querySelectorAll('.category-box');
+    var allCorrect = true;
+    var allPlaced = true;
+
+    // Проверяем что все элементы распределены
+    var poolItems = container.querySelectorAll('.category-pool .category-item');
+    if (poolItems.length > 0) allPlaced = false;
+
+    boxes.forEach(function(box) {
+        var category = box.getAttribute('data-category');
+        var placed = box.querySelectorAll('.category-placed-item');
+        placed.forEach(function(item) {
+            var value = item.getAttribute('data-value');
+            if (items[value] === category) {
+                item.classList.add('correct');
+                box.classList.add('correct-drop');
+            } else {
+                item.classList.add('wrong');
+                box.classList.add('wrong-drop');
+                allCorrect = false;
+            }
+        });
+    });
+
+    if (!allPlaced) return {correct: false, feedback: 'Распределите все элементы'};
+
+    return {
+        correct: allCorrect && allPlaced,
+        feedback: allCorrect ? '' : 'Ошибки отмечены красным'
+    };
+}
+
+// === КЛИК ПО ВАРИАНТАМ MCQ ===
+document.addEventListener('click', function(e) {
+    var li = e.target.closest('.task-options li');
+    if (!li) return;
+    if (li.closest('.task-locked')) return;
+
+    var container = li.closest('.interactive-task');
+    if (!container) return;
+
+    var taskData = parseTaskData(container);
+    var multiple = taskData && taskData.multiple !== false;
+
+    if (multiple) {
+        li.classList.toggle('selected');
+    } else {
         var options = li.parentElement.querySelectorAll('li');
         options.forEach(function(o) { o.classList.remove('selected'); });
         li.classList.add('selected');
     }
 });
 
-function checkMCQ(btn) {
-    var container = btn.closest('.interactive-task');
-    if (!container) return;
-    
-    var options = container.querySelectorAll('.mcq-options li');
-    var correctIndex = container.getAttribute('data-correct');
-    var selected = null;
-    
-    options.forEach(function(li) {
-        if (li.classList.contains('selected')) {
-            selected = li.getAttribute('data-index');
-        }
-    });
-    
-    if (selected === null) {
-        alert('Выберите ответ');
-        return;
-    }
-    
-    var resultDiv = container.querySelector('.mcq-result');
-    if (selected === correctIndex) {
-        resultDiv.innerHTML = '<span style="color: var(--primary-green);">✓ Верно!</span>';
-        options.forEach(function(li) {
-            if (li.getAttribute('data-index') === correctIndex) {
-                li.style.background = '#c8e6c9';
-                li.style.borderColor = '#4caf50';
+// === СБОР ОТВЕТОВ ПЕРЕД ОТПРАВКОЙ ===
+document.addEventListener('DOMContentLoaded', function() {
+    var form = document.getElementById('answerForm');
+    if (form) {
+        form.addEventListener('submit', function() {
+            var answers = collectInteractiveAnswers();
+            if (answers.length > 0) {
+                var hidden = document.createElement('input');
+                hidden.type = 'hidden';
+                hidden.name = 'interactive_answers';
+                hidden.value = JSON.stringify(answers);
+                form.appendChild(hidden);
             }
         });
-    } else {
-        var correctText = container.querySelector('li[data-index="' + correctIndex + '"]').textContent;
-        resultDiv.innerHTML = '<span style="color: #f44336;">✗ Неверно. Правильный ответ: ' + correctText + '</span>';
-        options.forEach(function(li) {
-            if (li.getAttribute('data-index') === selected) {
-                li.style.background = '#ffcdd2';
-                li.style.borderColor = '#f44336';
-            }
-            if (li.getAttribute('data-index') === correctIndex) {
-                li.style.background = '#c8e6c9';
-                li.style.borderColor = '#4caf50';
-            }
-        });
-    }
-    
-    options.forEach(function(li) {
-        li.style.pointerEvents = 'none';
-        li.style.cursor = 'default';
-    });
-    btn.disabled = true;
-    btn.style.display = 'none';
-}
-
-// === ИНТЕРАКТИВНЫЕ ЗАДАНИЯ MCQ (мультивыбор) ===
-document.addEventListener('click', function(e) {
-    var li = e.target.closest('.mcq-options li');
-    if (li) {
-        e.preventDefault();
-        e.stopPropagation();
-        var options = li.parentElement.querySelectorAll('li');
-        // Переключаем класс selected
-        li.classList.toggle('selected');
     }
 });
 
-function checkMCQ(btn) {
-    var container = btn.closest('.interactive-task');
-    if (!container) return;
-    
-    var options = container.querySelectorAll('.mcq-options li');
-    var correctStr = container.getAttribute('data-correct');
-    if (!correctStr) return;
-    
-    var correctIndices = correctStr.split(',').map(function(s) { return s.trim(); });
-    var selected = [];
-    
-    options.forEach(function(li) {
-        if (li.classList.contains('selected')) {
-            selected.push(li.getAttribute('data-index'));
+function collectInteractiveAnswers() {
+    var answers = [];
+    document.querySelectorAll('.interactive-task').forEach(function(task) {
+        var taskData = parseTaskData(task);
+        if (!taskData) return;
+
+        var answer = '';
+        var correct = task.classList.contains('task-locked')
+            ? (task.querySelector('.task-correct') !== null)
+            : false;
+
+        switch(taskData.type) {
+            case 'mcq':
+                var selected = [];
+                task.querySelectorAll('.task-options li.selected').forEach(function(li) {
+                    selected.push(li.getAttribute('data-index'));
+                });
+                answer = selected.join(',');
+                break;
+            case 'fill':
+            case 'numeric':
+                var input = task.querySelector('.task-input');
+                answer = input ? input.value : '';
+                break;
+            case 'match':
+                var matches = [];
+                task.querySelectorAll('.match-select').forEach(function(sel) {
+                    matches.push(sel.value || '');
+                });
+                answer = matches.join(',');
+                break;
+            case 'order':
+                var items = [];
+                task.querySelectorAll('.order-item').forEach(function(li) {
+                    items.push(li.getAttribute('data-value'));
+                });
+                answer = items.join(' → ');
+                break;
+            case 'categorize':
+                var cats = {};
+                task.querySelectorAll('.category-box').forEach(function(box) {
+                    var category = box.getAttribute('data-category');
+                    var items = [];
+                    box.querySelectorAll('.category-placed-item').forEach(function(item) {
+                        items.push(item.getAttribute('data-value'));
+                    });
+                    cats[category] = items;
+                });
+                answer = JSON.stringify(cats);
+                break;
         }
-    });
-    
-    if (selected.length === 0) {
-        alert('Выберите хотя бы один вариант ответа');
-        return;
-    }
-    
-    // Проверяем, совпадает ли выбранный набор с правильным
-    var isCorrect = selected.length === correctIndices.length && 
-                    selected.every(function(idx) { return correctIndices.includes(idx); });
-    
-    var resultDiv = container.querySelector('.mcq-result');
-    if (isCorrect) {
-        resultDiv.innerHTML = '<span style="color: var(--primary-green);">✓ Верно!</span>';
-        options.forEach(function(li) {
-            if (li.getAttribute('data-index') === selected[0]) {
-                li.style.background = '#c8e6c9';
-                li.style.borderColor = '#4caf50';
-            }
+
+        answers.push({
+            type: taskData.type,
+            answer: answer,
+            correct: correct,
+            locked: task.classList.contains('task-locked')
         });
-    } else {
-        var correctTexts = correctIndices.map(function(idx) {
-            var el = container.querySelector('li[data-index="' + idx + '"]');
-            return el ? el.textContent : '';
-        }).join(', ');
-        resultDiv.innerHTML = '<span style="color: #f44336;">✗ Неверно. Правильные ответы: ' + correctTexts + '</span>';
-        options.forEach(function(li) {
-            var idx = li.getAttribute('data-index');
-            if (selected.includes(idx)) {
-                li.style.background = '#ffcdd2';
-                li.style.borderColor = '#f44336';
-            }
-            if (correctIndices.includes(idx)) {
-                li.style.background = '#c8e6c9';
-                li.style.borderColor = '#4caf50';
-            }
-        });
-    }
-    
-    // Блокируем дальнейшие выборы
-    options.forEach(function(li) {
-        li.style.pointerEvents = 'none';
-        li.style.cursor = 'default';
     });
-    btn.disabled = true;
-    btn.style.display = 'none';
+    return answers;
 }
 
 // === ЗАГРУЗКА ИЗОБРАЖЕНИЙ В ОТВЕТ ===
-var answerPendingImageUrl = null;
-
 function handleAnswerImageSelect(input) {
     var file = input.files[0];
     if (!file) return;
@@ -379,14 +791,13 @@ function handleAnswerImageSelect(input) {
     .then(function(r) { return r.json(); })
     .then(function(data) {
         if (data.url) {
-            answerPendingImageUrl = data.url;
             document.getElementById('answerImageUrl').value = data.url;
         } else {
             alert('Ошибка загрузки: ' + (data.error || 'неизвестная'));
             removeAnswerImagePreview();
         }
     })
-    .catch(function(err) {
+    .catch(function() {
         alert('Ошибка загрузки изображения');
         removeAnswerImagePreview();
     });
@@ -395,209 +806,6 @@ function handleAnswerImageSelect(input) {
 function removeAnswerImagePreview() {
     document.getElementById('imagePreviewArea').innerHTML = '';
     document.getElementById('answerImageUrl').value = '';
-    answerPendingImageUrl = null;
-}
-
-function openAnswerImageModal() {
-    // Можно подключить галерею как в чате
-    alert('Функция галереи изображений будет добавлена в следующем обновлении');
-}
-
-// === РЕНДЕРИНГ LATEX И JSXGRAPH ===
-document.addEventListener('DOMContentLoaded', function() {
-    // Рендерим MathJax на странице
-    if (window.MathJax && window.MathJax.typesetPromise) {
-        MathJax.typesetPromise().catch(function(err) {
-            console.log('MathJax error:', err);
-        });
-    }
-    
-    // Инициализируем JSXGraph чертежи
-    initAllJSXGraphs();
-});
-
-function initAllJSXGraphs() {
-    var blocks = document.querySelectorAll('.jsxgraph-container[data-jsxgraph]');
-    
-    blocks.forEach(function(block) {
-        try {
-            var jsonStr = block.getAttribute('data-jsxgraph');
-            // Декодируем HTML entities
-            jsonStr = jsonStr.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
-            var config = JSON.parse(jsonStr);
-            initJSXGraphInElement(block, config);
-        } catch(e) {
-            console.error('JSXGraph parse error:', e);
-            block.innerHTML = '<p style="color:#c00; padding:20px;">Ошибка чертежа: ' + e.message + '</p>';
-        }
-    });
-}
-
-function initJSXGraphInElement(container, config) {
-    if (!container || !config || config.format !== 'jsxgraph') return;
-    
-    var id = container.id || 'jsx-' + Date.now() + '-' + Math.random().toString(36).substr(2, 9);
-    container.id = id;
-    
-    setTimeout(function() {
-        try {
-            container.innerHTML = '';
-            container.style.minHeight = config.height || '300px';
-            container.className = (container.className || '') + ' jsxgraph-container';
-            
-            // Базовые опции доски
-            var boardOpts = {
-                boundingbox: [config.board.xmin, config.board.ymax, config.board.xmax, config.board.ymin],
-                axis: config.board.axis || false,
-                grid: config.board.grid || false,
-                showNavigation: false,
-                showCopyright: false,
-                pan: {x: false, y: false},
-                zoom: {wheel: false}
-            };
-            
-            var board = JXG.JSXGraph.initBoard(id, boardOpts);
-            
-            var elements = {};
-            
-            // Точки
-            if (config.points) {
-                config.points.forEach(function(p) {
-                    elements[p.id] = board.create('point', [p.x, p.y], {
-                        name: p.name || p.id,
-                        size: p.size || 3,
-                        fixed: p.fixed !== false,
-                        strokeColor: p.color || '#4a7c59',
-                        fillColor: p.color || '#4a7c59',
-                        withLabel: p.withLabel !== false
-                    });
-                });
-            }
-            
-            // Элементы
-            if (config.elements) {
-                config.elements.forEach(function(el) {
-                    try {
-                        var pts = el.points ? el.points.map(function(id) { return elements[id]; }) : [];
-                        var style = el.style || {};
-                        
-                        switch(el.type) {
-                            case 'segment':
-                                if (pts.length >= 2) board.create('segment', [pts[0], pts[1]], style);
-                                break;
-                            case 'line':
-                                if (pts.length >= 2) board.create('line', [pts[0], pts[1]], style);
-                                break;
-                            case 'circle':
-                                var center = elements[el.center] || pts[0];
-                                if (center) {
-                                    if (el.radius !== undefined) {
-                                        board.create('circle', [center, el.radius], style);
-                                    } else if (pts.length >= 2) {
-                                        board.create('circle', [center, pts[1]], style);
-                                    }
-                                }
-                                break;
-                            case 'polygon':
-                                if (pts.length >= 3) board.create('polygon', pts, style);
-                                break;
-                            case 'arc':
-                                if (pts.length >= 3) board.create('arc', [pts[0], pts[1], pts[2]], style);
-                                break;
-                            case 'functiongraph':
-                                if (el.expr) {
-                                    var expr = el.expr;
-                                    board.create('functiongraph', [function(x) {
-                                        try { return eval(expr); } catch(e) { return 0; }
-                                    }], style);
-                                }
-                                break;
-                        }
-                    } catch(e) {
-                        console.error('Element error:', el, e);
-                    }
-                });
-            }
-        } catch(e) {
-            console.error('JSXGraph error:', e);
-            container.innerHTML = '<p style="color:#c00; padding:20px;">Ошибка рендеринга чертежа</p>';
-        }
-    }, 100);
-}
-
-// === ИНТЕРАКТИВНЫЕ ЗАДАНИЯ MCQ (мультивыбор) ===
-document.addEventListener('click', function(e) {
-    var li = e.target.closest('.mcq-options li');
-    if (li) {
-        e.preventDefault();
-        e.stopPropagation();
-        var options = li.parentElement.querySelectorAll('li');
-        // Переключаем класс selected
-        li.classList.toggle('selected');
-    }
-});
-
-function checkMCQ(btn) {
-    var container = btn.closest('.interactive-task');
-    if (!container) return;
-    
-    var options = container.querySelectorAll('.mcq-options li');
-    var correctStr = container.getAttribute('data-correct');
-    if (!correctStr) return;
-    
-    var correctIndices = correctStr.split(',').map(function(s) { return s.trim(); });
-    var selected = [];
-    
-    options.forEach(function(li) {
-        if (li.classList.contains('selected')) {
-            selected.push(li.getAttribute('data-index'));
-        }
-    });
-    
-    if (selected.length === 0) {
-        alert('Выберите хотя бы один вариант ответа');
-        return;
-    }
-    
-    // Проверяем, совпадает ли выбранный набор с правильным
-    var isCorrect = selected.length === correctIndices.length && 
-                    selected.every(function(idx) { return correctIndices.includes(idx); });
-    
-    var resultDiv = container.querySelector('.mcq-result');
-    if (isCorrect) {
-        resultDiv.innerHTML = '<span style="color: var(--primary-green);">✓ Верно!</span>';
-        options.forEach(function(li) {
-            if (li.getAttribute('data-index') === selected[0]) {
-                li.style.background = '#c8e6c9';
-                li.style.borderColor = '#4caf50';
-            }
-        });
-    } else {
-        var correctTexts = correctIndices.map(function(idx) {
-            var el = container.querySelector('li[data-index="' + idx + '"]');
-            return el ? el.textContent : '';
-        }).join(', ');
-        resultDiv.innerHTML = '<span style="color: #f44336;">✗ Неверно. Правильные ответы: ' + correctTexts + '</span>';
-        options.forEach(function(li) {
-            var idx = li.getAttribute('data-index');
-            if (selected.includes(idx)) {
-                li.style.background = '#ffcdd2';
-                li.style.borderColor = '#f44336';
-            }
-            if (correctIndices.includes(idx)) {
-                li.style.background = '#c8e6c9';
-                li.style.borderColor = '#4caf50';
-            }
-        });
-    }
-    
-    // Блокируем дальнейшие выборы
-    options.forEach(function(li) {
-        li.style.pointerEvents = 'none';
-        li.style.cursor = 'default';
-    });
-    btn.disabled = true;
-    btn.style.display = 'none';
 }
 </script>
 {% endblock %}
