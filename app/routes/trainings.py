@@ -361,34 +361,22 @@ def admin_generate_training():
 3. Отвечай ТОЛЬКО HTML-кодом, без markdown и пояснений.
 
 СТРУКТУРА ТРЕНИРОВКИ:
-Каждое задание оформляй как отдельный блок с полем для ответа.
+Каждое задание оформляй как отдельный блок с номером.
+НЕ добавляй поля для ответа, textarea, кнопки — только условие задачи.
 
-Пример структуры одного задания:
 <div class="task-card">
   <div class="task-number">1.</div>
   <div class="task-condition">
     Текст задачи с формулами $x^2 + y^2 = R^2$.
   </div>
-  <div class="task-answer" style="margin-top: 15px; padding: 15px; background: #f9f9f9; border-radius: 8px; border: 1px solid #e0e0e0;">
-    <div style="margin-bottom: 10px; font-weight: 600; color: #333;">Ответ:</div>
-    <textarea class="task-answer-editor" rows="6" style="width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 6px; font-family: monospace;" placeholder="Введите ваше решение..."></textarea>
-    <div style="margin-top: 8px; display: flex; gap: 10px; align-items: center;">
-      <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 0.9em; color: #666;">
-        <span>📎 Прикрепить изображение</span>
-        <input type="file" accept="image/*" style="display: none;">
-      </label>
-    </div>
-  </div>
 </div>
 
 ЧЕРТЕЖИ И ГРАФИКИ:
 
-3.1. Для геометрических чертежей (треугольники, окружности, схемы) используй SVG:
+3.1. Для геометрических чертежей используй SVG:
 <svg viewBox="0 0 300 200" style="max-width: 350px; margin: 15px auto; display: block;">
   <polygon points="150,20 280,170 20,170" fill="none" stroke="#333" stroke-width="2"/>
   <text x="146" y="15" font-size="16" font-family="serif" font-style="italic">A</text>
-  <text x="285" y="175" font-size="16" font-family="serif" font-style="italic">B</text>
-  <text x="8" y="175" font-size="16" font-family="serif" font-style="italic">C</text>
 </svg>
 
 3.2. Для графиков функций используй JSXGraph:
@@ -396,7 +384,8 @@ def admin_generate_training():
 
 ВАЖНО:
 - Напиши 3-5 задач по запросу
-- Каждая задача должна иметь поле для ответа с textarea и кнопкой загрузки изображения
+- Каждая задача должна иметь только условие (task-card)
+- НЕ пиши поля для ответа, textarea, кнопки
 - НЕ пиши решения задач
 - НЕ используй атрибуты onclick
 - Формулы в LaTeX: $...$ для inline, $$...$$ для display"""
