@@ -318,6 +318,99 @@
     pointer-events: none;
     cursor: default;
 }
+
+/* === MATCH (drag & drop) === */
+.match-container {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 20px;
+    align-items: start;
+}
+
+.match-left {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.match-item {
+    padding: 12px 16px;
+    background: white;
+    border: 2px solid #e0e0e0;
+    border-radius: 8px;
+    cursor: grab;
+    transition: all 0.2s;
+    font-size: 0.95em;
+}
+
+.match-item:hover {
+    border-color: var(--primary-green);
+    transform: translateX(5px);
+}
+
+.match-item:active {
+    cursor: grabbing;
+}
+
+.match-drops {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.match-drop {
+    min-height: 50px;
+    padding: 12px;
+    border: 2px dashed #ccc;
+    border-radius: 8px;
+    background: #fafafa;
+    transition: all 0.2s;
+}
+
+.match-drop.drag-over {
+    border-color: var(--primary-green);
+    background: #e8f5e9;
+}
+
+.match-drop.correct {
+    border-color: #4caf50;
+    background: #c8e6c9;
+}
+
+.match-drop.wrong {
+    border-color: #f44336;
+    background: #ffcdd2;
+}
+
+.match-options {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.match-option {
+    padding: 12px 16px;
+    background: white;
+    border: 2px solid #e0e0e0;
+    border-radius: 8px;
+    cursor: grab;
+    transition: all 0.2s;
+    font-size: 0.95em;
+}
+
+.match-option:hover {
+    border-color: var(--primary-green);
+    transform: translateX(-5px);
+}
+
+.match-option:active {
+    cursor: grabbing;
+}
+
+.match-option.placed {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
 </style>
 
 <script>
