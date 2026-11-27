@@ -1,10 +1,11 @@
+import json
 import re
 import random
 from flask import Blueprint, render_template, redirect, request, jsonify
 from flask_login import login_required, current_user
 from app.auth import admin_required
 from app.models.trainings import *
-from app.ai import ask_ai_chat
+from app.ai import ask_ai_chat, chat_with_ai
 
 trainings_bp = Blueprint('trainings', __name__)
 
@@ -50,6 +51,7 @@ def view_training(training_id):
     response = get_training_response(training_id, current_user.id)
     return render_template('training_view.html', training=training, response=response)
 
+
 @trainings_bp.route('/my/trainings/<int:training_id>/submit', methods=['POST'])
 @login_required
 def submit_training(training_id):
@@ -69,11 +71,28 @@ def submit_training(training_id):
     if image_url:
         image_url = image_url.replace('\x00', '')
 
-    response_id = save_training_response(training_id, current_user.id, answer, image_url)
+    # Парсим ответы интерактивных заданий
+    interactive_answers = None
+    ia_str = request.form.get('interactive_answers', '')
+    if ia_str:
+        try:
+            interactive_answers = json.loads(ia_str)
+        except:
+            interactive_answers = None
+
+    response_id = save_training_response(training_id, current_user.id, answer, image_url, interactive_answers)
 
     # === ИИ-ПРОВЕРКА ===
     training_text = re.sub('<[^>]+>', ' ', training['content'])
     training_text = training_text[:3000]
+
+    # Контекст интерактивных заданий
+    interactive_context = ""
+    if interactive_answers:
+        interactive_context = "\n\nРезультаты интерактивных заданий:\n"
+        for i, ans in enumerate(interactive_answers):
+            status = "верно" if ans.get('correct') else "неверно"
+            interactive_context += f"Задание {i+1} ({ans.get('type','')}): {status} — ответ: {ans.get('answer', 'нет')}\n"
 
     system_prompt = f"""Ты строгий учитель. Проверь ответ ученика на тренировку.
 Тренировка:
@@ -81,30 +100,41 @@ def submit_training(training_id):
 
 Ответ ученика:
 {answer if answer else 'Текст отсутствует' + (' (прикреплено изображение)' if image_url else '')}
+{interactive_context}
 
 Оцени ответ по 10-балльной шкале и дай краткий комментарий с разбором ошибок. 
 Верни результат строго в формате:
 ОЦЕНКА: X/10
 КОММЕНТАРИЙ: Твой комментарий..."""
-    
-    ai_response = ask_ai_chat(f"Проверь ответ", system_prompt)
-    
+
+    # Vision API если есть изображение
+    if image_url:
+        user_content = [
+            {"type": "text", "text": f"Проверь ответ ученика на тренировку.\n\nОтвет: {answer if answer else 'Текст отсутствует, решение на изображении.'}"},
+            {"type": "image_url", "image_url": {"url": image_url}}
+        ]
+        messages = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_content}
+        ]
+        result = chat_with_ai(messages, temperature=0.3, max_tokens=4000)
+        ai_response = result.get('text', 'Ошибка: нет ответа от ИИ.')
+    else:
+        ai_response = ask_ai_chat("Проверь ответ", system_prompt)
+
     ai_score = "Ошибка"
     ai_comment = ai_response
-    
     if "ОЦЕНКА:" in ai_response and "КОММЕНТАРИЙ:" in ai_response:
         try:
             parts = ai_response.split("КОММЕНТАРИЙ:")
-            score_part = parts[0].replace("ОЦЕНКА:", "").strip()
-            ai_score = score_part
+            ai_score = parts[0].replace("ОЦЕНКА:", "").strip()
             ai_comment = parts[1].strip() if len(parts) > 1 else ""
         except:
             pass
-    
+
     update_response_ai_check(response_id, ai_score, ai_comment)
-
     return redirect(f'/my/trainings/{training_id}')
-
+    
 # === МОИ ПРОВЕРКИ ===
 
 @trainings_bp.route('/my/checks')
@@ -248,51 +278,152 @@ def admin_generate_training():
     system_prompt = """Ты помощник для создания учебных тренировок по математике. Создай HTML-код тренировки на основе запроса.
 
 ТРЕБОВАНИЯ К ФОРМАТУ:
-1. ВСЕ математические формулы пиши в LaTeX:
-   - Inline формулы: $sin x = 1/2$
-   - Display формулы: $$x = \\frac{\\pi}{6} + \\pi k$$
-   - Множества: $\\mathbb{Z}$, $\\mathbb{R}$, $\\mathbb{N}$
-   - Греческие буквы: $\\pi$, $\\alpha$, $\\beta$, $\\theta$
+1. ВСЕ математические формулы в LaTeX:
+   - Inline: $\\sin x = \\frac{1}{2}$
+   - Display: $$x = \\frac{\\pi}{6} + \\pi k$$
 
-2. Для интерактивных заданий с множественным выбором (MCQ) используй ТОЛЬКО этот формат:
+2. Интерактивные задания — каждый тип в формате data-task (JSON в одинарных кавычках):
 
-<div class="interactive-task" data-type="mcq" data-correct="0,2">
-  <p class="task-condition">Вопрос с формулами в $...$</p>
-  <ul class="mcq-options">
-    <li data-index="0">Вариант 1 с $\\frac{a}{b}$</li>
-    <li data-index="1">Вариант 2 с $$x = \\pi$$</li>
+ТИП 1 — Множественный выбор (MCQ):
+<div class="interactive-task" data-task='{"type":"mcq","correct":["0","2"],"multiple":true}'>
+  <p class="task-condition">Вопрос с формулами $x^2$</p>
+  <ul class="task-options">
+    <li data-index="0">Вариант 1</li>
+    <li data-index="1">Вариант 2</li>
     <li data-index="2">Вариант 3</li>
     <li data-index="3">Вариант 4</li>
     <li data-index="4">Вариант 5</li>
     <li data-index="5">Вариант 6</li>
   </ul>
-  <button class="btn btn-sm btn-success" onclick="checkMCQ(this)">Проверить</button>
-  <div class="mcq-result"></div>
+  <button class="task-check-btn" onclick="checkTask(this)">Проверить</button>
+  <div class="task-result"></div>
 </div>
+—"correct" — массив индексов правильных ответов (строки)
+—"multiple":true — множественный выбор, false — одиночный
+—Минимум 4 варианта (лучше 6)
 
-3. Для чертежей/графиков используй JSXGraph в формате JSON:
-
-<div class="jsxgraph-container" data-jsxgraph='{"format":"jsxgraph","board":{"xmin":-10,"xmax":10,"ymin":-10,"ymax":10,"axis":true,"grid":true},"points":[],"elements":[{"type":"functiongraph","expr":"sin(x)","style":{"strokeColor":"blue"}}]}'>
+ТИП 2 — Ввод текста (fill):
+<div class="interactive-task" data-task='{"type":"fill","acceptable":["ответ","Ответ","ОТВЕТ"],"caseSensitive":false}'>
+  <p class="task-condition">Вставьте ответ: ___</p>
+  <input type="text" class="task-input" placeholder="Ваш ответ">
+  <button class="task-check-btn" onclick="checkTask(this)">Проверить</button>
+  <div class="task-result"></div>
 </div>
+—"acceptable" — массив приемлемых ответов
+—"caseSensitive":false — не учитывать регистр
 
-4. Всегда используй минимум 6 вариантов ответа для MCQ задач
+ТИП 3 — Числовой ввод (numeric):
+<div class="interactive-task" data-task='{"type":"numeric","correct":3.14,"tolerance":0.01}'>
+  <p class="task-condition">Вычислите значение $\\pi$</p>
+  <input type="number" class="task-input" step="any" placeholder="Число">
+  <button class="task-check-btn" onclick="checkTask(this)">Проверить</button>
+  <div class="task-result"></div>
+</div>
+—"correct" — правильное число
+—"tolerance" — допустимая погрешность
 
-5. Отвечай только HTML-кодом, без markdown и лишних пояснений"""
-    
+ТИП 4 — Сопоставление (match):
+<div class="interactive-task" data-task='{"type":"match","pairs":[["$x^2$","2"],["$x^3$","3"],["$x^4$","4"]]}'>
+  <p class="task-condition">Сопоставьте функции и их степени</p>
+  <div class="match-rows">
+    <div class="match-row">
+      <span class="match-left">$x^2$</span>
+      <select class="match-select"><option value="">— выберите —</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+    </div>
+    <div class="match-row">
+      <span class="match-left">$x^3$</span>
+      <select class="match-select"><option value="">— выберите —</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+    </div>
+    <div class="match-row">
+      <span class="match-left">$x^4$</span>
+      <select class="match-select"><option value="">— выберите —</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+    </div>
+  </div>
+  <button class="task-check-btn" onclick="checkTask(this)">Проверить</button>
+  <div class="task-result"></div>
+</div>
+—"pairs" — массив пар [левое_значение, правое_значение]
+—Левые элементы идут по порядку, в каждом select все правые варианты
+
+ТИП 5 — Упорядочивание (order):
+<div class="interactive-task" data-task='{"type":"order","correct":["1. Найти ОДЗ","2. Решить уравнение","3. Проверить корни","4. Записать ответ"]}'>
+  <p class="task-condition">Расположите шаги решения в правильном порядке</p>
+  <ul class="order-list">
+    <li class="order-item" data-value="3. Проверить корни">
+      <span class="order-text">3. Проверить корни</span>
+      <button class="order-up" onclick="moveOrderItem(this, -1)">▲</button>
+      <button class="order-down" onclick="moveOrderItem(this, 1)">▼</button>
+    </li>
+    <li class="order-item" data-value="1. Найти ОДЗ">
+      <span class="order-text">1. Найти ОДЗ</span>
+      <button class="order-up" onclick="moveOrderItem(this, -1)">▲</button>
+      <button class="order-down" onclick="moveOrderItem(this, 1)">▼</button>
+    </li>
+    <li class="order-item" data-value="2. Решить уравнение">
+      <span class="order-text">2. Решить уравнение</span>
+      <button class="order-up" onclick="moveOrderItem(this, -1)">▲</button>
+      <button class="order-down" onclick="moveOrderItem(this, 1)">▼</button>
+    </li>
+    <li class="order-item" data-value="4. Записать ответ">
+      <span class="order-text">4. Записать ответ</span>
+      <button class="order-up" onclick="moveOrderItem(this, -1)">▲</button>
+      <button class="order-down" onclick="moveOrderItem(this, 1)">▼</button>
+    </li>
+  </ul>
+  <button class="task-check-btn" onclick="checkTask(this)">Проверить</button>
+  <div class="task-result"></div>
+</div>
+—"correct" — правильный порядок значений
+—Элементы перемешиваются при загрузке автоматически
+
+ТИП 6 — Распределение по категориям (categorize):
+<div class="interactive-task" data-task='{"type":"categorize","categories":["Чётное","Нечётное"],"items":{"2":"Чётное","3":"Нечётное","4":"Чётное","5":"Нечётное"}}'>
+  <p class="task-condition">Распределите числа по категориям</p>
+  <div class="categorize-container">
+    <div class="category-pool">
+      <div class="category-item" data-value="2">2</div>
+      <div class="category-item" data-value="3">3</div>
+      <div class="category-item" data-value="4">4</div>
+      <div class="category-item" data-value="5">5</div>
+    </div>
+    <div class="category-boxes">
+      <div class="category-box" data-category="Чётное">
+        <h4>Чётное</h4>
+        <div class="category-drop"></div>
+      </div>
+      <div class="category-box" data-category="Нечётное">
+        <h4>Нечётное</h4>
+        <div class="category-drop"></div>
+      </div>
+    </div>
+  </div>
+  <button class="task-check-btn" onclick="checkTask(this)">Проверить</button>
+  <div class="task-result"></div>
+</div>
+—"categories" — массив названий категорий
+—"items" — объект {значение: правильная_категория}
+—Ученик кликает по элементу, затем по категории
+
+3. Для чертежей/графиков — JSXGraph:
+<div class="jsxgraph-container" data-jsxgraph='{"format":"jsxgraph","board":{"xmin":-10,"xmax":10,"ymin":-10,"ymax":10,"axis":true,"grid":true},"elements":[{"type":"functiongraph","expr":"sin(x)","style":{"strokeColor":"blue"}}]}'></div>
+
+4. Смешивай типы заданий в одной тренировке.
+5. Отвечай ТОЛЬКО HTML-кодом, без markdown и пояснений."""
+
     html_content = ask_ai_chat(prompt, system_prompt)
-    
+
     if html_content.startswith("Ошибка"):
         return jsonify({'error': html_content}), 500
-    
-    # Очистка от markdown, если ИИ его добавил
+
+    # Очистка от markdown
     if html_content.strip().startswith('```html'):
         html_content = html_content.strip()[7:]
+    if html_content.strip().startswith('```'):
+        html_content = html_content.strip()[3:]
     if html_content.strip().endswith('```'):
         html_content = html_content.strip()[:-3]
-    
-    # Пост-обработка
-    html_content = convert_mq_to_interactive(html_content)
-    
+    html_content = html_content.strip()
+
     return jsonify({'html': html_content})
 
 
