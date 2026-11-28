@@ -1883,3 +1883,75 @@ h2 { font-size: 1.75rem; margin-bottom: 1.5rem; }
     cursor: pointer;
     font-size: 12px;
 }
+
+/* === ОНЛАЙН-ДОСКА === */
+.whiteboard-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 15px;
+    background: var(--bg-white);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+}
+
+.wb-tool-btn {
+    width: 40px;
+    height: 40px;
+    border: 2px solid var(--border-color);
+    background: var(--bg-light);
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 1.3em;
+    transition: var(--transition);
+}
+
+.wb-tool-btn:hover { background: #e0e0e0; }
+.wb-tool-btn.active {
+    border-color: var(--primary-green);
+    background: var(--primary-green-light);
+}
+
+.wb-divider {
+    width: 1px;
+    height: 30px;
+    background: var(--border-color);
+}
+
+.wb-size-control {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.9em;
+    color: var(--text-muted);
+}
+
+.wb-size-control input[type="range"] {
+    width: 120px;
+}
+
+.whiteboard-container {
+    width: 100%;
+    background: #f0f0f0;
+    border: 2px solid var(--border-color);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+}
+
+#whiteboard-canvas {
+    display: block;
+    cursor: crosshair;
+    touch-action: none;
+}
+
+.wb-readonly-banner {
+    margin-top: 15px;
+    padding: 12px;
+    background: #fff3e0;
+    color: #e65100;
+    border-radius: 8px;
+    text-align: center;
+    font-weight: 600;
+}
