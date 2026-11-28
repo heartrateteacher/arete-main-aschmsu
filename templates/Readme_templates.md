@@ -91,6 +91,17 @@
 - `student_groups.html` — группы ученика
 - `student_group_card.html` — карточка группы для ученика
 
+### Онлайн-доски (доступ: admin, tester)
+- `whiteboards_list.html` — список доступных досок
+- `whiteboard_create.html` — форма создания доски
+- `whiteboard_settings.html` — настройка прав доступа (выбор учеников/групп)
+- `whiteboard.html` — интерфейс доски:
+  - HTML5 Canvas с Pointer Events
+  - Инструменты: перо, ластик (удаление целого штриха), выбор цвета и толщины
+  - Локальная отрисовка для мгновенного отклика
+  - Polling-синхронизация с сервером
+  - В `base.html` ссылки на доски скрыты от роли `teacher` через `{% if current_user.role in ['admin', 'tester'] %}`
+
 ### Конструкторы (доступ: admin, tester)
 - `constructor.html`, `constructor_preview.html`, `my_variants.html`, `view_variant.html`
 - `quiz_constructor.html`, `quiz_preview.html`, `my_quizzes.html`, `view_quiz.html`, `edit_quiz_question.html`
