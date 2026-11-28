@@ -1884,7 +1884,6 @@ h2 { font-size: 1.75rem; margin-bottom: 1.5rem; }
     font-size: 12px;
 }
 
-/* === ОНЛАЙН-ДОСКА === */
 .whiteboard-toolbar {
     display: flex;
     align-items: center;
@@ -1895,6 +1894,9 @@ h2 { font-size: 1.75rem; margin-bottom: 1.5rem; }
     border-radius: var(--radius-md);
     margin-bottom: 12px;
     flex-wrap: wrap;
+    position: sticky;
+    top: 80px; /* Чтобы панель была видна при скролле */
+    z-index: 100;
 }
 
 .wb-tool-btn {
@@ -1940,12 +1942,13 @@ h2 { font-size: 1.75rem; margin-bottom: 1.5rem; }
     border: 2px solid var(--border-color);
     border-radius: var(--radius-md);
     overflow: hidden;
+    position: relative;
 }
 
 #whiteboard-canvas {
     display: block;
     cursor: crosshair;
-    touch-action: none;
+    touch-action: none; /* Отключаем жесты браузера */
 }
 
 .wb-readonly-banner {
