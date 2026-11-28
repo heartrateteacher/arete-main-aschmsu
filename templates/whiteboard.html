@@ -48,10 +48,8 @@ let currentSize = 2;
 let isDrawing = false;
 let currentStroke = null;
 let pollingTimer = null;
-
-// Единый массив штрихов: {id, stroke}
-// id может быть числом (с сервера) или строкой 'local-XXX' (временный)
 let strokes = [];
+let deletedIds = new Set();
 
 window.addEventListener('DOMContentLoaded', function() {
     canvas = document.getElementById('whiteboard-canvas');
@@ -68,7 +66,6 @@ window.addEventListener('DOMContentLoaded', function() {
     redrawAll();
 
     if (CAN_DRAW) {
-        // Только Pointer Events — работают и для мыши, и для стилуса, и для тача
         canvas.addEventListener('pointerdown', startDraw);
         canvas.addEventListener('pointermove', draw);
         canvas.addEventListener('pointerup', endDraw);
@@ -81,13 +78,17 @@ window.addEventListener('DOMContentLoaded', function() {
 function resizeCanvas() {
     const container = canvas.parentElement;
     if (!container) return;
-    const w = container.clientWidth;
-    const h = window.innerHeight - 100;
     
+    const rect = container.getBoundingClientRect();
+    const w = Math.floor(rect.width);
+    const h = Math.floor(rect.height);
+    
+    if (w <= 0 || h <= 0) return;
+    
+    // Важно: canvas.width/height = отображаемый размер
     canvas.width = w;
     canvas.height = h;
-    canvas.style.width = w + 'px';
-    canvas.style.height = h + 'px';
+    
     redrawAll();
 }
 
@@ -102,13 +103,12 @@ function getPos(e) {
 function startDraw(e) {
     if (!CAN_DRAW) return;
     
-    // Игнорируем hover стилуса (pressure === 0)
+    // Игнорируем hover стилуса
     if (e.pointerType === 'pen' && e.pressure === 0) return;
-    // Игнорируем касание не основным пальцем (мультитач)
+    // Игнорируем неосновные касания
     if (e.pointerType === 'touch' && e.isPrimary === false) return;
     
     e.preventDefault();
-    canvas.setPointerCapture(e.pointerId);
     
     isDrawing = true;
     const pos = getPos(e);
@@ -131,7 +131,6 @@ function draw(e) {
         eraseAtPoint(pos, currentSize * 4);
     } else {
         currentStroke.points.push({x: pos.x, y: pos.y});
-        // Мгновенная локальная отрисовка последнего сегмента
         if (currentStroke.points.length > 1) {
             drawSegment(currentStroke.points[currentStroke.points.length - 2], pos, currentStroke);
         }
@@ -181,7 +180,6 @@ function drawStroke(stroke) {
         ctx.lineTo(stroke.points[1].x, stroke.points[1].y);
         ctx.stroke();
     } else {
-        // Сглаживание кривыми Безье
         ctx.moveTo(stroke.points[0].x, stroke.points[0].y);
         for (let i = 1; i < stroke.points.length - 1; i++) {
             const xc = (stroke.points[i].x + stroke.points[i + 1].x) / 2;
@@ -217,9 +215,10 @@ function eraseAtPoint(pos, size) {
         if (hit) {
             const idToDelete = strokes[i].id;
             strokes.splice(i, 1);
+            deletedIds.add(idToDelete);
             changed = true;
-            // Отправляем удаление на сервер, только если штрих уже сохранён
-            if (idToDelete && typeof idToDelete === 'number') {
+            // Отправляем удаление на сервер
+            if (typeof idToDelete === 'number') {
                 fetch('/api/whiteboards/' + WB_ID + '/strokes/' + idToDelete, { method: 'DELETE' });
             }
         }
@@ -236,7 +235,6 @@ async function saveStroke(stroke, tempId) {
         });
         const data = await r.json();
         if (data.id) {
-            // Заменяем временный ID на реальный
             const idx = strokes.findIndex(s => s.id === tempId);
             if (idx !== -1) {
                 strokes[idx].id = data.id;
@@ -250,7 +248,6 @@ async function saveStroke(stroke, tempId) {
 
 function startPolling() {
     if (pollingTimer) clearInterval(pollingTimer);
-    // Polling каждые 200 мс
     pollingTimer = setInterval(pollStrokes, 200);
 }
 
@@ -263,16 +260,17 @@ async function pollStrokes() {
         const serverIds = serverStrokes.map(s => s.id);
         let changed = false;
         
-        // 1. Удаляем локальные штрихи, которых больше нет на сервере (кроме временных)
+        // 1. Удаляем локальные штрихи, которых больше нет на сервере
         for (let i = strokes.length - 1; i >= 0; i--) {
             const localId = strokes[i].id;
+            // Если штрих удалён локально и его нет на сервере — убираем из локального массива
             if (typeof localId === 'number' && !serverIds.includes(localId)) {
                 strokes.splice(i, 1);
                 changed = true;
             }
         }
         
-        // 2. Добавляем новые штрихи с сервера
+        // 2. Добавляем новые штрихи с сервера (исключаем удалённые)
         serverStrokes.forEach(s => {
             if (!strokes.find(ls => ls.id === s.id)) {
                 strokes.push(s);
@@ -316,6 +314,7 @@ async function clearBoard() {
     if (!confirm('Очистить доску? Это удалит все штрихи.')) return;
     await fetch('/api/whiteboards/' + WB_ID + '/clear', { method: 'POST' });
     strokes = [];
+    deletedIds.clear();
     redrawAll();
 }
 </script>
