@@ -97,6 +97,22 @@ CRM учеников (только для подтверждённых связ�
 - `/my/groups/<id>/lessons/add` — добавление занятия
 - `/my/groups/<id>/notes/add`, `/progress/add` — заметки
 
+### `whiteboard.py` (blueprint: whiteboard)
+Онлайн-доски для совместного рисования. **Доступ закрыт декоратором `@tester_required`** (только admin и tester).
+
+- `/whiteboards` — список доступных досок (с фильтром "только мои")
+- `/whiteboards/create` — создание новой доски
+- `/whiteboards/<id>` — просмотр и рисование на доске
+- `/whiteboards/<id>/settings` — настройки доски и управление правами доступа (ученики и группы)
+- `/api/whiteboards/<id>/strokes` (GET, POST) — получение и добавление штрихов
+- `/api/whiteboards/<id>/strokes/<stroke_id>` (DELETE) — удаление штриха (ластик)
+- `/api/whiteboards/<id>/clear` (POST) — полная очистка доски
+- `/api/whiteboards/<id>/permissions/user` и `/permissions/group` (POST, DELETE) — управление правами
+
+**Особенности реализации:**
+- Polling-синхронизация каждые 200 мс.
+- Использование Pointer Events (мышь, стилус, тач).
+
 ### `admin.py`, `constructor.py`, `quiz.py`, `catalog.py`, `collections.py`, `main.py`
 Стандартные маршруты. `main.py` содержит редирект `/generate` → `/chat/new`.
 
