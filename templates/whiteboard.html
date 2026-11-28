@@ -34,9 +34,7 @@
 {% if not can_draw %}
 <div class="wb-readonly-banner">У вас только просмотр. Рисование недоступно.</div>
 {% endif %}
-{% endblock %}
 
-{% block scripts %}
 <script>
 const WB_ID = {{ wb.id }};
 const WB_BG = "{{ wb.bg_color or '#ffffff' }}";
@@ -58,7 +56,6 @@ window.addEventListener('DOMContentLoaded', function() {
     resizeCanvas();
     window.addEventListener('resize', resizeCanvas);
 
-    // Отрисовываем начальные штрихи
     if (INITIAL_STROKES && INITIAL_STROKES.length) {
         INITIAL_STROKES.forEach(s => {
             drawStroke(s.stroke || s.stroke_data);
@@ -71,8 +68,6 @@ window.addEventListener('DOMContentLoaded', function() {
         canvas.addEventListener('mousemove', draw);
         canvas.addEventListener('mouseup', endDraw);
         canvas.addEventListener('mouseleave', endDraw);
-
-        // Touch
         canvas.addEventListener('touchstart', handleTouch, {passive: false});
         canvas.addEventListener('touchmove', handleTouch, {passive: false});
         canvas.addEventListener('touchend', endDraw);
@@ -84,19 +79,14 @@ window.addEventListener('DOMContentLoaded', function() {
 function resizeCanvas() {
     const container = canvas.parentElement;
     if (!container) return;
-    
     const w = container.clientWidth;
-    // Берём max из clientHeight и min-height (500px), с фолбэком
     let h = container.clientHeight;
     if (h < 300) h = Math.max(500, window.innerHeight - 280);
-    
     if (w <= 0 || h <= 0) return;
-    
     canvas.width = w;
     canvas.height = h;
     canvas.style.width = w + 'px';
     canvas.style.height = h + 'px';
-    
     fillBackground();
     redrawAll();
 }
@@ -204,7 +194,7 @@ function drawStroke(stroke) {
 
 async function saveStroke(stroke) {
     try {
-        const r = await fetch(`/api/whiteboards/${WB_ID}/strokes`, {
+        const r = await fetch('/api/whiteboards/' + WB_ID + '/strokes', {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
             body: JSON.stringify({ stroke: stroke })
@@ -213,7 +203,6 @@ async function saveStroke(stroke) {
         if (data.id && data.id > lastStrokeId) lastStrokeId = data.id;
         updateIndicator('ok');
     } catch(e) {
-        console.error('saveStroke error', e);
         updateIndicator('error');
     }
 }
@@ -225,7 +214,7 @@ function startPolling() {
 
 async function pollStrokes() {
     try {
-        const r = await fetch(`/api/whiteboards/${WB_ID}/strokes?after=${lastStrokeId}`);
+        const r = await fetch('/api/whiteboards/' + WB_ID + '/strokes?after=' + lastStrokeId);
         const data = await r.json();
         if (data.strokes && data.strokes.length) {
             data.strokes.forEach(s => {
@@ -273,7 +262,7 @@ function changeSize(s) {
 
 async function clearBoard() {
     if (!confirm('Очистить доску? Это удалит все штрихи.')) return;
-    await fetch(`/api/whiteboards/${WB_ID}/clear`, { method: 'POST' });
+    await fetch('/api/whiteboards/' + WB_ID + '/clear', { method: 'POST' });
     fillBackground();
     lastStrokeId = 0;
 }
