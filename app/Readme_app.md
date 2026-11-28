@@ -33,6 +33,13 @@
 - **Миграции тренировок:**
   - `ALTER TABLE training_responses ADD COLUMN IF NOT EXISTS interactive_answers JSONB` — хранение результатов интерактивных заданий
 - Создаёт таблицу `connection_requests` для системы заявок
+- - **Таблицы онлайн-досок:**
+  - `whiteboards` (id, owner_id, title, share_token, bg_color, created_at, updated_at)
+  - `whiteboard_strokes` (id, whiteboard_id, user_id, stroke_data, deleted, created_at) — штрихи с флагом мягкого удаления
+  - `whiteboard_permissions` (whiteboard_id, user_id, can_draw, UNIQUE(whiteboard_id, user_id)) — индивидуальные права доступа
+  - `whiteboard_group_permissions` (whiteboard_id, group_id, can_draw, UNIQUE(whiteboard_id, group_id)) — права для групп
+- **Миграции досок:**
+  - `ALTER TABLE whiteboard_strokes ADD COLUMN IF NOT EXISTS deleted BOOLEAN DEFAULT false` — мягкое удаление для корректной работы ластика
 
 ### `auth.py`
 Класс `User` для Flask-Login.
