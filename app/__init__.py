@@ -8,6 +8,7 @@ from app.auth import User
 from app.models.users import get_user_by_id
 from flask import send_from_directory
 
+
 login_manager = LoginManager()
 
 def create_app():
@@ -34,6 +35,9 @@ def create_app():
     from app.routes.quiz import quiz_bp
     from app.routes.chat import chat_bp
     from app.routes.trainings import trainings_bp
+    from app.routes.trainings import trainings_bp
+    from app.routes.whiteboard import whiteboard_bp
+
 
     app.register_blueprint(main_bp)
     app.register_blueprint(auth_bp)
@@ -47,6 +51,7 @@ def create_app():
     app.register_blueprint(quiz_bp)
     app.register_blueprint(chat_bp)
     app.register_blueprint(trainings_bp)
+    app.register_blueprint(whiteboard_bp)          
 
     # === МАРШРУТ ДЛЯ ЗАГРУЖЕННЫХ ИЗОБРАЖЕНИЙ ===
     @app.route('/uploads/images/<path:filename>')
