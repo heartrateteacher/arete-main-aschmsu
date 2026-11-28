@@ -7,6 +7,12 @@
 ### `__init__.py`
 Фабрика приложения (`create_app()`). Регистрирует все blueprint'ы, включая `chat_bp` и `trainings_bp`, инициализирует Flask-Login, вызывает `init_db()` при старте. Содержит `user_loader` и контекстные процессоры (tooltips, режим teacher/student, счётчик заявок `pending_requests_count`).
 
+**Кастомный Jinja2-фильтр `fromjson`:**
+- Регистрируется через `@app.template_filter('fromjson')`
+- Парсит JSON-строку и возвращает Python-объект
+- Используется в шаблонах для отображения списка изображений в ответах на тренировки
+- Безопасно обрабатывает пустые значения и ошибки парсинга, возвращая пустой список `[]`
+
 ### `config.py`
 Конфигурация. Берёт значения из переменных окружения:
 - `SECRET_KEY`, `DATABASE_URL`, `VENICE_API_KEY`, `MODEL_NAME`, `EMBEDDING_MODEL`
@@ -23,7 +29,9 @@
   - `training_series` (id, name, short_name, description, created_at)
   - `trainings` (id, series_id, content, publish_date, created_at)
   - `training_subscriptions` (id, user_id, series_id, UNIQUE)
-  - `training_responses` (id, training_id, user_id, answer, image_url, status, ai_score, ai_comment, admin_score, admin_comment, created_at, updated_at)
+  - `training_responses` (id, training_id, user_id, answer, image_url, status, ai_score, ai_comment, admin_score, admin_comment, created_at, updated_at, interactive_answers)
+- **Миграции тренировок:**
+  - `ALTER TABLE training_responses ADD COLUMN IF NOT EXISTS interactive_answers JSONB` — хранение результатов интерактивных заданий
 - Создаёт таблицу `connection_requests` для системы заявок
 
 ### `auth.py`
@@ -35,7 +43,7 @@
 Обёртки для Venice.ai API:
 - `query_ai_raw(messages, tools, temperature, max_tokens, model, top_p, top_k, enable_reasoning, frequency_penalty, presence_penalty)` — низкоуровневый вызов API
 - `query_ai()`, `ask_ai_chat()` — текстовый чат (используется для генерации тренировок и проверки ответов)
-- `chat_with_ai()` — мульти-тур чат с поддержкой vision и function calling
+- `chat_with_ai()` — мульти-тур чат с поддержкой vision и function calling (используется для ИИ-проверки ответов с изображениями)
 - `filter_reasoning_from_content(content)` — удаляет блоки reasoning
 - `generate_image_via_venice()` — генерация изображений, загрузка в Supabase Storage
 - `get_embedding()` — embeddings для векторного поиска
