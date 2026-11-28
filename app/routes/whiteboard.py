@@ -42,10 +42,19 @@ def view_whiteboard(wb_id):
     wb = get_whiteboard(wb_id)
     if not wb:
         return "Доска не найдена", 404
-    strokes = get_strokes(wb_id, after_id=0)
+    
+    strokes = get_strokes(wb_id)
+    # Сериализуем вручную, чтобы избежать ошибки datetime в tojson
+    strokes_data = []
+    for s in strokes:
+        strokes_data.append({
+            'id': s['id'],
+            'stroke': s['stroke_data'] if isinstance(s['stroke_data'], dict) else json.loads(s['stroke_data'])
+        })
+    
     can_draw = access in ('owner', 'draw')
     is_owner = access == 'owner'
-    return render_template('whiteboard.html', wb=wb, strokes=strokes,
+    return render_template('whiteboard.html', wb=wb, strokes=strokes_data,
                            can_draw=can_draw, is_owner=is_owner)
 
 
@@ -114,15 +123,13 @@ def api_get_strokes(wb_id):
     access = can_user_access(wb_id, current_user.id)
     if not access:
         return jsonify({'error': 'Доступ запрещён'}), 403
-    after_id = int(request.args.get('after', 0))
-    strokes = get_strokes(wb_id, after_id)
+    # Возвращаем все активные штрихи (для синхронизации удалений)
+    strokes = get_strokes(wb_id)
     result = []
     for s in strokes:
         result.append({
             'id': s['id'],
-            'user_id': s['user_id'],
-            'stroke': s['stroke_data'] if isinstance(s['stroke_data'], dict) else json.loads(s['stroke_data']),
-            'created_at': s['created_at'].isoformat() if s['created_at'] else None
+            'stroke': s['stroke_data'] if isinstance(s['stroke_data'], dict) else json.loads(s['stroke_data'])
         })
     return jsonify({'strokes': result})
 
