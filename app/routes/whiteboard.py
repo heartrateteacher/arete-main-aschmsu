@@ -1,5 +1,7 @@
 import json
+import time
 from flask import Blueprint, render_template, redirect, request, jsonify
+from flask import Response
 from flask_login import login_required, current_user
 from app.models.whiteboard import (
     create_whiteboard, get_whiteboard, update_whiteboard, delete_whiteboard,
@@ -202,3 +204,43 @@ def api_remove_group_perm(wb_id, group_id):
         return jsonify({'error': 'Только владелец'}), 403
     remove_group_permission(wb_id, group_id)
     return jsonify({'ok': True})
+
+
+@whiteboard_bp.route('/api/whiteboards/<int:wb_id>/stream')
+@login_required
+def api_stream_strokes(wb_id):
+    access = can_user_access(wb_id, current_user.id)
+    if not access:
+        return "Доступ запрещён", 403
+    
+    def generate():
+        conn = get_db()
+        cursor = conn.cursor()
+        
+        # Получаем последний ID штриха
+        cursor.execute('SELECT MAX(id) as max_id FROM whiteboard_strokes WHERE whiteboard_id = %s AND deleted = false', (wb_id,))
+        last_id = cursor.fetchone()['max_id'] or 0
+        
+        while True:
+            cursor.execute('''
+                SELECT id, user_id, stroke_data
+                FROM whiteboard_strokes
+                WHERE whiteboard_id = %s AND id > %s AND deleted = false
+                ORDER BY id ASC
+            ''', (wb_id, last_id))
+            rows = cursor.fetchall()
+            
+            if rows:
+                for row in rows:
+                    stroke_data = row['stroke_data'] if isinstance(row['stroke_data'], dict) else json.loads(row['stroke_data'])
+                    yield 'data: ' + json.dumps({
+                        'type': 'stroke',
+                        'id': row['id'],
+                        'stroke': stroke_data
+                    }) + '\n\n'
+                    last_id = row['id']
+            
+            conn.commit()
+            time.sleep(0.1)
+    
+    return Response(generate(), mimetype='text/event-stream')
