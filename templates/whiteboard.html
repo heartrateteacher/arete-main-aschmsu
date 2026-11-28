@@ -1,0 +1,284 @@
+{% extends "base.html" %}
+{% block title %}{{ wb.title }} — АРЕТЕ{% endblock %}
+
+{% block content %}
+<div class="page-back">
+    <a href="/whiteboards" class="back-link">← К списку досок</a>
+    <div class="header-actions">
+        <span id="online-indicator" class="status-badge status-viewed">● синхронизация</span>
+        {% if is_owner %}
+        <a href="/whiteboards/{{ wb.id }}/settings" class="btn btn-secondary btn-sm">⚙ Настройки</a>
+        {% endif %}
+        <button onclick="clearBoard()" class="btn btn-danger btn-sm">Очистить</button>
+    </div>
+</div>
+
+<h2 style="margin-bottom: 15px;">{{ wb.title }}</h2>
+
+<div class="whiteboard-toolbar">
+    <button id="tool-pen" class="wb-tool-btn active" onclick="selectTool('pen')" title="Перо">✏️</button>
+    <button id="tool-eraser" class="wb-tool-btn" onclick="selectTool('eraser')" title="Ластик">🧽</button>
+    <div class="wb-divider"></div>
+    <input type="color" id="wb-color" value="#2c3e50" onchange="changeColor(this.value)" title="Цвет">
+    <div class="wb-size-control">
+        <label>Толщина:</label>
+        <input type="range" id="wb-size" min="1" max="20" value="2" onchange="changeSize(this.value)">
+        <span id="wb-size-value">2</span>
+    </div>
+</div>
+
+<div class="whiteboard-container">
+    <canvas id="whiteboard-canvas"></canvas>
+</div>
+
+{% if not can_draw %}
+<div class="wb-readonly-banner">У вас только просмотр. Рисование недоступно.</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+const WB_ID = {{ wb.id }};
+const WB_BG = "{{ wb.bg_color or '#ffffff' }}";
+const CAN_DRAW = {{ can_draw | tojson }};
+const INITIAL_STROKES = {{ strokes | tojson }};
+
+let canvas, ctx;
+let currentTool = 'pen';
+let currentColor = '#2c3e50';
+let currentSize = 2;
+let isDrawing = false;
+let currentStroke = null;
+let lastStrokeId = 0;
+let pollingTimer = null;
+
+// Чужие штрихи, ожидающие отрисовки
+let pendingRemoteStrokes = [];
+
+window.addEventListener('DOMContentLoaded', function() {
+    canvas = document.getElementById('whiteboard-canvas');
+    ctx = canvas.getContext('2d');
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
+
+    // Отрисовываем начальные штрихи
+    if (INITIAL_STROKES && INITIAL_STROKES.length) {
+        INITIAL_STROKES.forEach(s => {
+            drawStroke(s.stroke || s.stroke_data);
+            if (s.id > lastStrokeId) lastStrokeId = s.id;
+        });
+    }
+
+    if (CAN_DRAW) {
+        canvas.addEventListener('mousedown', startDraw);
+        canvas.addEventListener('mousemove', draw);
+        canvas.addEventListener('mouseup', endDraw);
+        canvas.addEventListener('mouseleave', endDraw);
+
+        // Touch
+        canvas.addEventListener('touchstart', handleTouch, {passive: false});
+        canvas.addEventListener('touchmove', handleTouch, {passive: false});
+        canvas.addEventListener('touchend', endDraw);
+    }
+
+    startPolling();
+});
+
+function resizeCanvas() {
+    const container = canvas.parentElement;
+    const w = container.clientWidth;
+    const h = Math.max(500, window.innerHeight - 280);
+    // Сохраняем текущий canvas
+    const tmp = document.createElement('canvas');
+    tmp.width = canvas.width;
+    tmp.height = canvas.height;
+    tmp.getContext('2d').drawImage(canvas, 0, 0);
+    
+    canvas.width = w;
+    canvas.height = h;
+    canvas.style.width = w + 'px';
+    canvas.style.height = h + 'px';
+    fillBackground();
+    // Перерисовываем все штрихи
+    redrawAll();
+}
+
+function fillBackground() {
+    ctx.fillStyle = WB_BG;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+}
+
+function redrawAll() {
+    fillBackground();
+    if (INITIAL_STROKES && INITIAL_STROKES.length) {
+        INITIAL_STROKES.forEach(s => drawStroke(s.stroke || s.stroke_data));
+    }
+}
+
+function getPos(e) {
+    const rect = canvas.getBoundingClientRect();
+    let x, y;
+    if (e.touches && e.touches.length) {
+        x = e.touches[0].clientX - rect.left;
+        y = e.touches[0].clientY - rect.top;
+    } else {
+        x = e.clientX - rect.left;
+        y = e.clientY - rect.top;
+    }
+    // Нормализуем 0..1
+    return { x: x / canvas.width, y: y / canvas.height };
+}
+
+function handleTouch(e) {
+    e.preventDefault();
+    if (e.type === 'touchstart') startDraw(e);
+    else if (e.type === 'touchmove') draw(e);
+}
+
+function startDraw(e) {
+    if (!CAN_DRAW) return;
+    isDrawing = true;
+    const pos = getPos(e);
+    currentStroke = {
+        type: currentTool,
+        color: currentColor,
+        size: currentSize,
+        points: [pos]
+    };
+}
+
+function draw(e) {
+    if (!isDrawing || !currentStroke) return;
+    const pos = getPos(e);
+    const last = currentStroke.points[currentStroke.points.length - 1];
+    // Рисуем локально сегмент
+    drawSegment(last, pos, currentStroke);
+    currentStroke.points.push(pos);
+}
+
+function endDraw() {
+    if (!isDrawing || !currentStroke) {
+        isDrawing = false;
+        currentStroke = null;
+        return;
+    }
+    isDrawing = false;
+    // Отправляем штрих на сервер
+    saveStroke(currentStroke);
+    currentStroke = null;
+}
+
+function drawSegment(p1, p2, stroke) {
+    const x1 = p1.x * canvas.width;
+    const y1 = p1.y * canvas.height;
+    const x2 = p2.x * canvas.width;
+    const y2 = p2.y * canvas.height;
+    ctx.beginPath();
+    if (stroke.type === 'eraser') {
+        ctx.strokeStyle = WB_BG;
+        ctx.lineWidth = stroke.size * 4;
+    } else {
+        ctx.strokeStyle = stroke.color;
+        ctx.lineWidth = stroke.size;
+    }
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+}
+
+function drawStroke(stroke) {
+    if (!stroke || !stroke.points || stroke.points.length < 1) return;
+    if (stroke.points.length === 1) {
+        // Точка
+        const p = stroke.points[0];
+        ctx.beginPath();
+        if (stroke.type === 'eraser') {
+            ctx.fillStyle = WB_BG;
+        } else {
+            ctx.fillStyle = stroke.color;
+        }
+        ctx.arc(p.x * canvas.width, p.y * canvas.height, stroke.size / 2, 0, Math.PI * 2);
+        ctx.fill();
+    } else {
+        for (let i = 1; i < stroke.points.length; i++) {
+            drawSegment(stroke.points[i-1], stroke.points[i], stroke);
+        }
+    }
+}
+
+async function saveStroke(stroke) {
+    try {
+        const r = await fetch(`/api/whiteboards/${WB_ID}/strokes`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ stroke: stroke })
+        });
+        const data = await r.json();
+        if (data.id && data.id > lastStrokeId) lastStrokeId = data.id;
+        updateIndicator(true);
+    } catch(e) {
+        console.error('saveStroke error', e);
+        updateIndicator(false);
+    }
+}
+
+function startPolling() {
+    if (pollingTimer) clearInterval(pollingTimer);
+    pollingTimer = setInterval(pollStrokes, 800);
+}
+
+async function pollStrokes() {
+    try {
+        const r = await fetch(`/api/whiteboards/${WB_ID}/strokes?after=${lastStrokeId}`);
+        const data = await r.json();
+        if (data.strokes && data.strokes.length) {
+            data.strokes.forEach(s => {
+                drawStroke(s.stroke);
+                if (s.id > lastStrokeId) lastStrokeId = s.id;
+            });
+        }
+        updateIndicator(true);
+    } catch(e) {
+        updateIndicator(false);
+    }
+}
+
+function updateIndicator(ok) {
+    const ind = document.getElementById('online-indicator');
+    if (!ind) return;
+    if (ok) {
+        ind.className = 'status-badge status-done';
+        ind.textContent = '● синхронизировано';
+    } else {
+        ind.className = 'status-badge status-new';
+        ind.textContent = '● ошибка сети';
+    }
+}
+
+function selectTool(tool) {
+    currentTool = tool;
+    document.querySelectorAll('.wb-tool-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById('tool-' + tool).classList.add('active');
+    if (tool === 'eraser') {
+        canvas.style.cursor = 'cell';
+    } else {
+        canvas.style.cursor = 'crosshair';
+    }
+}
+
+function changeColor(c) { currentColor = c; }
+function changeSize(s) {
+    currentSize = parseInt(s);
+    document.getElementById('wb-size-value').textContent = s;
+}
+
+async function clearBoard() {
+    if (!confirm('Очистить доску? Это удалит все штрихи.')) return;
+    await fetch(`/api/whiteboards/${WB_ID}/clear`, { method: 'POST' });
+    fillBackground();
+    lastStrokeId = 0;
+}
+</script>
+{% endblock %}
