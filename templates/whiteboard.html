@@ -49,7 +49,7 @@ let isDrawing = false;
 let currentStroke = null;
 let pollingTimer = null;
 let strokes = [];
-let hasSeenPen = false; // Palm rejection: если был стилус — блокируем touch
+let activePointerId = null; // Для защиты от ладони
 
 window.addEventListener('DOMContentLoaded', function() {
     canvas = document.getElementById('whiteboard-canvas');
@@ -57,7 +57,7 @@ window.addEventListener('DOMContentLoaded', function() {
     
     if (INITIAL_STROKES && INITIAL_STROKES.length) {
         INITIAL_STROKES.forEach(s => {
-            strokes.push({ id: s.id, stroke: s.stroke });
+            if (s && s.id && s.stroke) strokes.push({ id: s.id, stroke: s.stroke });
         });
     }
 
@@ -80,7 +80,6 @@ function resizeCanvas() {
     if (!container) return;
     const w = container.clientWidth;
     const h = window.innerHeight - 200;
-    
     canvas.width = w;
     canvas.height = h;
     canvas.style.width = w + 'px';
@@ -90,32 +89,24 @@ function resizeCanvas() {
 
 function getPos(e) {
     const rect = canvas.getBoundingClientRect();
-    return {
-        x: e.clientX - rect.left,
-        y: e.clientY - rect.top
-    };
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
 }
 
 function startDraw(e) {
     if (!CAN_DRAW) return;
     
-    // Palm rejection: запоминаем, что устройство имеет стилус
-    if (e.pointerType === 'pen') hasSeenPen = true;
-    // Если был стилус — блокируем все touch (ладонь)
-    if (e.pointerType === 'touch' && hasSeenPen) return;
+    // Защита от ладони: если уже рисуем чем-то — игнорируем новые касания
+    if (activePointerId !== null) return;
+    
     // Игнорируем hover стилуса
     if (e.pointerType === 'pen' && e.pressure === 0) return;
-    // Игнорируем неосновной палец
-    if (e.pointerType === 'touch' && e.isPrimary === false) return;
     
     e.preventDefault();
-    // Ключевое: захватываем pointer, чтобы события продолжали поступать
-    // даже если курсор вышел за пределы canvas
     canvas.setPointerCapture(e.pointerId);
+    activePointerId = e.pointerId;
     
     isDrawing = true;
     const pos = getPos(e);
-    
     currentStroke = {
         type: currentTool,
         color: currentColor,
@@ -126,15 +117,16 @@ function startDraw(e) {
 
 function draw(e) {
     if (!isDrawing || !currentStroke) return;
-    e.preventDefault();
+    // Защита от ладони: рисуем только активным указателем
+    if (e.pointerId !== activePointerId) return;
     
+    e.preventDefault();
     const pos = getPos(e);
     
     if (currentTool === 'eraser') {
         eraseAtPoint(pos, currentSize * 4);
     } else {
         currentStroke.points.push({x: pos.x, y: pos.y});
-        // Мгновенная отрисовка последнего сегмента
         if (currentStroke.points.length > 1) {
             drawSegment(currentStroke.points[currentStroke.points.length - 2], pos, currentStroke);
         }
@@ -143,7 +135,11 @@ function draw(e) {
 
 function endDraw(e) {
     if (!isDrawing) return;
+    // Сбрасываем активный указатель
+    if (e && e.pointerId !== activePointerId && activePointerId !== null) return;
+    
     isDrawing = false;
+    activePointerId = null;
     
     if (currentTool !== 'eraser' && currentStroke && currentStroke.points.length > 0) {
         const tempId = 'local-' + Date.now();
@@ -251,17 +247,19 @@ async function pollStrokes() {
         const data = await r.json();
         
         const serverStrokes = data.strokes || [];
-        const serverIds = serverStrokes.map(s => s.id);
+        const serverMap = new Map(serverStrokes.map(s => [s.id, s]));
         let changed = false;
         
+        // 1. Удаляем локальные, которых нет на сервере
         for (let i = strokes.length - 1; i >= 0; i--) {
             const localId = strokes[i].id;
-            if (typeof localId === 'number' && !serverIds.includes(localId)) {
+            if (typeof localId === 'number' && !serverMap.has(localId)) {
                 strokes.splice(i, 1);
                 changed = true;
             }
         }
         
+        // 2. Добавляем новые с сервера
         serverStrokes.forEach(s => {
             if (!strokes.find(ls => ls.id === s.id)) {
                 strokes.push(s);
