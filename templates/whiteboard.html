@@ -5,7 +5,7 @@
 <div class="page-back">
     <a href="/whiteboards" class="back-link">← К списку досок</a>
     <div class="header-actions">
-        <span id="online-indicator" class="status-badge status-viewed">● синхронизация</span>
+        <span id="online-indicator" class="status-badge status-viewed">● ожидание</span>
         {% if is_owner %}
         <a href="/whiteboards/{{ wb.id }}/settings" class="btn btn-secondary btn-sm">⚙ Настройки</a>
         {% endif %}
@@ -86,8 +86,9 @@ function resizeCanvas() {
     if (!container) return;
     
     const w = container.clientWidth;
-    // Высота берётся от контейнера, а не от window.innerHeight
-    const h = container.clientHeight;
+    // Берём max из clientHeight и min-height (500px), с фолбэком
+    let h = container.clientHeight;
+    if (h < 300) h = Math.max(500, window.innerHeight - 280);
     
     if (w <= 0 || h <= 0) return;
     
@@ -210,10 +211,10 @@ async function saveStroke(stroke) {
         });
         const data = await r.json();
         if (data.id && data.id > lastStrokeId) lastStrokeId = data.id;
-        updateIndicator(true);
+        updateIndicator('ok');
     } catch(e) {
         console.error('saveStroke error', e);
-        updateIndicator(false);
+        updateIndicator('error');
     }
 }
 
@@ -232,21 +233,24 @@ async function pollStrokes() {
                 if (s.id > lastStrokeId) lastStrokeId = s.id;
             });
         }
-        updateIndicator(true);
+        updateIndicator('ok');
     } catch(e) {
-        updateIndicator(false);
+        updateIndicator('error');
     }
 }
 
-function updateIndicator(ok) {
+function updateIndicator(state) {
     const ind = document.getElementById('online-indicator');
     if (!ind) return;
-    if (ok) {
+    if (state === 'ok') {
         ind.className = 'status-badge status-done';
-        ind.textContent = '● синхронизировано';
+        ind.textContent = '● актуально';
+    } else if (state === 'syncing') {
+        ind.className = 'status-badge status-viewed';
+        ind.textContent = '● синхронизация...';
     } else {
         ind.className = 'status-badge status-new';
-        ind.textContent = '● ошибка сети';
+        ind.textContent = '● нет соединения';
     }
 }
 
