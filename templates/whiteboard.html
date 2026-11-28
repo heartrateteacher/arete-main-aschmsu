@@ -47,19 +47,19 @@ let currentColor = '#2c3e50';
 let currentSize = 2;
 let isDrawing = false;
 let currentStroke = null;
-let localStrokes = [];
-let serverStrokes = new Map();
-let eventSource = null;
+let pollingTimer = null;
+
+// Единый массив штрихов: {id, stroke}
+// id может быть числом (с сервера) или строкой 'local-XXX' (временный)
+let strokes = [];
 
 window.addEventListener('DOMContentLoaded', function() {
     canvas = document.getElementById('whiteboard-canvas');
     ctx = canvas.getContext('2d');
     
-    // Инициализируем штрихи
     if (INITIAL_STROKES && INITIAL_STROKES.length) {
         INITIAL_STROKES.forEach(s => {
-            localStrokes.push(s.stroke);
-            serverStrokes.set(s.id, s.stroke);
+            strokes.push({ id: s.id, stroke: s.stroke });
         });
     }
 
@@ -68,27 +68,20 @@ window.addEventListener('DOMContentLoaded', function() {
     redrawAll();
 
     if (CAN_DRAW) {
-        // Pointer events для мыши и стилуса
+        // Только Pointer Events — работают и для мыши, и для стилуса, и для тача
         canvas.addEventListener('pointerdown', startDraw);
         canvas.addEventListener('pointermove', draw);
         canvas.addEventListener('pointerup', endDraw);
         canvas.addEventListener('pointercancel', endDraw);
-        
-        // Touch events отдельно
-        canvas.addEventListener('touchstart', handleTouchStart, {passive: false});
-        canvas.addEventListener('touchmove', handleTouchMove, {passive: false});
-        canvas.addEventListener('touchend', endDraw);
     }
 
-    // Подключаем SSE
-    connectSSE();
+    startPolling();
 });
 
 function resizeCanvas() {
     const container = canvas.parentElement;
     if (!container) return;
     const w = container.clientWidth;
-    // Высота на весь экран минус тулбокс
     const h = window.innerHeight - 100;
     
     canvas.width = w;
@@ -106,45 +99,16 @@ function getPos(e) {
     };
 }
 
-function handleTouchStart(e) {
-    e.preventDefault();
-    if (!CAN_DRAW) return;
-    
-    // Используем только основное касание
-    if (e.touches.length > 1) return;
-    
-    const touch = e.touches[0];
-    const fakeEvent = {
-        pointerType: 'pen',
-        pressure: 1,
-        buttons: 1,
-        clientX: touch.clientX,
-        clientY: touch.clientY,
-        preventDefault: () => e.preventDefault()
-    };
-    
-    startDraw(fakeEvent);
-}
-
-function handleTouchMove(e) {
-    e.preventDefault();
-    if (!isDrawing) return;
-    
-    const touch = e.touches[0];
-    const fakeEvent = {
-        clientX: touch.clientX,
-        clientY: touch.clientY,
-        preventDefault: () => e.preventDefault()
-    };
-    
-    draw(fakeEvent);
-}
-
 function startDraw(e) {
     if (!CAN_DRAW) return;
     
-    // Игнорируем hover стилуса
+    // Игнорируем hover стилуса (pressure === 0)
     if (e.pointerType === 'pen' && e.pressure === 0) return;
+    // Игнорируем касание не основным пальцем (мультитач)
+    if (e.pointerType === 'touch' && e.isPrimary === false) return;
+    
+    e.preventDefault();
+    canvas.setPointerCapture(e.pointerId);
     
     isDrawing = true;
     const pos = getPos(e);
@@ -159,6 +123,7 @@ function startDraw(e) {
 
 function draw(e) {
     if (!isDrawing || !currentStroke) return;
+    e.preventDefault();
     
     const pos = getPos(e);
     
@@ -166,6 +131,7 @@ function draw(e) {
         eraseAtPoint(pos, currentSize * 4);
     } else {
         currentStroke.points.push({x: pos.x, y: pos.y});
+        // Мгновенная локальная отрисовка последнего сегмента
         if (currentStroke.points.length > 1) {
             drawSegment(currentStroke.points[currentStroke.points.length - 2], pos, currentStroke);
         }
@@ -178,7 +144,7 @@ function endDraw(e) {
     
     if (currentTool !== 'eraser' && currentStroke && currentStroke.points.length > 0) {
         const tempId = 'local-' + Date.now();
-        localStrokes.push(currentStroke);
+        strokes.push({ id: tempId, stroke: currentStroke });
         redrawAll();
         saveStroke(currentStroke, tempId);
     }
@@ -215,6 +181,7 @@ function drawStroke(stroke) {
         ctx.lineTo(stroke.points[1].x, stroke.points[1].y);
         ctx.stroke();
     } else {
+        // Сглаживание кривыми Безье
         ctx.moveTo(stroke.points[0].x, stroke.points[0].y);
         for (let i = 1; i < stroke.points.length - 1; i++) {
             const xc = (stroke.points[i].x + stroke.points[i + 1].x) / 2;
@@ -229,34 +196,35 @@ function drawStroke(stroke) {
 function redrawAll() {
     ctx.fillStyle = WB_BG;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    localStrokes.forEach(s => drawStroke(s));
+    strokes.forEach(s => drawStroke(s.stroke));
 }
 
 function eraseAtPoint(pos, size) {
-    for (let i = localStrokes.length - 1; i >= 0; i--) {
-        const s = localStrokes[i];
+    let changed = false;
+    for (let i = strokes.length - 1; i >= 0; i--) {
+        const s = strokes[i];
         let hit = false;
-        for (let j = 0; j < s.points.length; j++) {
-            const p = s.points[j];
+        for (let j = 0; j < s.stroke.points.length; j++) {
+            const p = s.stroke.points[j];
             const dx = p.x - pos.x;
             const dy = p.y - pos.y;
-            if (Math.sqrt(dx*dx + dy*dy) < size / 2 + s.size / 2) {
+            if (Math.sqrt(dx*dx + dy*dy) < size / 2 + s.stroke.size / 2) {
                 hit = true;
                 break;
             }
         }
         
         if (hit) {
-            localStrokes.splice(i, 1);
-            redrawAll();
-            // Отправляем удаление на сервер
-            const serverId = Array.from(serverStrokes.entries()).find(([_, stroke]) => stroke === s);
-            if (serverId && !String(serverId).startsWith('local-')) {
-                fetch('/api/whiteboards/' + WB_ID + '/strokes/' + serverId, { method: 'DELETE' });
+            const idToDelete = strokes[i].id;
+            strokes.splice(i, 1);
+            changed = true;
+            // Отправляем удаление на сервер, только если штрих уже сохранён
+            if (idToDelete && typeof idToDelete === 'number') {
+                fetch('/api/whiteboards/' + WB_ID + '/strokes/' + idToDelete, { method: 'DELETE' });
             }
-            break;
         }
     }
+    if (changed) redrawAll();
 }
 
 async function saveStroke(stroke, tempId) {
@@ -268,47 +236,67 @@ async function saveStroke(stroke, tempId) {
         });
         const data = await r.json();
         if (data.id) {
-            const idx = localStrokes.indexOf(stroke);
+            // Заменяем временный ID на реальный
+            const idx = strokes.findIndex(s => s.id === tempId);
             if (idx !== -1) {
-                localStrokes.splice(idx, 1);
-                localStrokes.push(stroke);
-                serverStrokes.set(data.id, stroke);
+                strokes[idx].id = data.id;
             }
         }
-    } catch(e) {}
+        updateIndicator('ok');
+    } catch(e) {
+        updateIndicator('error');
+    }
 }
 
-function connectSSE() {
-    if (eventSource) {
-        eventSource.close();
-    }
-    
-    eventSource = new EventSource('/api/whiteboards/' + WB_ID + '/stream');
-    
-    eventSource.onmessage = function(event) {
-        const data = JSON.parse(event.data);
+function startPolling() {
+    if (pollingTimer) clearInterval(pollingTimer);
+    // Polling каждые 200 мс
+    pollingTimer = setInterval(pollStrokes, 200);
+}
+
+async function pollStrokes() {
+    try {
+        const r = await fetch('/api/whiteboards/' + WB_ID + '/strokes');
+        const data = await r.json();
         
-        if (data.type === 'stroke') {
-            // Новый штрих
-            localStrokes.push(data.stroke);
-            serverStrokes.set(data.id, data.stroke);
-            redrawAll();
-        } else if (data.type === 'delete') {
-            // Удалённый штрих
-            const idx = localStrokes.findIndex(s => 
-                Array.from(serverStrokes.entries()).find(([id, stroke]) => stroke === s && id === data.stroke_id)
-            );
-            if (idx !== -1) {
-                localStrokes.splice(idx, 1);
-                redrawAll();
+        const serverStrokes = data.strokes || [];
+        const serverIds = serverStrokes.map(s => s.id);
+        let changed = false;
+        
+        // 1. Удаляем локальные штрихи, которых больше нет на сервере (кроме временных)
+        for (let i = strokes.length - 1; i >= 0; i--) {
+            const localId = strokes[i].id;
+            if (typeof localId === 'number' && !serverIds.includes(localId)) {
+                strokes.splice(i, 1);
+                changed = true;
             }
         }
-    };
-    
-    eventSource.onerror = function() {
-        // Переподключаемся через 3 секунды
-        setTimeout(connectSSE, 3000);
-    };
+        
+        // 2. Добавляем новые штрихи с сервера
+        serverStrokes.forEach(s => {
+            if (!strokes.find(ls => ls.id === s.id)) {
+                strokes.push(s);
+                changed = true;
+            }
+        });
+        
+        if (changed) redrawAll();
+        updateIndicator('ok');
+    } catch(e) {
+        updateIndicator('error');
+    }
+}
+
+function updateIndicator(state) {
+    const ind = document.getElementById('online-indicator');
+    if (!ind) return;
+    if (state === 'ok') {
+        ind.className = 'status-badge status-done';
+        ind.textContent = '● актуально';
+    } else {
+        ind.className = 'status-badge status-new';
+        ind.textContent = '● нет соединения';
+    }
 }
 
 function selectTool(tool) {
@@ -327,8 +315,7 @@ function changeSize(s) {
 async function clearBoard() {
     if (!confirm('Очистить доску? Это удалит все штрихи.')) return;
     await fetch('/api/whiteboards/' + WB_ID + '/clear', { method: 'POST' });
-    localStrokes = [];
-    serverStrokes.clear();
+    strokes = [];
     redrawAll();
 }
 </script>
