@@ -49,6 +49,12 @@ let isDrawing = false;
 let currentStroke = null;
 let lastStrokeId = 0;
 let pollingTimer = null;
+let touchInProgress = false;
+let lastTouchTime = 0;
+
+// Для векторных штрихов (сглаживание)
+let smoothingPoints = [];
+let lastDrawnPoint = null;
 
 window.addEventListener('DOMContentLoaded', function() {
     canvas = document.getElementById('whiteboard-canvas');
@@ -56,6 +62,7 @@ window.addEventListener('DOMContentLoaded', function() {
     resizeCanvas();
     window.addEventListener('resize', resizeCanvas);
 
+    // Отрисовываем начальные штрихи
     if (INITIAL_STROKES && INITIAL_STROKES.length) {
         INITIAL_STROKES.forEach(s => {
             drawStroke(s.stroke || s.stroke_data);
@@ -64,15 +71,19 @@ window.addEventListener('DOMContentLoaded', function() {
     }
 
     if (CAN_DRAW) {
+        // Mouse events
         canvas.addEventListener('mousedown', startDraw);
         canvas.addEventListener('mousemove', draw);
         canvas.addEventListener('mouseup', endDraw);
         canvas.addEventListener('mouseleave', endDraw);
-        canvas.addEventListener('touchstart', handleTouch, {passive: false});
-        canvas.addEventListener('touchmove', handleTouch, {passive: false});
+
+        // Touch events (предотвращаем прикосновения стилуса)
+        canvas.addEventListener('touchstart', handleTouchStart, {passive: false});
+        canvas.addEventListener('touchmove', handleTouchMove, {passive: false});
         canvas.addEventListener('touchend', endDraw);
     }
 
+    // Polling каждые 300 мс для более быстрой синхронизации
     startPolling();
 });
 
@@ -83,10 +94,12 @@ function resizeCanvas() {
     let h = container.clientHeight;
     if (h < 300) h = Math.max(500, window.innerHeight - 280);
     if (w <= 0 || h <= 0) return;
+    
     canvas.width = w;
     canvas.height = h;
     canvas.style.width = w + 'px';
     canvas.style.height = h + 'px';
+    
     fillBackground();
     redrawAll();
 }
@@ -113,51 +126,95 @@ function getPos(e) {
         x = e.clientX - rect.left;
         y = e.clientY - rect.top;
     }
-    return { x: x / canvas.width, y: y / canvas.height };
+    // Возвращаем абсолютные координаты (пиксели), а не нормализованные
+    return { x: x, y: y };
 }
 
-function handleTouch(e) {
+function handleTouchStart(e) {
     e.preventDefault();
-    if (e.type === 'touchstart') startDraw(e);
-    else if (e.type === 'touchmove') draw(e);
+    // Проверяем, что это реальное касание, а не приближение стилуса
+    const now = Date.now();
+    if (now - lastTouchTime < 200) return; // Защита от ложных срабатываний
+    lastTouchTime = now;
+    
+    touchInProgress = true;
+    startDraw(e);
+}
+
+function handleTouchMove(e) {
+    e.preventDefault();
+    if (!touchInProgress) return;
+    draw(e);
 }
 
 function startDraw(e) {
     if (!CAN_DRAW) return;
     isDrawing = true;
     const pos = getPos(e);
+    
+    // Для векторных штрихов сохраняем точки
     currentStroke = {
         type: currentTool,
         color: currentColor,
         size: currentSize,
-        points: [pos]
+        points: [{x: pos.x, y: pos.y}],
+        vector: true // Флаг для векторных штрихов
     };
+    smoothingPoints = [pos];
+    lastDrawnPoint = pos;
 }
 
 function draw(e) {
     if (!isDrawing || !currentStroke) return;
+    
+    // Предотвращаем рисование во время стирания
+    if (currentTool === 'eraser') return;
+    
     const pos = getPos(e);
-    const last = currentStroke.points[currentStroke.points.length - 1];
+    const last = lastDrawnPoint;
+    
+    if (!last) {
+        lastDrawnPoint = pos;
+        return;
+    }
+    
+    // Рисуем сегмент локально
     drawSegment(last, pos, currentStroke);
-    currentStroke.points.push(pos);
+    
+    // Добавляем точку для векторного штриха
+    smoothingPoints.push(pos);
+    lastDrawnPoint = pos;
+    currentStroke.points.push({x: pos.x, y: pos.y});
 }
 
 function endDraw() {
     if (!isDrawing || !currentStroke) {
         isDrawing = false;
         currentStroke = null;
+        smoothingPoints = [];
+        lastDrawnPoint = null;
         return;
     }
+    
     isDrawing = false;
-    saveStroke(currentStroke);
+    touchInProgress = false;
+    
+    // Сохраняем штрих только если есть точки
+    if (currentStroke.points.length > 0) {
+        saveStroke(currentStroke);
+    }
+    
     currentStroke = null;
+    smoothingPoints = [];
+    lastDrawnPoint = null;
 }
 
 function drawSegment(p1, p2, stroke) {
-    const x1 = p1.x * canvas.width;
-    const y1 = p1.y * canvas.height;
-    const x2 = p2.x * canvas.width;
-    const y2 = p2.y * canvas.height;
+    const x1 = p1.x;
+    const y1 = p1.y;
+    const x2 = p2.x;
+    const y2 = p2.y;
+    
     ctx.beginPath();
     if (stroke.type === 'eraser') {
         ctx.strokeStyle = WB_BG;
@@ -175,7 +232,12 @@ function drawSegment(p1, p2, stroke) {
 
 function drawStroke(stroke) {
     if (!stroke || !stroke.points || stroke.points.length < 1) return;
-    if (stroke.points.length === 1) {
+    
+    // Векторное сглаживание с помощью кривых Безье
+    if (stroke.vector && stroke.points.length > 2) {
+        drawVectorStroke(stroke);
+    } else if (stroke.points.length === 1) {
+        // Точка
         const p = stroke.points[0];
         ctx.beginPath();
         if (stroke.type === 'eraser') {
@@ -183,13 +245,46 @@ function drawStroke(stroke) {
         } else {
             ctx.fillStyle = stroke.color;
         }
-        ctx.arc(p.x * canvas.width, p.y * canvas.height, stroke.size / 2, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, stroke.size / 2, 0, Math.PI * 2);
         ctx.fill();
     } else {
+        // Обычные линии
         for (let i = 1; i < stroke.points.length; i++) {
             drawSegment(stroke.points[i-1], stroke.points[i], stroke);
         }
     }
+}
+
+// Векторное рисование с кривыми Безье для сглаживания
+function drawVectorStroke(stroke) {
+    ctx.beginPath();
+    if (stroke.type === 'eraser') {
+        ctx.strokeStyle = WB_BG;
+        ctx.lineWidth = stroke.size * 4;
+    } else {
+        ctx.strokeStyle = stroke.color;
+        ctx.lineWidth = stroke.size;
+    }
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    
+    const points = stroke.points;
+    // Начинаем с первой точки
+    ctx.moveTo(points[0].x, points[0].y);
+    
+    // Рисуем кривые Безье между точками
+    for (let i = 1; i < points.length - 2; i++) {
+        const xc = (points[i].x + points[i + 1].x) / 2;
+        const yc = (points[i].y + points[i + 1].y) / 2;
+        ctx.quadraticCurveTo(points[i].x, points[i].y, xc, yc);
+    }
+    
+    // Если точек мало, рисуем линейно
+    if (points.length >= 2) {
+        ctx.lineTo(points[points.length - 1].x, points[points.length - 1].y);
+    }
+    
+    ctx.stroke();
 }
 
 async function saveStroke(stroke) {
@@ -209,7 +304,8 @@ async function saveStroke(stroke) {
 
 function startPolling() {
     if (pollingTimer) clearInterval(pollingTimer);
-    pollingTimer = setInterval(pollStrokes, 800);
+    // Уменьшаем интервал до 300 мс для более быстрой синхронизации
+    pollingTimer = setInterval(pollStrokes, 300);
 }
 
 async function pollStrokes() {
