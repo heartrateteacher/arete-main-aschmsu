@@ -104,11 +104,13 @@
                     
                     {% if current_mode == 'teacher' %}
                     <div class="menu-section">
-                        <div class="menu-section-title" onclick="toggleMenuSection(this)">Ученики</div>
+                        <div class="menu-section-title" onclick="toggleMenuSection(this)">Учебный процесс</div>
                         <div class="menu-section-content">
                             <a href="/my/students">Мои ученики</a>
                             <a href="/my/groups">Мои группы</a>
+                            <a href="/whiteboards">Доски</a>
                             <a href="/search-user">Найти ученика</a>
+                            <a href="/my/requests">Заявки</a>
                         </div>
                     </div>
                     {% else %}
@@ -126,7 +128,9 @@
                             <a href="/my/teachers" class="menu-flat-link">Мои учителя</a>
                             <a href="/my/student/groups" class="menu-flat-link">Мои группы</a>
                             <a href="/my/student/assigned" class="menu-flat-link">Присланное</a>
+                            <a href="/whiteboards">Доски</a>
                             <a href="/search-user" class="menu-flat-link">Найти учителя</a>
+                            <a href="/my/requests">Заявки</a>
                         </div>
                     </div>
                     {% endif %}
@@ -219,6 +223,7 @@
                 <div class="menu-section-content">
                     <a href="/my/students">Мои ученики</a>
                     <a href="/my/groups">Мои группы</a>
+                    <a href="/whiteboards">Доски</a>
                     <a href="/search-user">Найти ученика</a>
                     <a href="/my/requests">Заявки</a>
                 </div>
@@ -238,6 +243,7 @@
                     <a href="/my/teachers">Мои учителя</a>
                     <a href="/my/student/groups">Мои группы</a>
                     <a href="/my/student/assigned">Присланное</a>
+                    <a href="/whiteboards">Доски</a>
                     <a href="/search-user">Найти учителя</a>
                     <a href="/my/requests">Заявки</a>
                 </div>
