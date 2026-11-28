@@ -1934,6 +1934,8 @@ h2 { font-size: 1.75rem; margin-bottom: 1.5rem; }
 
 .whiteboard-container {
     width: 100%;
+    min-height: 500px;
+    height: calc(100vh - 280px);
     background: #f0f0f0;
     border: 2px solid var(--border-color);
     border-radius: var(--radius-md);
