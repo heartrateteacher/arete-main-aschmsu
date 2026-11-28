@@ -101,6 +101,21 @@ CRUD для чатов генератора подборок.
 ### `storage.py`
 - `allowed_file()`, `upload_image_to_storage()`, `delete_image_from_storage()`
 
+### `whiteboard.py`
+Модели для системы онлайн-досок.
+
+**Доски и права:**
+- `create_whiteboard`, `get_whiteboard`, `update_whiteboard`, `delete_whiteboard`
+- `get_user_whiteboards` — список досок с учетом прав доступа (владелец, индивидуальный доступ, доступ через группу)
+- `get_permissions`, `set_user_permission`, `remove_user_permission`, `set_group_permission`, `remove_group_permission`
+- `can_user_access` — проверка прав доступа (возвращает `owner`, `draw`, `view` или `None`)
+
+**Штрихи:**
+- `add_stroke` — сохранение штриха в JSONB-формате
+- `get_strokes` — получение активных (не удалённых) штрихов
+- `delete_stroke` — мягкое удаление (установка `deleted = true`)
+- `clear_whiteboard` — мягкое удаление всех штрихов доски
+
 ## Общие паттерны
 1. Плейсхолдеры: `%s` (PostgreSQL)
 2. Получение ID: `RETURNING id` + `cursor.fetchone()['id']`
