@@ -1,6 +1,7 @@
 import json
 from flask import Blueprint, render_template, redirect, request, jsonify
 from flask_login import login_required, current_user
+from app.auth import tester_required
 from app.models.whiteboard import (
     create_whiteboard, get_whiteboard, update_whiteboard, delete_whiteboard,
     get_user_whiteboards, can_user_access,
@@ -13,19 +14,9 @@ from app.models.groups import get_groups_by_teacher
 
 whiteboard_bp = Blueprint('whiteboard', __name__)
 
-def safe_get_strokes(wb_id):
-    strokes = get_strokes(wb_id)
-    result = []
-    for s in strokes:
-        sd = s.get('stroke_data')
-        if isinstance(sd, str):
-            try: sd = json.loads(sd)
-            except: sd = {}
-        result.append({'id': s['id'], 'stroke': sd})
-    return result
-
 @whiteboard_bp.route('/whiteboards')
 @login_required
+@tester_required
 def whiteboards_list():
     only_owned = request.args.get('filter') == 'mine'
     boards = get_user_whiteboards(current_user.id, only_owned=only_owned)
@@ -33,6 +24,7 @@ def whiteboards_list():
 
 @whiteboard_bp.route('/whiteboards/create', methods=['GET', 'POST'])
 @login_required
+@tester_required
 def create_whiteboard_route():
     if request.method == 'POST':
         title = request.form.get('title', 'Новая доска').strip() or 'Новая доска'
@@ -43,6 +35,7 @@ def create_whiteboard_route():
 
 @whiteboard_bp.route('/whiteboards/<int:wb_id>')
 @login_required
+@tester_required
 def view_whiteboard(wb_id):
     access = can_user_access(wb_id, current_user.id)
     if not access:
@@ -50,8 +43,14 @@ def view_whiteboard(wb_id):
     wb = get_whiteboard(wb_id)
     if not wb:
         return "Доска не найдена", 404
-    
-    strokes_data = safe_get_strokes(wb_id)
+    strokes = get_strokes(wb_id)
+    strokes_data = []
+    for s in strokes:
+        sd = s.get('stroke_data')
+        if isinstance(sd, str):
+            try: sd = json.loads(sd)
+            except: sd = {}
+        strokes_data.append({'id': s['id'], 'stroke': sd})
     can_draw = access in ('owner', 'draw')
     is_owner = access == 'owner'
     return render_template('whiteboard.html', wb=wb, strokes=strokes_data,
@@ -59,6 +58,7 @@ def view_whiteboard(wb_id):
 
 @whiteboard_bp.route('/whiteboards/<int:wb_id>/settings', methods=['GET', 'POST'])
 @login_required
+@tester_required
 def whiteboard_settings(wb_id):
     access = can_user_access(wb_id, current_user.id)
     if access != 'owner':
@@ -75,7 +75,6 @@ def whiteboard_settings(wb_id):
     perms = get_permissions(wb_id)
     students = get_students_by_teacher(current_user.id)
     groups = get_groups_by_teacher(current_user.id)
-    
     from app.db import get_db
     conn = get_db()
     cursor = conn.cursor()
@@ -90,6 +89,7 @@ def whiteboard_settings(wb_id):
 
 @whiteboard_bp.route('/whiteboards/<int:wb_id>/delete', methods=['POST'])
 @login_required
+@tester_required
 def delete_whiteboard_route(wb_id):
     access = can_user_access(wb_id, current_user.id)
     if access != 'owner':
@@ -99,6 +99,7 @@ def delete_whiteboard_route(wb_id):
 
 @whiteboard_bp.route('/api/whiteboards/<int:wb_id>/strokes', methods=['POST'])
 @login_required
+@tester_required
 def api_add_stroke(wb_id):
     access = can_user_access(wb_id, current_user.id)
     if access not in ('owner', 'draw'):
@@ -111,14 +112,24 @@ def api_add_stroke(wb_id):
 
 @whiteboard_bp.route('/api/whiteboards/<int:wb_id>/strokes')
 @login_required
+@tester_required
 def api_get_strokes(wb_id):
     access = can_user_access(wb_id, current_user.id)
     if not access:
         return jsonify({'error': 'Доступ запрещён'}), 403
-    return jsonify({'strokes': safe_get_strokes(wb_id)})
+    strokes = get_strokes(wb_id)
+    result = []
+    for s in strokes:
+        sd = s.get('stroke_data')
+        if isinstance(sd, str):
+            try: sd = json.loads(sd)
+            except: sd = {}
+        result.append({'id': s['id'], 'stroke': sd})
+    return jsonify({'strokes': result})
 
 @whiteboard_bp.route('/api/whiteboards/<int:wb_id>/strokes/<int:stroke_id>', methods=['DELETE'])
 @login_required
+@tester_required
 def api_delete_stroke(wb_id, stroke_id):
     access = can_user_access(wb_id, current_user.id)
     if access not in ('owner', 'draw'):
@@ -128,6 +139,7 @@ def api_delete_stroke(wb_id, stroke_id):
 
 @whiteboard_bp.route('/api/whiteboards/<int:wb_id>/clear', methods=['POST'])
 @login_required
+@tester_required
 def api_clear_whiteboard(wb_id):
     access = can_user_access(wb_id, current_user.id)
     if access not in ('owner', 'draw'):
@@ -137,6 +149,7 @@ def api_clear_whiteboard(wb_id):
 
 @whiteboard_bp.route('/api/whiteboards/<int:wb_id>/permissions/user', methods=['POST'])
 @login_required
+@tester_required
 def api_set_user_perm(wb_id):
     access = can_user_access(wb_id, current_user.id)
     if access != 'owner': return jsonify({'error': 'Только владелец'}), 403
@@ -147,6 +160,7 @@ def api_set_user_perm(wb_id):
 
 @whiteboard_bp.route('/api/whiteboards/<int:wb_id>/permissions/user/<int:user_id>', methods=['DELETE'])
 @login_required
+@tester_required
 def api_remove_user_perm(wb_id, user_id):
     access = can_user_access(wb_id, current_user.id)
     if access != 'owner': return jsonify({'error': 'Только владелец'}), 403
@@ -155,6 +169,7 @@ def api_remove_user_perm(wb_id, user_id):
 
 @whiteboard_bp.route('/api/whiteboards/<int:wb_id>/permissions/group', methods=['POST'])
 @login_required
+@tester_required
 def api_set_group_perm(wb_id):
     access = can_user_access(wb_id, current_user.id)
     if access != 'owner': return jsonify({'error': 'Только владелец'}), 403
@@ -165,6 +180,7 @@ def api_set_group_perm(wb_id):
 
 @whiteboard_bp.route('/api/whiteboards/<int:wb_id>/permissions/group/<int:group_id>', methods=['DELETE'])
 @login_required
+@tester_required
 def api_remove_group_perm(wb_id, group_id):
     access = can_user_access(wb_id, current_user.id)
     if access != 'owner': return jsonify({'error': 'Только владелец'}), 403
