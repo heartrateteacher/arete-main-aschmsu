@@ -654,6 +654,58 @@ def init_db():
     # === МИГРАЦИЯ: Интерактивные ответы ===
     cursor.execute("ALTER TABLE training_responses ADD COLUMN IF NOT EXISTS interactive_answers JSONB")
 
+    # === ОНЛАЙН-ДОСКИ ===
+    cursor.execute('''CREATE TABLE IF NOT EXISTS whiteboards (
+        id SERIAL PRIMARY KEY,
+        title TEXT NOT NULL DEFAULT 'Новая доска',
+        owner_id INTEGER NOT NULL,
+        share_token TEXT UNIQUE,
+        bg_color TEXT DEFAULT '#ffffff',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (owner_id) REFERENCES users(id)
+    )''')
+
+    cursor.execute('''CREATE TABLE IF NOT EXISTS whiteboard_permissions (
+        id SERIAL PRIMARY KEY,
+        whiteboard_id INTEGER NOT NULL,
+        user_id INTEGER NOT NULL,
+        can_draw BOOLEAN DEFAULT false,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (whiteboard_id) REFERENCES whiteboards(id) ON DELETE CASCADE,
+        FOREIGN KEY (user_id) REFERENCES users(id),
+        UNIQUE(whiteboard_id, user_id)
+    )''')
+
+    cursor.execute('''CREATE TABLE IF NOT EXISTS whiteboard_group_permissions (
+        id SERIAL PRIMARY KEY,
+        whiteboard_id INTEGER NOT NULL,
+        group_id INTEGER NOT NULL,
+        can_draw BOOLEAN DEFAULT false,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (whiteboard_id) REFERENCES whiteboards(id) ON DELETE CASCADE,
+        FOREIGN KEY (group_id) REFERENCES groups(id),
+        UNIQUE(whiteboard_id, group_id)
+    )''')
+
+    cursor.execute('''CREATE TABLE IF NOT EXISTS whiteboard_strokes (
+        id SERIAL PRIMARY KEY,
+        whiteboard_id INTEGER NOT NULL,
+        user_id INTEGER,
+        stroke_data JSONB NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (whiteboard_id) REFERENCES whiteboards(id) ON DELETE CASCADE,
+        FOREIGN KEY (user_id) REFERENCES users(id)
+    )''')
+
+    
+
+    # Миграции для уже существующих таблиц (если что-то добавится позже)
+    try:
+        cursor.execute("ALTER TABLE whiteboards ADD COLUMN IF NOT EXISTS bg_color TEXT DEFAULT '#ffffff'")
+    except:
+        pass
+
 
     
     # === ИНДЕКСЫ ===
@@ -749,6 +801,14 @@ def init_db():
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_training_responses_training ON training_responses(training_id)')
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_training_responses_user ON training_responses(user_id)')
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_training_responses_status ON training_responses(status)')
+
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_whiteboards_owner ON whiteboards(owner_id)')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_whiteboard_perms_board ON whiteboard_permissions(whiteboard_id)')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_whiteboard_perms_user ON whiteboard_permissions(user_id)')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_whiteboard_group_perms_board ON whiteboard_group_permissions(whiteboard_id)')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_whiteboard_group_perms_group ON whiteboard_group_permissions(group_id)')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_whiteboard_strokes_board ON whiteboard_strokes(whiteboard_id)')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_whiteboard_strokes_created ON whiteboard_strokes(created_at)')
 
     conn.commit()
     conn.close()
