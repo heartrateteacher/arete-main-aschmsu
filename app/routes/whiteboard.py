@@ -13,14 +13,12 @@ from app.models.groups import get_groups_by_teacher
 
 whiteboard_bp = Blueprint('whiteboard', __name__)
 
-
 @whiteboard_bp.route('/whiteboards')
 @login_required
 def whiteboards_list():
     only_owned = request.args.get('filter') == 'mine'
     boards = get_user_whiteboards(current_user.id, only_owned=only_owned)
     return render_template('whiteboards_list.html', boards=boards, only_owned=only_owned)
-
 
 @whiteboard_bp.route('/whiteboards/create', methods=['GET', 'POST'])
 @login_required
@@ -31,7 +29,6 @@ def create_whiteboard_route():
         wb_id = create_whiteboard(current_user.id, title, bg_color)
         return redirect(f'/whiteboards/{wb_id}')
     return render_template('whiteboard_create.html')
-
 
 @whiteboard_bp.route('/whiteboards/<int:wb_id>')
 @login_required
@@ -57,7 +54,6 @@ def view_whiteboard(wb_id):
     return render_template('whiteboard.html', wb=wb, strokes=strokes_data,
                            can_draw=can_draw, is_owner=is_owner)
 
-
 @whiteboard_bp.route('/whiteboards/<int:wb_id>/settings', methods=['GET', 'POST'])
 @login_required
 def whiteboard_settings(wb_id):
@@ -78,7 +74,7 @@ def whiteboard_settings(wb_id):
     perms = get_permissions(wb_id)
     students = get_students_by_teacher(current_user.id)
     groups = get_groups_by_teacher(current_user.id)
-    # Получаем user_id для каждого ученика
+    
     from app.db import get_db
     conn = get_db()
     cursor = conn.cursor()
@@ -91,7 +87,6 @@ def whiteboard_settings(wb_id):
     return render_template('whiteboard_settings.html', wb=wb, perms=perms,
                            students=students, groups=groups, student_user_ids=student_user_ids)
 
-
 @whiteboard_bp.route('/whiteboards/<int:wb_id>/delete', methods=['POST'])
 @login_required
 def delete_whiteboard_route(wb_id):
@@ -100,9 +95,6 @@ def delete_whiteboard_route(wb_id):
         return "Доступ запрещён", 403
     delete_whiteboard(wb_id, current_user.id)
     return redirect('/whiteboards')
-
-
-# === API: ШТРИХИ ===
 
 @whiteboard_bp.route('/api/whiteboards/<int:wb_id>/strokes', methods=['POST'])
 @login_required
@@ -116,14 +108,12 @@ def api_add_stroke(wb_id):
     stroke_id = add_stroke(wb_id, current_user.id, data['stroke'])
     return jsonify({'id': stroke_id})
 
-
 @whiteboard_bp.route('/api/whiteboards/<int:wb_id>/strokes')
 @login_required
 def api_get_strokes(wb_id):
     access = can_user_access(wb_id, current_user.id)
     if not access:
         return jsonify({'error': 'Доступ запрещён'}), 403
-    # Возвращаем все активные штрихи (для синхронизации удалений)
     strokes = get_strokes(wb_id)
     result = []
     for s in strokes:
@@ -133,16 +123,14 @@ def api_get_strokes(wb_id):
         })
     return jsonify({'strokes': result})
 
-
 @whiteboard_bp.route('/api/whiteboards/<int:wb_id>/strokes/<int:stroke_id>', methods=['DELETE'])
 @login_required
 def api_delete_stroke(wb_id, stroke_id):
     access = can_user_access(wb_id, current_user.id)
     if access not in ('owner', 'draw'):
         return jsonify({'error': 'Доступ запрещён'}), 403
-    delete_stroke(wb_id, stroke_id)
+    delete_stroke(stroke_id)
     return jsonify({'ok': True})
-
 
 @whiteboard_bp.route('/api/whiteboards/<int:wb_id>/clear', methods=['POST'])
 @login_required
@@ -152,9 +140,6 @@ def api_clear_whiteboard(wb_id):
         return jsonify({'error': 'Доступ запрещён'}), 403
     clear_whiteboard(wb_id)
     return jsonify({'ok': True})
-
-
-# === API: ПРАВА ===
 
 @whiteboard_bp.route('/api/whiteboards/<int:wb_id>/permissions/user', methods=['POST'])
 @login_required
@@ -169,7 +154,6 @@ def api_set_user_perm(wb_id):
     set_user_permission(wb_id, data['user_id'], can_draw)
     return jsonify({'ok': True})
 
-
 @whiteboard_bp.route('/api/whiteboards/<int:wb_id>/permissions/user/<int:user_id>', methods=['DELETE'])
 @login_required
 def api_remove_user_perm(wb_id, user_id):
@@ -178,7 +162,6 @@ def api_remove_user_perm(wb_id, user_id):
         return jsonify({'error': 'Только владелец'}), 403
     remove_user_permission(wb_id, user_id)
     return jsonify({'ok': True})
-
 
 @whiteboard_bp.route('/api/whiteboards/<int:wb_id>/permissions/group', methods=['POST'])
 @login_required
@@ -193,7 +176,6 @@ def api_set_group_perm(wb_id):
     set_group_permission(wb_id, data['group_id'], can_draw)
     return jsonify({'ok': True})
 
-
 @whiteboard_bp.route('/api/whiteboards/<int:wb_id>/permissions/group/<int:group_id>', methods=['DELETE'])
 @login_required
 def api_remove_group_perm(wb_id, group_id):
@@ -202,4 +184,3 @@ def api_remove_group_perm(wb_id, group_id):
         return jsonify({'error': 'Только владелец'}), 403
     remove_group_permission(wb_id, group_id)
     return jsonify({'ok': True})
-
