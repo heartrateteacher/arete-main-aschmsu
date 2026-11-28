@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% block title %}Настройки доски — АРЕТЕ{% endblock %}
+
+{% block content %}
+<div class="page-back">
+    <a href="/whiteboards/{{ wb.id }}" class="back-link">← К доске</a>
+    <div class="header-actions">
+        <a href="/whiteboards" class="btn btn-secondary btn-sm">К списку</a>
+    </div>
+</div>
+
+<div class="content-card">
+    <div class="content-card-header">
+        <h2>Настройки: {{ wb.title }}</h2>
+    </div>
+
+    <form method="post">
+        <div class="form-group">
+            <label>Название</label>
+            <input type="text" name="title" class="form-control" value="{{ wb.title }}" maxlength="100">
+        </div>
+        <div class="form-group">
+            <label>Цвет фона</label>
+            <input type="color" name="bg_color" class="form-control" value="{{ wb.bg_color or '#ffffff' }}" style="height:50px; padding:4px;">
+        </div>
+        <button type="submit" class="btn btn-success">Сохранить</button>
+    </form>
+</div>
+
+<div class="content-card" style="margin-top:20px;">
+    <div class="content-card-header">
+        <h2>Доступ по ссылке</h2>
+    </div>
+    <p class="hint-text">Уникальная ссылка для будущей публичной публикации:</p>
+    <code style="display:block; padding:12px; background:#f5f5f5; border-radius:8px; word-break:break-all;">
+        /whiteboards/{{ wb.share_token }}
+    </code>
+</div>
+
+<div class="content-card" style="margin-top:20px;">
+    <div class="content-card-header">
+        <h2>Права доступа</h2>
+    </div>
+
+    <h3 style="font-size:1.05rem; margin:20px 0 10px;">Ученики</h3>
+    {% if students %}
+    <div class="assign-checkbox-list">
+        {% for s in students %}
+        {% set uid = student_user_ids.get(s.id) %}
+        {% if uid %}
+        <div class="assign-checkbox-item">
+            <input type="checkbox" id="student-{{ s.id }}" data-uid="{{ uid }}" 
+                   {% for p in perms.users if p.user_id == uid %}checked data-can-draw="{{ p.can_draw }}"{% endfor %}
+                   onchange="toggleUserPerm({{ wb.id }}, {{ uid }}, this.checked)">
+            <label for="student-{{ s.id }}">{{ s.name }}{% if s.grade %} ({{ s.grade }} кл.){% endif %}</label>
+            <label style="margin-left:auto; display:flex; align-items:center; gap:6px; cursor:pointer; font-size:0.85em;">
+                <input type="checkbox" id="student-draw-{{ s.id }}" data-uid="{{ uid }}"
+                       {% for p in perms.users if p.user_id == uid and p.can_draw %}checked{% endfor %}
+                       onchange="setDrawPerm({{ wb.id }}, {{ uid }}, this.checked)">
+                может рисовать
+            </label>
+        </div>
+        {% endif %}
+        {% endfor %}
+    </div>
+    {% else %}
+    <p class="empty-state" style="padding:20px;">У вас пока нет учеников.</p>
+    {% endif %}
+
+    <h3 style="font-size:1.05rem; margin:25px 0 10px;">Группы</h3>
+    {% if groups %}
+    <div class="assign-checkbox-list">
+        {% for g in groups %}
+        <div class="assign-checkbox-item">
+            <input type="checkbox" id="group-{{ g.id }}" data-gid="{{ g.id }}"
+                   {% for p in perms.groups if p.group_id == g.id %}checked{% endfor %}
+                   onchange="toggleGroupPerm({{ wb.id }}, {{ g.id }}, this.checked)">
+            <label for="group-{{ g.id }}">{{ g.name }}{% if g.subject %} ({{ g.subject }}){% endif %}</label>
+            <label style="margin-left:auto; display:flex; align-items:center; gap:6px; cursor:pointer; font-size:0.85em;">
+                <input type="checkbox" id="group-draw-{{ g.id }}" data-gid="{{ g.id }}"
+                       {% for p in perms.groups if p.group_id == g.id and p.can_draw %}checked{% endfor %}
+                       onchange="setGroupDrawPerm({{ wb.id }}, {{ g.id }}, this.checked)">
+                могут рисовать
+            </label>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <p class="empty-state" style="padding:20px;">У вас пока нет групп.</p>
+    {% endif %}
+</div>
+
+<script>
+async function toggleUserPerm(wbId, uid, enabled) {
+    if (!enabled) {
+        await fetch(`/api/whiteboards/${wbId}/permissions/user/${uid}`, { method: 'DELETE' });
+    } else {
+        const drawChk = document.getElementById(`student-draw-${uid}`);
+        const canDraw = drawChk ? drawChk.checked : false;
+        await fetch(`/api/whiteboards/${wbId}/permissions/user`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ user_id: uid, can_draw: canDraw })
+        });
+    }
+}
+
+async function setDrawPerm(wbId, uid, canDraw) {
+    const accessChk = document.getElementById(`student-${uid}`);
+    if (!accessChk || !accessChk.checked) {
+        // Автоматически даём доступ при включении "может рисовать"
+        if (accessChk) accessChk.checked = true;
+        await fetch(`/api/whiteboards/${wbId}/permissions/user`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ user_id: uid, can_draw: canDraw })
+        });
+    } else {
+        await fetch(`/api/whiteboards/${wbId}/permissions/user`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ user_id: uid, can_draw: canDraw })
+        });
+    }
+}
+
+async function toggleGroupPerm(wbId, gid, enabled) {
+    if (!enabled) {
+        await fetch(`/api/whiteboards/${wbId}/permissions/group/${gid}`, { method: 'DELETE' });
+    } else {
+        const drawChk = document.getElementById(`group-draw-${gid}`);
+        const canDraw = drawChk ? drawChk.checked : false;
+        await fetch(`/api/whiteboards/${wbId}/permissions/group`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ group_id: gid, can_draw: canDraw })
+        });
+    }
+}
+
+async function setGroupDrawPerm(wbId, gid, canDraw) {
+    const accessChk = document.getElementById(`group-${gid}`);
+    if (!accessChk || !accessChk.checked) {
+        if (accessChk) accessChk.checked = true;
+        await fetch(`/api/whiteboards/${wbId}/permissions/group`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ group_id: gid, can_draw: canDraw })
+        });
+    } else {
+        await fetch(`/api/whiteboards/${wbId}/permissions/group`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ group_id: gid, can_draw: canDraw })
+        });
+    }
+}
+</script>
+{% endblock %}
