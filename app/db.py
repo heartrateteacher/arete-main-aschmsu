@@ -699,8 +699,12 @@ def init_db():
     )''')
 
     
-
-    # Миграции для уже существующих таблиц (если что-то добавится позже)
+    # === МИГРАЦИЯ ДЛЯ ЛАСТИКА ===
+    try:
+        cursor.execute("ALTER TABLE whiteboard_strokes ADD COLUMN IF NOT EXISTS deleted BOOLEAN DEFAULT false")
+    except:
+        pass
+    
     try:
         cursor.execute("ALTER TABLE whiteboards ADD COLUMN IF NOT EXISTS bg_color TEXT DEFAULT '#ffffff'")
     except:
