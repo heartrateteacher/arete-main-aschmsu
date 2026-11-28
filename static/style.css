@@ -1894,10 +1894,7 @@ h2 { font-size: 1.75rem; margin-bottom: 1.5rem; }
     border-radius: var(--radius-md);
     margin-bottom: 12px;
     flex-wrap: wrap;
-    position: fixed;
-    top: 80px;
-    left: 50%;
-    transform: translateX(-50%);
+    position: relative;
     z-index: 200;
     width: calc(100% - 40px);
     max-width: 960px;
