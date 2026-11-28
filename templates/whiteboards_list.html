@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Мои доски — АРЕТЕ{% endblock %}
+
+{% block content %}
+<div class="page-back">
+    <h2 style="margin: 0;">Онлайн-доски</h2>
+    <div class="header-actions">
+        <a href="/whiteboards?filter=mine" class="btn btn-secondary btn-sm {% if only_owned %}active{% endif %}">Только мои</a>
+        <a href="/whiteboards" class="btn btn-secondary btn-sm {% if not only_owned %}active{% endif %}">Все доступные</a>
+        <a href="/whiteboards/create" class="btn btn-success btn-sm">+ Создать доску</a>
+    </div>
+</div>
+
+{% if boards %}
+<div class="cards-grid">
+    {% for b in boards %}
+    <div class="card-item">
+        <h3>{{ b.title }}</h3>
+        <p class="card-info-text">
+            {% if b.owner_id == current_user.id %}
+            <span class="badge badge-info">Моя доска</span>
+            {% else %}
+            <span class="badge" style="background:#f0f0f0; color:#666;">Расшарена мне</span>
+            {% endif %}
+        </p>
+        <p class="card-info-text">{{ b.stroke_count }} штрихов</p>
+        <p class="card-info-text">Создана: {{ b.created_at.strftime('%d.%m.%Y %H:%M') if b.created_at else '' }}</p>
+        <div style="display:flex; gap:8px; margin-top:10px;">
+            <a href="/whiteboards/{{ b.id }}" class="btn btn-success btn-sm">Открыть</a>
+            {% if b.owner_id == current_user.id %}
+            <a href="/whiteboards/{{ b.id }}/settings" class="btn btn-secondary btn-sm">Настройки</a>
+            <form action="/whiteboards/{{ b.id }}/delete" method="post" style="display:inline;" onsubmit="return confirm('Удалить доску?');">
+                <button type="submit" class="btn btn-danger btn-sm">Удалить</button>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<p class="empty-state">Досок пока нет. <a href="/whiteboards/create">Создать первую</a></p>
+{% endif %}
+{% endblock %}
