@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Создать доску — АРЕТЕ{% endblock %}
+
+{% block content %}
+<div class="page-back">
+    <a href="/whiteboards" class="back-link">← К списку досок</a>
+</div>
+
+<div class="content-card">
+    <div class="content-card-header">
+        <h2>Новая доска</h2>
+    </div>
+    <form method="post">
+        <div class="form-group">
+            <label>Название доски</label>
+            <input type="text" name="title" class="form-control" placeholder="Например: Разбор производных с Машей" maxlength="100">
+        </div>
+        <div class="form-group">
+            <label>Цвет фона</label>
+            <input type="color" name="bg_color" class="form-control" value="#ffffff" style="height:50px; padding:4px;">
+        </div>
+        <div class="form-actions">
+            <a href="/whiteboards" class="btn btn-secondary">Отмена</a>
+            <button type="submit" class="btn btn-success">Создать</button>
+        </div>
+    </form>
+</div>
+{% endblock %}
