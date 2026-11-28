@@ -52,9 +52,6 @@ let currentStroke = null;
 let lastStrokeId = 0;
 let pollingTimer = null;
 
-// Чужие штрихи, ожидающие отрисовки
-let pendingRemoteStrokes = [];
-
 window.addEventListener('DOMContentLoaded', function() {
     canvas = document.getElementById('whiteboard-canvas');
     ctx = canvas.getContext('2d');
@@ -86,20 +83,20 @@ window.addEventListener('DOMContentLoaded', function() {
 
 function resizeCanvas() {
     const container = canvas.parentElement;
+    if (!container) return;
+    
     const w = container.clientWidth;
-    const h = Math.max(500, window.innerHeight - 280);
-    // Сохраняем текущий canvas
-    const tmp = document.createElement('canvas');
-    tmp.width = canvas.width;
-    tmp.height = canvas.height;
-    tmp.getContext('2d').drawImage(canvas, 0, 0);
+    // Высота берётся от контейнера, а не от window.innerHeight
+    const h = container.clientHeight;
+    
+    if (w <= 0 || h <= 0) return;
     
     canvas.width = w;
     canvas.height = h;
     canvas.style.width = w + 'px';
     canvas.style.height = h + 'px';
+    
     fillBackground();
-    // Перерисовываем все штрихи
     redrawAll();
 }
 
@@ -125,7 +122,6 @@ function getPos(e) {
         x = e.clientX - rect.left;
         y = e.clientY - rect.top;
     }
-    // Нормализуем 0..1
     return { x: x / canvas.width, y: y / canvas.height };
 }
 
@@ -151,7 +147,6 @@ function draw(e) {
     if (!isDrawing || !currentStroke) return;
     const pos = getPos(e);
     const last = currentStroke.points[currentStroke.points.length - 1];
-    // Рисуем локально сегмент
     drawSegment(last, pos, currentStroke);
     currentStroke.points.push(pos);
 }
@@ -163,7 +158,6 @@ function endDraw() {
         return;
     }
     isDrawing = false;
-    // Отправляем штрих на сервер
     saveStroke(currentStroke);
     currentStroke = null;
 }
@@ -191,7 +185,6 @@ function drawSegment(p1, p2, stroke) {
 function drawStroke(stroke) {
     if (!stroke || !stroke.points || stroke.points.length < 1) return;
     if (stroke.points.length === 1) {
-        // Точка
         const p = stroke.points[0];
         ctx.beginPath();
         if (stroke.type === 'eraser') {
