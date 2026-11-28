@@ -47,16 +47,19 @@ let currentColor = '#2c3e50';
 let currentSize = 2;
 let isDrawing = false;
 let currentStroke = null;
-let pollingTimer = null;
 let localStrokes = [];
+let serverStrokes = new Map();
+let eventSource = null;
 
 window.addEventListener('DOMContentLoaded', function() {
     canvas = document.getElementById('whiteboard-canvas');
     ctx = canvas.getContext('2d');
     
+    // Инициализируем штрихи
     if (INITIAL_STROKES && INITIAL_STROKES.length) {
         INITIAL_STROKES.forEach(s => {
-            localStrokes.push({ id: s.id, stroke: s.stroke });
+            localStrokes.push(s.stroke);
+            serverStrokes.set(s.id, s.stroke);
         });
     }
 
@@ -65,23 +68,28 @@ window.addEventListener('DOMContentLoaded', function() {
     redrawAll();
 
     if (CAN_DRAW) {
+        // Pointer events для мыши и стилуса
         canvas.addEventListener('pointerdown', startDraw);
         canvas.addEventListener('pointermove', draw);
         canvas.addEventListener('pointerup', endDraw);
         canvas.addEventListener('pointercancel', endDraw);
-        // Не вешаем pointerleave — он срабатывает при выходе за край
+        
+        // Touch events отдельно
+        canvas.addEventListener('touchstart', handleTouchStart, {passive: false});
+        canvas.addEventListener('touchmove', handleTouchMove, {passive: false});
+        canvas.addEventListener('touchend', endDraw);
     }
 
-    startPolling();
+    // Подключаем SSE
+    connectSSE();
 });
 
 function resizeCanvas() {
     const container = canvas.parentElement;
     if (!container) return;
     const w = container.clientWidth;
-    let h = container.clientHeight;
-    if (h < 300) h = Math.max(500, window.innerHeight - 280);
-    if (w <= 0 || h <= 0) return;
+    // Высота на весь экран минус тулбокс
+    const h = window.innerHeight - 100;
     
     canvas.width = w;
     canvas.height = h;
@@ -98,13 +106,45 @@ function getPos(e) {
     };
 }
 
+function handleTouchStart(e) {
+    e.preventDefault();
+    if (!CAN_DRAW) return;
+    
+    // Используем только основное касание
+    if (e.touches.length > 1) return;
+    
+    const touch = e.touches[0];
+    const fakeEvent = {
+        pointerType: 'pen',
+        pressure: 1,
+        buttons: 1,
+        clientX: touch.clientX,
+        clientY: touch.clientY,
+        preventDefault: () => e.preventDefault()
+    };
+    
+    startDraw(fakeEvent);
+}
+
+function handleTouchMove(e) {
+    e.preventDefault();
+    if (!isDrawing) return;
+    
+    const touch = e.touches[0];
+    const fakeEvent = {
+        clientX: touch.clientX,
+        clientY: touch.clientY,
+        preventDefault: () => e.preventDefault()
+    };
+    
+    draw(fakeEvent);
+}
+
 function startDraw(e) {
     if (!CAN_DRAW) return;
     
-    // Для мыши: pressure === 0 когда кнопка не нажата
-    // Для стилуса: pressure === 0 при hover (не касаясь экрана)
-    // Фильтруем только hover стилуса
-    if (e.pointerType === 'pen' && e.pressure === 0 && e.buttons === 0) return;
+    // Игнорируем hover стилуса
+    if (e.pointerType === 'pen' && e.pressure === 0) return;
     
     isDrawing = true;
     const pos = getPos(e);
@@ -126,7 +166,6 @@ function draw(e) {
         eraseAtPoint(pos, currentSize * 4);
     } else {
         currentStroke.points.push({x: pos.x, y: pos.y});
-        // Мгновенная локальная отрисовка
         if (currentStroke.points.length > 1) {
             drawSegment(currentStroke.points[currentStroke.points.length - 2], pos, currentStroke);
         }
@@ -139,7 +178,7 @@ function endDraw(e) {
     
     if (currentTool !== 'eraser' && currentStroke && currentStroke.points.length > 0) {
         const tempId = 'local-' + Date.now();
-        localStrokes.push({ id: tempId, stroke: currentStroke });
+        localStrokes.push(currentStroke);
         redrawAll();
         saveStroke(currentStroke, tempId);
     }
@@ -176,7 +215,6 @@ function drawStroke(stroke) {
         ctx.lineTo(stroke.points[1].x, stroke.points[1].y);
         ctx.stroke();
     } else {
-        // Сглаживание кривыми Безье
         ctx.moveTo(stroke.points[0].x, stroke.points[0].y);
         for (let i = 1; i < stroke.points.length - 1; i++) {
             const xc = (stroke.points[i].x + stroke.points[i + 1].x) / 2;
@@ -191,34 +229,34 @@ function drawStroke(stroke) {
 function redrawAll() {
     ctx.fillStyle = WB_BG;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    localStrokes.forEach(s => drawStroke(s.stroke));
+    localStrokes.forEach(s => drawStroke(s));
 }
 
 function eraseAtPoint(pos, size) {
-    let changed = false;
     for (let i = localStrokes.length - 1; i >= 0; i--) {
         const s = localStrokes[i];
         let hit = false;
-        for (let j = 0; j < s.stroke.points.length; j++) {
-            const p = s.stroke.points[j];
+        for (let j = 0; j < s.points.length; j++) {
+            const p = s.points[j];
             const dx = p.x - pos.x;
             const dy = p.y - pos.y;
-            if (Math.sqrt(dx*dx + dy*dy) < size / 2 + s.stroke.size / 2) {
+            if (Math.sqrt(dx*dx + dy*dy) < size / 2 + s.size / 2) {
                 hit = true;
                 break;
             }
         }
         
         if (hit) {
-            const strokeId = s.id;
             localStrokes.splice(i, 1);
-            changed = true;
-            if (strokeId && !String(strokeId).startsWith('local-')) {
-                fetch('/api/whiteboards/' + WB_ID + '/strokes/' + strokeId, { method: 'DELETE' });
+            redrawAll();
+            // Отправляем удаление на сервер
+            const serverId = Array.from(serverStrokes.entries()).find(([_, stroke]) => stroke === s);
+            if (serverId && !String(serverId).startsWith('local-')) {
+                fetch('/api/whiteboards/' + WB_ID + '/strokes/' + serverId, { method: 'DELETE' });
             }
+            break;
         }
     }
-    if (changed) redrawAll();
 }
 
 async function saveStroke(stroke, tempId) {
@@ -229,58 +267,48 @@ async function saveStroke(stroke, tempId) {
             body: JSON.stringify({ stroke: stroke })
         });
         const data = await r.json();
-        const idx = localStrokes.findIndex(s => s.id === tempId);
-        if (idx !== -1) localStrokes[idx].id = data.id;
-        updateIndicator('ok');
-    } catch(e) {
-        updateIndicator('error');
-    }
-}
-
-function startPolling() {
-    if (pollingTimer) clearInterval(pollingTimer);
-    pollingTimer = setInterval(pollStrokes, 400);
-}
-
-async function pollStrokes() {
-    try {
-        const r = await fetch('/api/whiteboards/' + WB_ID + '/strokes');
-        const data = await r.json();
-        
-        const serverIds = data.strokes.map(s => s.id);
-        let changed = false;
-        
-        for (let i = localStrokes.length - 1; i >= 0; i--) {
-            if (!String(localStrokes[i].id).startsWith('local-') && !serverIds.includes(localStrokes[i].id)) {
-                localStrokes.splice(i, 1);
-                changed = true;
+        if (data.id) {
+            const idx = localStrokes.indexOf(stroke);
+            if (idx !== -1) {
+                localStrokes.splice(idx, 1);
+                localStrokes.push(stroke);
+                serverStrokes.set(data.id, stroke);
             }
         }
-        
-        data.strokes.forEach(s => {
-            if (!localStrokes.find(ls => ls.id === s.id)) {
-                localStrokes.push(s);
-                changed = true;
-            }
-        });
-        
-        if (changed) redrawAll();
-        updateIndicator('ok');
-    } catch(e) {
-        updateIndicator('error');
-    }
+    } catch(e) {}
 }
 
-function updateIndicator(state) {
-    const ind = document.getElementById('online-indicator');
-    if (!ind) return;
-    if (state === 'ok') {
-        ind.className = 'status-badge status-done';
-        ind.textContent = '● актуально';
-    } else {
-        ind.className = 'status-badge status-new';
-        ind.textContent = '● нет соединения';
+function connectSSE() {
+    if (eventSource) {
+        eventSource.close();
     }
+    
+    eventSource = new EventSource('/api/whiteboards/' + WB_ID + '/stream');
+    
+    eventSource.onmessage = function(event) {
+        const data = JSON.parse(event.data);
+        
+        if (data.type === 'stroke') {
+            // Новый штрих
+            localStrokes.push(data.stroke);
+            serverStrokes.set(data.id, data.stroke);
+            redrawAll();
+        } else if (data.type === 'delete') {
+            // Удалённый штрих
+            const idx = localStrokes.findIndex(s => 
+                Array.from(serverStrokes.entries()).find(([id, stroke]) => stroke === s && id === data.stroke_id)
+            );
+            if (idx !== -1) {
+                localStrokes.splice(idx, 1);
+                redrawAll();
+            }
+        }
+    };
+    
+    eventSource.onerror = function() {
+        // Переподключаемся через 3 секунды
+        setTimeout(connectSSE, 3000);
+    };
 }
 
 function selectTool(tool) {
@@ -300,6 +328,7 @@ async function clearBoard() {
     if (!confirm('Очистить доску? Это удалит все штрихи.')) return;
     await fetch('/api/whiteboards/' + WB_ID + '/clear', { method: 'POST' });
     localStrokes = [];
+    serverStrokes.clear();
     redrawAll();
 }
 </script>
