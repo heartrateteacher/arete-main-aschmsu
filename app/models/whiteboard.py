@@ -205,7 +205,6 @@ def add_stroke(wb_id, user_id, stroke_data):
     conn.close()
     return stroke_id
 
-
 def get_strokes(wb_id):
     conn = get_db()
     cursor = conn.cursor()
@@ -219,12 +218,14 @@ def get_strokes(wb_id):
     conn.close()
     return rows
 
-def delete_stroke(stroke_id):
+def delete_stroke(wb_id, stroke_id):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('UPDATE whiteboard_strokes SET deleted = true WHERE id = %s', (stroke_id,))
+    # Помечаем штрих как удалённый
+    cursor.execute('UPDATE whiteboard_strokes SET deleted = true WHERE id = %s AND whiteboard_id = %s', (stroke_id, wb_id))
     conn.commit()
     conn.close()
+
 
 def clear_whiteboard(wb_id):
     conn = get_db()
