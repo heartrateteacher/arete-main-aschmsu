@@ -206,27 +206,25 @@ def add_stroke(wb_id, user_id, stroke_data):
     return stroke_id
 
 
-def get_strokes(wb_id, after_id=0):
+def get_strokes(wb_id):
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute('''
         SELECT id, user_id, stroke_data, created_at
         FROM whiteboard_strokes
-        WHERE whiteboard_id = %s AND id > %s
+        WHERE whiteboard_id = %s AND deleted = false
         ORDER BY id ASC
-    ''', (wb_id, after_id))
+    ''', (wb_id,))
     rows = cursor.fetchall()
     conn.close()
     return rows
 
-
-def delete_stroke(wb_id, stroke_id):
+def delete_stroke(stroke_id):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('DELETE FROM whiteboard_strokes WHERE id = %s AND whiteboard_id = %s', (stroke_id, wb_id))
+    cursor.execute('UPDATE whiteboard_strokes SET deleted = true WHERE id = %s', (stroke_id,))
     conn.commit()
     conn.close()
-
 
 def clear_whiteboard(wb_id):
     conn = get_db()
