@@ -288,13 +288,12 @@ def build_system_prompt(chat, user_message):
   <circle cx="280" cy="185" r="3" fill="black"/>
   <circle cx="54" cy="130" r="3" fill="black"/>
   <circle cx="120" cy="185" r="3" fill="black"/>
-
   <!-- ===== ПОДПИСИ ВЕРШИН И ТОЧЕК ===== -->
-  <text x="74" y="20"   font-size="18" font-family="Arial" font-weight="bold">A</text>
-  <text x="25"  y="205"  font-size="18" font-family="Arial" font-weight="bold">B</text>
-  <text x="280" y="205"  font-size="18" font-family="Arial" font-weight="bold">C</text>
-  <text x="38"  y="129"  font-size="18" font-family="Arial" font-weight="bold">D</text>
-  <text x="115" y="205"  font-size="18" font-family="Arial" font-weight="bold">E</text>
+  <text x="74" y="20"   font-size="18" font-weight="bold">A</text>
+  <text x="25"  y="205"  font-size="18" font-weight="bold">B</text>
+  <text x="280" y="205"  font-size="18" font-weight="bold">C</text>
+  <text x="38"  y="129"  font-size="18" font-weight="bold">D</text>
+  <text x="115" y="205"  font-size="18" font-weight="bold">E</text>
 </svg></div>
 
 #### Инструмент 1: JSXGraph (data-jsxgraph) — ГРАФИКИ ФУНКЦИЙ ИЛИ ЕСЛИ ЧЕРТЕЖИ НЕ ПОЛУЧИЛИСЬ В SVG
