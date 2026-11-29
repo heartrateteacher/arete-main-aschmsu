@@ -263,6 +263,40 @@ def build_system_prompt(chat, user_message):
   <text x="380" y="198" text-anchor="middle" font-size="15" font-weight="bold">d</text> 
   </svg></div>
 
+Пример треугольника c отрезком, параллельным стороне: 
+<div class="diagram float-right"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 225">
+  <!-- Белый фон -->
+  <rect width="300" height="225" fill="white"/>
+
+  <!-- ===== ТРЕУГОЛЬНИК ABC ===== -->
+
+  <!-- Сторона AB: от A(160,50) к B(80,370) -->
+  <line x1="80" y1="25" x2="40" y2="185" stroke="black" stroke-width="2"/>
+
+  <!-- Сторона BC: от B(80,370) к C(560,330) -->
+  <line x1="40" y1="185" x2="280" y2="185" stroke="black" stroke-width="2"/>
+
+  <!-- Сторона AC: от A(160,50) к C(560,330) -->
+  <line x1="80" y1="25" x2="280" y2="185" stroke="black" stroke-width="2"/>
+
+  <!-- ===== ОТРЕЗОК DE (ПАРАЛЛЕЛЬНЫЙ AC) ===== -->
+  <line x1="54" y1="130" x2="120" y2="185" stroke="black" stroke-width="2"/>
+
+  <!-- ===== ТОЧКИ ===== -->
+  <circle cx="80" cy="25"  r="3" fill="black"/> 
+  <circle cx="40"  cy="185" r="3" fill="black"/>
+  <circle cx="280" cy="185" r="3" fill="black"/>
+  <circle cx="54" cy="130" r="3" fill="black"/>
+  <circle cx="120" cy="185" r="3" fill="black"/>
+
+  <!-- ===== ПОДПИСИ ВЕРШИН И ТОЧЕК ===== -->
+  <text x="74" y="20"   font-size="18" font-family="Arial" font-weight="bold">A</text>
+  <text x="25"  y="205"  font-size="18" font-family="Arial" font-weight="bold">B</text>
+  <text x="280" y="205"  font-size="18" font-family="Arial" font-weight="bold">C</text>
+  <text x="38"  y="129"  font-size="18" font-family="Arial" font-weight="bold">D</text>
+  <text x="115" y="205"  font-size="18" font-family="Arial" font-weight="bold">E</text>
+</svg></div>
+
 #### Инструмент 1: JSXGraph (data-jsxgraph) — ГРАФИКИ ФУНКЦИЙ ИЛИ ЕСЛИ ЧЕРТЕЖИ НЕ ПОЛУЧИЛИСЬ В SVG
 Используй для: графики функций, координатная плоскость
 НЕ используй для: деревьев событий, блок-схем, физических схем, реальных объектов
