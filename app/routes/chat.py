@@ -211,25 +211,57 @@ def build_system_prompt(chat, user_message):
 ПРАВИЛА SVG:
 1. Inline SVG внутри <div class="diagram float-right">
 2. viewBox: "0 0 W H" (рекомендуется не более 300x250)
-3. Используй атрибуты (stroke, fill, font-size), НЕ style="..."
-4. Текст: <text x="..." y="..." font-size="14" text-anchor="middle">...</text>
+3. Используй атрибуты (stroke, fill, font-size).
+4. Текст: <text x="..." y="..." font-size="16" text-anchor="middle">...</text>
+5. Обязательно сопровождай svg код комментариями.
 
 Пример дерева событий:
-<div class="diagram float-right"><svg viewBox="0 0 280 200" xmlns="http://www.w3.org/2000/svg">
-  <line x1="20" y1="100" x2="120" y2="50" stroke="#333" stroke-width="1.5"/>
-  <line x1="20" y1="100" x2="120" y2="150" stroke="#333" stroke-width="1.5"/>
-  <line x1="120" y1="50" x2="220" y2="25" stroke="#333" stroke-width="1.5"/>
-  <line x1="120" y1="50" x2="220" y2="75" stroke="#333" stroke-width="1.5"/>
-  <line x1="120" y1="150" x2="220" y2="125" stroke="#333" stroke-width="1.5"/>
-  <line x1="120" y1="150" x2="220" y2="175" stroke="#333" stroke-width="1.5"/>
-  <circle cx="20" cy="100" r="4" fill="#333"/>
-  <text x="70" y="70" font-size="12" text-anchor="middle">0.6</text>
-  <text x="70" y="135" font-size="12" text-anchor="middle">0.4</text>
-  <text x="250" y="30" font-size="13" text-anchor="middle">A</text>
-  <text x="250" y="80" font-size="13" text-anchor="middle">B</text>
-  <text x="250" y="130" font-size="13" text-anchor="middle">C</text>
-  <text x="250" y="180" font-size="13" text-anchor="middle">D</text>
-</svg></div>
+<div class="diagram float-right"><svg viewBox="0 0 600 320" xmlns="http://www.w3.org/2000/svg"> <style>text{font-family:Arial, sans-serif;}</style> 
+
+  <!-- Set A ellipse (contains a, b, c) --> 
+  <ellipse cx="250" cy="185" rx="90" ry="35" fill="#ffcc99" opacity="0.5" stroke="#cc6600" stroke-width="2"/> 
+  <text x="250" y="240" text-anchor="middle" font-size="18" font-weight="bold" fill="#cc6600">A</text> 
+  
+  <!-- Set B ellipse (contains b, c, d) --> 
+  <ellipse cx="350" cy="185" rx="90" ry="35" fill="#ffcc99" opacity="0.5" stroke="#cc6600" stroke-width="2"/> 
+  <text x="350" y="240" text-anchor="middle" font-size="18" font-weight="bold" fill="#cc6600">B</text> 
+  
+  <!-- Root node S --> 
+  <circle cx="300" cy="30" r="6" fill="#333"/> 
+  <text x="300" y="22" text-anchor="middle" font-size="16" font-weight="bold">S</text> 
+  
+  <!-- First level branches --> 
+  <line x1="300" y1="36" x2="250" y2="100" stroke="#333" stroke-width="2"/> 
+  <line x1="300" y1="36" x2="350" y2="100" stroke="#333" stroke-width="2"/> 
+  <text x="250" y="68" font-size="14">0,2</text> 
+  <text x="330" y="68" font-size="14">0,8</text> 
+  
+  <!-- Second level nodes --> 
+  <circle cx="250" cy="100" r="5" fill="#333"/> 
+  <circle cx="350" cy="100" r="5" fill="#333"/> 
+  
+  <!-- Second level branches (left side) --> 
+  <line x1="250" y1="100" x2="220" y2="180" stroke="#333" stroke-width="1.5"/> 
+  <line x1="250" y1="100" x2="280" y2="180" stroke="#333" stroke-width="1.5"/> 
+  <text x="213" y="142" font-size="13">0,5</text> 
+  <text x="267" y="142" font-size="13">0,5</text> 
+  
+  <!-- Second level branches (right side) --> 
+  <line x1="350" y1="100" x2="320" y2="180" stroke="#333" stroke-width="1.5"/> 
+  <line x1="350" y1="100" x2="380" y2="180" stroke="#333" stroke-width="1.5"/> 
+  <text x="313" y="142" font-size="13">0,1</text> 
+  <text x="367" y="142" font-size="13">0,9</text> 
+  
+  <!-- Leaves --> 
+  <circle cx="220" cy="180" r="4" fill="#000"/> 
+  <text x="220" y="198" text-anchor="middle" font-size="15" font-weight="bold">a</text> 
+  <circle cx="280" cy="180" r="4" fill="#000"/> 
+  <text x="280" y="198" text-anchor="middle" font-size="15" font-weight="bold">b</text> 
+  <circle cx="320" cy="180" r="4" fill="#000"/> 
+  <text x="320" y="198" text-anchor="middle" font-size="15" font-weight="bold">c</text> 
+  <circle cx="380" cy="180" r="4" fill="#000"/> 
+  <text x="380" y="198" text-anchor="middle" font-size="15" font-weight="bold">d</text> 
+  </svg></div>
 
 #### Инструмент 1: JSXGraph (data-jsxgraph) — ГРАФИКИ ФУНКЦИЙ ИЛИ ЕСЛИ ЧЕРТЕЖИ НЕ ПОЛУЧИЛИСЬ В SVG
 Используй для: графики функций, координатная плоскость
@@ -243,6 +275,7 @@ def build_system_prompt(chat, user_message):
    Произвольный треугольник: A(0,0), B(6,0), C(2,5) — НЕ прямоугольный
    Прямоугольный: A(0,0), B(6,0), C(0,4) — ТОЛЬКО если в условии прямой угол
 4. Координаты точек должны хотя бы примерно соответствовать условию задачи.
+5. Пользуйся JSXGraph только если svg недостаточно.
 
 Пример компактного НЕпрямоугольного треугольника:
 <div class="diagram float-right" data-jsxgraph='{"format":"jsxgraph","board":{"xmin":-1,"xmax":7,"ymin":-1,"ymax":6,"axis":false,"grid":false},"points":[{"id":"A","x":0,"y":0,"name":"A"},{"id":"B","x":6,"y":0,"name":"B"},{"id":"C","x":2,"y":5,"name":"C"}],"elements":[{"type":"segment","points":["A","B"]},{"type":"segment","points":["B","C"]},{"type":"segment","points":["C","A"]}]}'></div>
@@ -252,7 +285,7 @@ def build_system_prompt(chat, user_message):
 У тебя ЕСТЬ функция generate_image для генерации изображений! Это реальный инструмент, не симуляция.
 
 КОГДА ИСПОЛЬЗОВАТЬ:
-- Физические эксперименты (блоки, рычаги, маятники, электрические цепи, оптика)
+- Физические эксперименты со сложными объектами, где svg будет недостаточно.
 - Реальные объекты (предметы быта, техника, природа, лаборатории)
 - Сложные сцены, которые нельзя нарисовать SVG или JSXGraph
 - Когда пользователь явно просит "иллюстрацию", "рисунок", "картинку"
