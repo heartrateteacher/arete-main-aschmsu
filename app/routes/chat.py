@@ -214,44 +214,37 @@ def build_system_prompt(chat, user_message):
 3. Используй атрибуты (stroke, fill, font-size).
 4. Текст: <text x="..." y="..." font-size="16" text-anchor="middle">...</text>
 5. Обязательно сопровождай svg код комментариями.
+6. Не подписывай стороны многоугольников, не пиши их длины и прочую информацию. Не пиши на чертежах и схемах подсказки к решению; только то, что дано в условии.
 
 Пример дерева событий:
 <div class="diagram float-right"><svg viewBox="0 0 600 320" xmlns="http://www.w3.org/2000/svg"> <style>text{font-family:Arial, sans-serif;}</style> 
-
   <!-- Set A ellipse (contains a, b, c) --> 
   <ellipse cx="250" cy="185" rx="90" ry="35" fill="#ffcc99" opacity="0.5" stroke="#cc6600" stroke-width="2"/> 
   <text x="250" y="240" text-anchor="middle" font-size="18" font-weight="bold" fill="#cc6600">A</text> 
-  
   <!-- Set B ellipse (contains b, c, d) --> 
   <ellipse cx="350" cy="185" rx="90" ry="35" fill="#ffcc99" opacity="0.5" stroke="#cc6600" stroke-width="2"/> 
   <text x="350" y="240" text-anchor="middle" font-size="18" font-weight="bold" fill="#cc6600">B</text> 
-  
   <!-- Root node S --> 
   <circle cx="300" cy="30" r="6" fill="#333"/> 
   <text x="300" y="22" text-anchor="middle" font-size="16" font-weight="bold">S</text> 
-  
   <!-- First level branches --> 
   <line x1="300" y1="36" x2="250" y2="100" stroke="#333" stroke-width="2"/> 
   <line x1="300" y1="36" x2="350" y2="100" stroke="#333" stroke-width="2"/> 
   <text x="250" y="68" font-size="14">0,2</text> 
   <text x="330" y="68" font-size="14">0,8</text> 
-  
   <!-- Second level nodes --> 
   <circle cx="250" cy="100" r="5" fill="#333"/> 
   <circle cx="350" cy="100" r="5" fill="#333"/> 
-  
   <!-- Second level branches (left side) --> 
   <line x1="250" y1="100" x2="220" y2="180" stroke="#333" stroke-width="1.5"/> 
   <line x1="250" y1="100" x2="280" y2="180" stroke="#333" stroke-width="1.5"/> 
   <text x="213" y="142" font-size="13">0,5</text> 
   <text x="267" y="142" font-size="13">0,5</text> 
-  
   <!-- Second level branches (right side) --> 
   <line x1="350" y1="100" x2="320" y2="180" stroke="#333" stroke-width="1.5"/> 
   <line x1="350" y1="100" x2="380" y2="180" stroke="#333" stroke-width="1.5"/> 
   <text x="313" y="142" font-size="13">0,1</text> 
   <text x="367" y="142" font-size="13">0,9</text> 
-  
   <!-- Leaves --> 
   <circle cx="220" cy="180" r="4" fill="#000"/> 
   <text x="220" y="198" text-anchor="middle" font-size="15" font-weight="bold">a</text> 
@@ -267,21 +260,15 @@ def build_system_prompt(chat, user_message):
 <div class="diagram float-right"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 225">
   <!-- Белый фон -->
   <rect width="300" height="225" fill="white"/>
-
   <!-- ===== ТРЕУГОЛЬНИК ABC ===== -->
-
   <!-- Сторона AB: от A(160,50) к B(80,370) -->
   <line x1="80" y1="25" x2="40" y2="185" stroke="black" stroke-width="2"/>
-
   <!-- Сторона BC: от B(80,370) к C(560,330) -->
   <line x1="40" y1="185" x2="280" y2="185" stroke="black" stroke-width="2"/>
-
   <!-- Сторона AC: от A(160,50) к C(560,330) -->
   <line x1="80" y1="25" x2="280" y2="185" stroke="black" stroke-width="2"/>
-
   <!-- ===== ОТРЕЗОК DE (ПАРАЛЛЕЛЬНЫЙ AC) ===== -->
   <line x1="54" y1="130" x2="120" y2="185" stroke="black" stroke-width="2"/>
-
   <!-- ===== ТОЧКИ ===== -->
   <circle cx="80" cy="25"  r="3" fill="black"/> 
   <circle cx="40"  cy="185" r="3" fill="black"/>
@@ -296,7 +283,7 @@ def build_system_prompt(chat, user_message):
   <text x="115" y="205"  font-size="18" font-weight="bold">E</text>
 </svg></div>
 
-#### Инструмент 1: JSXGraph (data-jsxgraph) — если не получается SVG или если пользователь специально просит. 
+#### Инструмент 2: JSXGraph (data-jsxgraph) — если не получается SVG или если пользователь специально просит. 
 
 ПРАВИЛА JSXGRAPH:
 1. Bounding box = минимальный размер фигуры + 1-1.5 единицы отступа с каждой стороны
@@ -359,7 +346,7 @@ def build_system_prompt(chat, user_message):
 ### Формат подборки (HTML с CSS-классами):
 
 Подборка должна быть в HTML. По умолчанию используй ТОЛЬКО разрешённые CSS-классы.
-ЗАПРЕЩЕНО: <script>, <iframe>, inline-стили (style="..."), тег <style>, если пользователь специально об этом не попросил.
+ЗАПРЕЩЕНО: <script>, <iframe>, inline-стили (style="..."), тег <style>.
 ИСКЛЮЧЕНИЕ 1: inline SVG разрешён (атрибуты stroke, fill, font-size и прочие).
 ИСКЛЮЧЕНИЕ 2: Если пользователь просит какие-то специальные стили для подборки - используй inline-стили (style="...").
 
