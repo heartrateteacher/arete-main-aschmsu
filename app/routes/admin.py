@@ -301,6 +301,22 @@ def admin_vectorize():
     result = vectorize_all_knowledge()
     return result
 
+@admin_bp.route('/api/knowledge/<int:k_id>/content')
+@login_required
+@admin_required
+def api_knowledge_content(k_id):
+    """API: возвращает содержимое статьи/примера для модального просмотра."""
+    article = get_knowledge_by_id(k_id)
+    if not article:
+        return jsonify({"error": "Не найдено"}), 404
+    return jsonify({
+        "id": article['id'],
+        "title": article['title'],
+        "content": article['content'],
+        "keywords": article['keywords'],
+        "type": article.get('type', 'rules')
+    })
+
 # --- КАТАЛОГ ЗАПРОСОВ ---
 @admin_bp.route('/catalog')
 @login_required
