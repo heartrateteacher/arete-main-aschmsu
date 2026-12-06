@@ -13,6 +13,7 @@ from app.models.knowledge import (get_all_knowledge, get_knowledge_by_id, add_kn
                                    update_knowledge, delete_knowledge, search_knowledge_advanced, vectorize_all_knowledge)
 from app.models.tasks import get_all_tasks, get_task_by_id, create_task, update_task, delete_task, search_tasks, get_task_keywords
 from app.models.knowledge import vectorize_all_knowledge
+from app.models.ai_logs import get_ai_logs, get_ai_log_by_id, get_ai_logs_count, clear_ai_logs, get_unique_endpoints, get_unique_models
 from app.ai import ask_ai_chat
 from app.db import get_db
 import os
@@ -700,3 +701,76 @@ def delete_image(filename):
             return {'error': 'Файл не найден'}, 404
     except Exception as e:
         return {'error': str(e)}, 500
+
+
+@admin_bp.route('/ai-logs')
+@login_required
+@admin_required
+def admin_ai_logs():
+    page = request.args.get('page', 1, type=int)
+    per_page = 30
+    endpoint = request.args.get('endpoint', '')
+    status = request.args.get('status', '')
+    model = request.args.get('model', '')
+    
+    logs = get_ai_logs(limit=per_page, offset=(page-1)*per_page, 
+                       endpoint=endpoint if endpoint else None,
+                       status=status if status else None,
+                       model=model if model else None)
+    total = get_ai_logs_count(endpoint=endpoint if endpoint else None,
+                              status=status if status else None,
+                              model=model if model else None)
+    
+    return render_template('admin_ai_logs.html', 
+                          logs=logs, total=total, page=page,
+                          per_page=per_page,
+                          total_pages=(total + per_page - 1) // per_page,
+                          current_endpoint=endpoint,
+                          current_status=status,
+                          current_model=model,
+                          endpoints=get_unique_endpoints(),
+                          models=get_unique_models())
+
+@admin_bp.route('/ai-logs/<int:log_id>')
+@login_required
+@admin_required
+def admin_ai_log_detail(log_id):
+    log = get_ai_log_by_id(log_id)
+    if not log:
+        return "Не найдено", 404
+    
+    log_data = dict(log)
+    if log_data.get('messages'):
+        try:
+            log_data['messages_parsed'] = json.loads(log_data['messages'])
+        except:
+            log_data['messages_parsed'] = []
+    if log_data.get('tools'):
+        try:
+            log_data['tools_parsed'] = json.loads(log_data['tools'])
+        except:
+            log_data['tools_parsed'] = []
+    if log_data.get('parameters'):
+        try:
+            log_data['parameters_parsed'] = json.loads(log_data['parameters'])
+        except:
+            log_data['parameters_parsed'] = {}
+    if log_data.get('response_raw'):
+        try:
+            log_data['response_raw_parsed'] = json.loads(log_data['response_raw'])
+        except:
+            log_data['response_raw_parsed'] = {}
+    if log_data.get('tool_calls'):
+        try:
+            log_data['tool_calls_parsed'] = json.loads(log_data['tool_calls'])
+        except:
+            log_data['tool_calls_parsed'] = []
+    
+    return render_template('admin_ai_log_detail.html', log=log_data)
+
+@admin_bp.route('/ai-logs/clear', methods=['POST'])
+@login_required
+@admin_required
+def admin_ai_logs_clear():
+    clear_ai_logs()
+    return redirect('/admin/ai-logs')
