@@ -10,7 +10,7 @@
 **Серии:**
 - `get_all_series()` — все серии (с количеством тренировок и подписчиков)
 - `get_series(series_id)` — серия по ID
-- `create_series(name, short_name, description)` — создание серии
+- `create_series(name, short_name, description)` — создание
 - `update_series(series_id, name, short_name, description)` — обновление
 - `delete_series(series_id)` — удаление
 
@@ -59,7 +59,7 @@
 - `get_all_knowledge()`, `get_knowledge_by_id()`, `add_knowledge()`, `update_knowledge()`, `delete_knowledge()`
 - `get_all_knowledge_tags()` — все уникальные теги
 - `search_knowledge_advanced(query, config, type_filter)` — векторный поиск с фильтром по типу
-- `search_examples(query, config)` — векторный поиск примеров + few-shot
+- `search_examples(query, config)` — векторный поиск примеров для few-shot промптов. Вызывается динамически инструментом `search_examples` (Agentic RAG).
 - `vectorize_all_knowledge()`
 
 ### `chat.py`
@@ -115,6 +115,14 @@ CRUD для чатов генератора подборок.
 - `get_strokes` — получение активных (не удалённых) штрихов
 - `delete_stroke` — мягкое удаление (установка `deleted = true`)
 - `clear_whiteboard` — мягкое удаление всех штрихов доски
+
+### `ai_logs.py`
+Модели для логирования запросов к Venice API.
+- `add_ai_log()` — сохранение полного лога (user_id, endpoint, model, system_prompt, messages, tools, parameters, response_raw, токены, длительность)
+- `get_ai_logs()` — получение списка логов с фильтрами (endpoint, status, model) и пагинацией
+- `get_ai_log_by_id()` — детальный лог
+- `clear_ai_logs()` — полная очистка логов
+- `get_unique_endpoints()`, `get_unique_models()` — список уникальных значений для фильтров
 
 ## Общие паттерны
 1. Плейсхолдеры: `%s` (PostgreSQL)
