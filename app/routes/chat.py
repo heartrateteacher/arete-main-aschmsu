@@ -9,7 +9,7 @@ from app.models.chat import (create_chat, get_chat, get_user_chats, update_chat_
                              get_messages, get_messages_for_ai, touch_chat, update_chat_settings)
 from app.models.storage import upload_image_to_storage, allowed_file, delete_image_from_storage
 from app.models.catalog import get_generation_prompts, get_prompt_by_id
-from app.models.knowledge import search_knowledge_advanced, search_examples_balanced
+from app.models.knowledge import search_knowledge_advanced, search_examples
 from app.models.students import get_students_by_teacher, get_student, get_all_student_notes
 from app.models.groups import get_groups_by_teacher, get_group, get_all_group_notes, get_group_progress_notes
 from app.models.collections import save_collection
@@ -51,6 +51,27 @@ TOOLS = [
                     }
                 },
                 "required": ["prompt"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_examples",
+            "description": "Искать примеры заданий в базе знаний. Используй, если пользователь просит создать задачи или варианты, чтобы получить референсы формата, стиля и сложности. Формируй точный запрос (query) с указанием экзамена, предмета и номера/типа задания. Если нужны разные типы заданий, делай отдельный вызов для каждого типа.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "Точный поисковый запрос, как будто ищешь в базе. Указывай экзамен, предмет, номер задания и тему. Например: 'ЕГЭ математика профиль задание 4 вероятность'"
+                    },
+                    "count": {
+                        "type": "integer",
+                        "description": "Сколько примеров вернуть. По умолчанию 3."
+                    }
+                },
+                "required": ["query"]
             }
         }
     }
@@ -104,17 +125,7 @@ def fix_jsxgraph_in_html(html_content):
 def build_system_prompt(chat, user_message):
     """
     Собирает СТАБИЛЬНУЮ часть system prompt — кэшируется Venice API.
-    
-    Структура (по убыванию стабильности):
-      P1. Базовый промпт пресета
-      P2. Гайд по визуальным элементам (SVG/JSXGraph/generate_image)
-      P3. Формат подборки (HTML, CSS-классы)
-      P4. Правила работы
-      P5. Контекст адресата (ученик/группа)
-      P6. Текущее содержимое подборки
-    
-    RAG (правила + примеры) вынесен в отдельное user-сообщение 
-    через build_rag_context() — не ломает кэш system prompt.
+    RAG (правила + примеры) вынесен в отдельное user-сообщение или ищется ИИ через инструменты.
     """
     p_data = get_prompt_by_id(chat['prompt_id']) if chat['prompt_id'] else None
     if p_data and p_data['text']:
@@ -122,7 +133,20 @@ def build_system_prompt(chat, user_message):
     else:
         system_prompt = "Ты опытный педагог-методист. Отвечай на русском. Формулы в LaTeX ($...$). По умолчанию чертежи, графики и схемы в svg. Если пользователь попросит иначе - сделай как просит пользователь."
 
-    # === ГАЙД ПО ВИЗУАЛЬНЫМ ЭЛЕМЕНТАМ (P2) ===
+    # === ИНСТРУКЦИЯ ПО AGENTIC RAG ===
+    rag_instruction = """
+### Инструкция по поиску примеров (Agentic RAG)
+
+Если пользователь просит сгенерировать задания, варианты или задачи:
+1. СНАЧАЛА вызови инструмент `search_examples` с точным запросом.
+2. Формируй поисковый запрос (query) так, как будто ищешь в поисковой системе: указывай экзамен, предмет, номер задания и тему. Например: "ЕГЭ математика профиль задание 4 вероятность".
+3. Если пользователь просит разные типы заданий (например, "задание 2 и задание 5"), сделай ОТДЕЛЬНЫЙ вызов инструмента для каждого типа.
+4. Получив примеры, проанализируй их формат, стиль и сложность, и создай на их основе НОВЫЕ задачи (не копируй примеры напрямую).
+5. После создания задач вызови `update_collection`.
+"""
+    system_prompt += "\n\n" + rag_instruction
+
+    # === ГАЙД ПО ВИЗУАЛЬНЫМ ЭЛЕМЕНТАМ ===
     visual_guide = """
 ### Визуальные элементы — ВАЖНО!
 
@@ -265,7 +289,7 @@ def build_system_prompt(chat, user_message):
 """
     system_prompt += "\n\n" + visual_guide
 
-    # === ФОРМАТ ПОДБОРКИ (P3) ===
+    # === ФОРМАТ ПОДБОРКИ ===
     html_format = """
 ### Формат подборки (HTML с CSS-классами):
 
@@ -308,14 +332,14 @@ def build_system_prompt(chat, user_message):
 4. Формулы: $...$ для инлайн, $$...$$ для блочных
 5. Нумерация задач сквозная: №1, №2, №3...
 6. По умолчанию располагай задачи в одну колонку. Если пользователь попросил другое расположение - сделай, как нужно пользователю.
-7. ПО умолчанию не пиши решений и ответов к задачам. Если пользователь попросил привести решения или ответы к каким-то задачам - приведи только к этим задачам. По умолчанию располагай решения и ответы в раскрывающихся блоках под каждой задачей, отдельный блок для решения и отдельный блок для ответа. Если пользователь попросил иначе - сделай, как попросил пользователь. 
+7. ПО умолчанию не пиши решений и ответов к задачам. Если пользователь попросил привести решения или ответы к каким-то задачам - приведи только к этим задачам. По умолчанию располагай решения и ответы в раскрывающихся блоках под каждой задачой, отдельный блок для решения и отдельный блок для ответа. Если пользователь попросил иначе - сделай, как попросил пользователь. 
 
 ВАЖНОЕ ПРАВИЛО: Примеры (Few Shot) даны как референс УСЛОВИЙ задач.
 Используй их для понимания возможного формата заданий, но НЕ ориентируйся на их оформление. По умолчанию, если пользователь не просил, не создавай полные аналоги, создавай как можно более разнообразные задачи на основе предоставленных примеров.
 """
     system_prompt += "\n\n" + html_format
 
-    # === ПРАВИЛА РАБОТЫ (P4) ===
+    # === ПРАВИЛА РАБОТЫ ===
     rules = """
 ### Правила работы:
 1. Когда пользователь просит создать или изменить подборку — вызывай функцию update_collection с ПОЛНЫМ HTML-содержимым.
@@ -328,7 +352,7 @@ def build_system_prompt(chat, user_message):
 """
     system_prompt += "\n\n" + rules
 
-    # === КОНТЕКСТ АДРЕСАТА (P5) ===
+    # === КОНТЕКСТ АДРЕСАТА ===
     if chat.get('student_profile_id'):
         try:
             student = get_student(chat['student_profile_id'], chat['user_id'])
@@ -376,7 +400,7 @@ def build_system_prompt(chat, user_message):
         except Exception as e:
             print(f"[CHAT DEBUG] Group context error: {e}")
 
-    # === ТЕКУЩАЯ ПОДБОРКА (P6) ===
+    # === ТЕКУЩАЯ ПОДБОРКА ===
     collection = chat.get('collection_content') or ""
     if collection.strip():
         system_prompt += "\n\n### Текущее содержимое подборки:\n" + collection
@@ -386,16 +410,12 @@ def build_system_prompt(chat, user_message):
     return system_prompt
 
 
-# === СБОРКА RAG-КОНТЕКСТА (ПЕРЕМЕННАЯ ЧАСТЬ) ===
+# === СБОРКА RAG-КОНТЕКСТА (ТОЛЬКО ПРАВИЛА) ===
 
 def build_rag_context(chat, user_message):
     """
-    Собирает RAG-контекст (правила + примеры из БЗ) для отдельного user-сообщения.
-    
-    Эта часть НЕ кэшируется Venice API (т.к. меняется каждый запрос),
-    но она не ломает кэш system prompt.
-    
-    Возвращает строку с RAG-контекстом или None, если RAG пустой.
+    Собирает RAG-контекст (только правила/статьи из БЗ) для отдельного user-сообщения.
+    Примеры ИИ ищет сам через инструмент search_examples.
     """
     p_data = get_prompt_by_id(chat['prompt_id']) if chat['prompt_id'] else None
     
@@ -410,9 +430,6 @@ def build_rag_context(chat, user_message):
     if not user_message.strip():
         return None
 
-    # === ДЕТЕКЦИЯ ТИПОВ ЗАДАНИЙ ===
-    detected_types = detect_task_types(user_message)
-    
     rag_parts = []
 
     # === ПРАВИЛА (статьи) ===
@@ -423,24 +440,13 @@ def build_rag_context(chat, user_message):
             rules_block += "\n--- " + article['title'] + " ---\n" + article['content'] + "\n"
         rag_parts.append(rules_block)
 
-    # === ПРИМЕРЫ (балансированные по типам) ===
-    found_examples = search_examples_balanced(user_message, search_config, detected_types)
-    if found_examples:
-        examples_block = "### Примеры заданий (референс УСЛОВИЙ, не оформления):"
-        for i, example in enumerate(found_examples, 1):
-            examples_block += f"\n--- Пример {i}"
-            if example.get('title'):
-                examples_block += f" ({example['title']})"
-            examples_block += " ---\n" + example['content'] + "\n"
-        rag_parts.append(examples_block)
-
     if not rag_parts:
         return None
 
     return "\n\n".join(rag_parts)
 
 
-# === АНАЛИЗ ИЗОБРАЖЕНИЙ (в отдельном user-сообщении перед RAG) ===
+# === АНАЛИЗ ИЗОБРАЖЕНИЙ ===
 
 def build_image_analysis_instruction():
     """Возвращает инструкцию по анализу изображений для user-сообщения."""
@@ -464,7 +470,7 @@ def process_chat_with_tools(chat_id, messages, max_iterations=7,
                             frequency_penalty=None, presence_penalty=None):
     """
     Мульти-тур чат с обработкой tool calls.
-    Поддерживает последовательные вызовы: generate_image → update_collection.
+    Поддерживает: search_examples, generate_image, update_collection.
     """
     collection_updated = False
     collection_content = None
@@ -548,6 +554,42 @@ def process_chat_with_tools(chat_id, messages, max_iterations=7,
                         except Exception as e:
                             print(f"[CHAT DEBUG] Image generation exception: {e}")
                             tool_result = {'error': f'Ошибка генерации: {str(e)}'}
+
+                elif tc['name'] == 'search_examples':
+                    query = tc['args'].get('query', '')
+                    count = tc['args'].get('count', 3)
+                    if not query:
+                        tool_result = {'error': 'Пустой поисковый запрос'}
+                    else:
+                        print(f"[CHAT DEBUG] Searching examples: {query}")
+                        try:
+                            # Получаем конфиг поиска из чата
+                            chat = get_chat(chat_id)
+                            p_data = get_prompt_by_id(chat['prompt_id']) if chat.get('prompt_id') else None
+                            search_config = {'mode': 'vector', 'limit': 3, 'threshold': 0.5, 'example_count': count}
+                            if p_data and p_data.get('search_config'):
+                                try:
+                                    sc = json.loads(p_data['search_config'])
+                                    search_config.update(sc)
+                                except:
+                                    pass
+                            search_config['example_count'] = count
+                            
+                            # Ищем примеры
+                            found = search_examples(query, search_config)
+                            
+                            if found:
+                                examples_str = "Найденные примеры:\n"
+                                for ex in found:
+                                    examples_str += f"--- {ex.get('title', 'Пример')} ---\n{ex['content']}\n\n"
+                                tool_result = {'success': True, 'examples': examples_str}
+                                print(f"[CHAT DEBUG] Found {len(found)} examples")
+                            else:
+                                tool_result = {'success': True, 'examples': 'Примеры не найдены. Создай задачи на основе своих знаний.'}
+                                print(f"[CHAT DEBUG] No examples found")
+                        except Exception as e:
+                            print(f"[CHAT DEBUG] Search examples error: {e}")
+                            tool_result = {'error': f'Ошибка поиска: {str(e)}'}
 
                 else:
                     tool_result = {'error': f'Неизвестный инструмент: {tc["name"]}'}
@@ -672,12 +714,6 @@ def chat_send(chat_id):
         touch_chat(chat_id)
 
         # === СБОРКА СООБЩЕНИЙ ДЛЯ API ===
-        # Структура:
-        #   1. system: стабильный промпт (кэшируется Venice)
-        #   2. ...history... (без последнего user-сообщения)
-        #   3. user: RAG-контекст (правила + примеры) — НЕ кэшируется, но не ломает кэш system
-        #   4. user: текущий запрос пользователя (с картинкой если есть)
-        
         system_prompt = build_system_prompt(chat, user_text)
         history = get_messages_for_ai(chat_id, limit=20)
         
@@ -687,16 +723,14 @@ def chat_send(chat_id):
         messages = [{"role": "system", "content": system_prompt}]
         messages.extend(history)
         
-        # RAG-контекст отдельным user-сообщением (перед текущим запросом)
+        # RAG-контекст (правила) отдельным user-сообщением
         rag_context = build_rag_context(chat, user_text)
         if rag_context:
             messages.append({"role": "user", "content": rag_context})
         
         # Текущий запрос пользователя (с картинкой если есть)
         if last_user_msg:
-            # Если есть картинка — добавляем инструкцию по анализу изображений
             if isinstance(last_user_msg.get('content'), list):
-                # Мультимодальное сообщение: добавляем инструкцию перед контентом
                 img_instruction = build_image_analysis_instruction()
                 last_user_msg['content'].insert(0, {"type": "text", "text": img_instruction})
             messages.append(last_user_msg)
@@ -720,7 +754,7 @@ def chat_send(chat_id):
         assistant_text = tool_result['text']
         collection_updated = tool_result['collection_updated']
 
-        # Удаляем NUL-байты из ответа ИИ
+        # Удаляем NUL-байты
         if assistant_text:
             assistant_text = assistant_text.replace('\x00', '')
             
