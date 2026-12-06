@@ -472,6 +472,11 @@ def process_chat_with_tools(chat, chat_id, messages, max_iterations=7,
     Мульти-тур чат с обработкой tool calls.
     chat — объект чата (чтобы не делать лишних запросов к БД)
     """
+    log_context = {
+        'user_id': chat['user_id'],
+        'endpoint': 'chat'
+    }
+
     collection_updated = False
     collection_content = None
     generated_images = []
@@ -492,7 +497,7 @@ def process_chat_with_tools(chat, chat_id, messages, max_iterations=7,
         for iteration in range(max_iterations):
             print(f"[CHAT DEBUG] === Iteration {iteration + 1}/{max_iterations} ===")
 
-            result = chat_with_ai(messages, tools=TOOLS, **ai_params)
+            result = chat_with_ai(messages, tools=TOOLS, log_context=log_context, **ai_params)
 
             print(f"[CHAT DEBUG] Tool calls: {len(result['tool_calls'])}")
             print(f"[CHAT DEBUG] Text length: {len(result['text'])}")
@@ -597,7 +602,7 @@ def process_chat_with_tools(chat, chat_id, messages, max_iterations=7,
 
         if result and result['tool_calls']:
             print(f"[CHAT DEBUG] Final text request (no tools)")
-            result = chat_with_ai(messages, tools=None, **ai_params)
+            result = chat_with_ai(messages, tools=None, log_context=log_context, **ai_params)
 
     except Exception as e:
         print(f"[CHAT DEBUG] Exception in process_chat_with_tools: {e}")
