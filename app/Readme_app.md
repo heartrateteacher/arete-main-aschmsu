@@ -33,13 +33,15 @@
 - **Миграции тренировок:**
   - `ALTER TABLE training_responses ADD COLUMN IF NOT EXISTS interactive_answers JSONB` — хранение результатов интерактивных заданий
 - Создаёт таблицу `connection_requests` для системы заявок
-- - **Таблицы онлайн-досок:**
+- **Таблицы онлайн-досок:**
   - `whiteboards` (id, owner_id, title, share_token, bg_color, created_at, updated_at)
   - `whiteboard_strokes` (id, whiteboard_id, user_id, stroke_data, deleted, created_at) — штрихи с флагом мягкого удаления
   - `whiteboard_permissions` (whiteboard_id, user_id, can_draw, UNIQUE(whiteboard_id, user_id)) — индивидуальные права доступа
   - `whiteboard_group_permissions` (whiteboard_id, group_id, can_draw, UNIQUE(whiteboard_id, group_id)) — права для групп
 - **Миграции досок:**
   - `ALTER TABLE whiteboard_strokes ADD COLUMN IF NOT EXISTS deleted BOOLEAN DEFAULT false` — мягкое удаление для корректной работы ластика
+- **Таблица логов ИИ:**
+  - `ai_logs` (id, created_at, user_id, endpoint, model, system_prompt, messages, tools, parameters, response_raw, response_content, tool_calls, finish_reason, duration_ms, prompt_tokens, completion_tokens, total_tokens, status, error_message)
 
 ### `auth.py`
 Класс `User` для Flask-Login.
@@ -47,11 +49,11 @@
 - `tester_required` — доступ для ролей `admin` и `tester`
 
 ### `ai.py`
-Обёртки для Venice.ai API:
-- `query_ai_raw(messages, tools, temperature, max_tokens, model, top_p, top_k, enable_reasoning, frequency_penalty, presence_penalty)` — низкоуровневый вызов API
-- `query_ai()`, `ask_ai_chat()` — текстовый чат (используется для генерации тренировок и проверки ответов)
-- `chat_with_ai()` — мульти-тур чат с поддержкой vision и function calling (используется для ИИ-проверки ответов с изображениями)
-- `filter_reasoning_from_content(content)` — удаляет блоки reasoning
+Обёртки для Venice.ai API с поддержкой логирования:
+- `query_ai_raw(messages, tools, temperature, max_tokens, model, top_p, top_k, enable_reasoning, frequency_penalty, presence_penalty, log_context)` — низкоуровневый вызов API. Если передан `log_context`, сохраняет полный лог запроса и ответа в БД.
+- `query_ai()`, `ask_ai_chat(user_message, system_prompt, log_context)` — текстовый чат (используется для генерации тренировок и проверки ответов)
+- `chat_with_ai(messages, tools, log_context, ...)` — мульти-тур чат с поддержкой vision, function calling и Agentic RAG (динамический поиск примеров). Внутри себя содержит функции `process_result` и `filter_reasoning_from_content`.
+- `filter_reasoning_from_content(content)` — удаляет блоки reasoning (теперь является вложенной функцией внутри `chat_with_ai`)
 - `generate_image_via_venice()` — генерация изображений, загрузка в Supabase Storage
 - `get_embedding()` — embeddings для векторного поиска
 - `cosine_similarity()` — косинусное сходство через NumPy
