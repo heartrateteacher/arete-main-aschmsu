@@ -9,11 +9,12 @@ from app.models.chat import (create_chat, get_chat, get_user_chats, update_chat_
                              get_messages, get_messages_for_ai, touch_chat, update_chat_settings)
 from app.models.storage import upload_image_to_storage, allowed_file, delete_image_from_storage
 from app.models.catalog import get_generation_prompts, get_prompt_by_id
-from app.models.knowledge import search_knowledge_advanced, search_examples
+from app.models.knowledge import search_knowledge_advanced, search_examples_balanced
 from app.models.students import get_students_by_teacher, get_student, get_all_student_notes
 from app.models.groups import get_groups_by_teacher, get_group, get_all_group_notes, get_group_progress_notes
 from app.models.collections import save_collection
 from app.ai import chat_with_ai, generate_image_via_venice
+from app.utils import detect_task_types
 
 chat_bp = Blueprint('chat', __name__)
 
@@ -98,107 +99,30 @@ def fix_jsxgraph_in_html(html_content):
     return re.sub(pattern, fix_match, html_content)
 
 
+# === СБОРКА СИСТЕМНОГО ПРОМПТА (СТАБИЛЬНАЯ ЧАСТЬ) ===
+
 def build_system_prompt(chat, user_message):
-    """Собирает system prompt с контекстом."""
+    """
+    Собирает СТАБИЛЬНУЮ часть system prompt — кэшируется Venice API.
+    
+    Структура (по убыванию стабильности):
+      P1. Базовый промпт пресета
+      P2. Гайд по визуальным элементам (SVG/JSXGraph/generate_image)
+      P3. Формат подборки (HTML, CSS-классы)
+      P4. Правила работы
+      P5. Контекст адресата (ученик/группа)
+      P6. Текущее содержимое подборки
+    
+    RAG (правила + примеры) вынесен в отдельное user-сообщение 
+    через build_rag_context() — не ломает кэш system prompt.
+    """
     p_data = get_prompt_by_id(chat['prompt_id']) if chat['prompt_id'] else None
     if p_data and p_data['text']:
         system_prompt = p_data['text']
     else:
         system_prompt = "Ты опытный педагог-методист. Отвечай на русском. Формулы в LaTeX ($...$). По умолчанию чертежи, графики и схемы в svg. Если пользователь попросит иначе - сделай как просит пользователь."
 
-    # Текущая подборка
-    collection = chat.get('collection_content') or ""
-    if collection.strip():
-        system_prompt += "\n\n### Текущее содержимое подборки:\n" + collection
-    else:
-        system_prompt += "\n\n### Текущее содержимое подборки:\n(пусто — подборка ещё не создана)"
-
-    # Контекст ученика
-    if chat.get('student_profile_id'):
-        try:
-            student = get_student(chat['student_profile_id'], chat['user_id'])
-            if student:
-                system_prompt += "\n\n### Контекст ученика:\nИмя: " + student['name']
-                if student.get('grade'):
-                    system_prompt += ", класс: " + str(student['grade'])
-                if student.get('school'):
-                    system_prompt += ", школа: " + student['school']
-                if student.get('goals'):
-                    system_prompt += ", цели: " + student['goals']
-                if student.get('subject'):
-                    system_prompt += ", предмет: " + student['subject']
-                notes = get_all_student_notes(chat['student_profile_id'], chat['user_id'])
-                if notes:
-                    system_prompt += "\nЗаметки учителя об ученике:"
-                    for note in notes[:15]:
-                        system_prompt += "\n- " + note['content']
-        except Exception as e:
-            print(f"[CHAT DEBUG] Student context error: {e}")
-
-    # Контекст группы
-    if chat.get('group_id'):
-        try:
-            group = get_group(chat['group_id'], chat['user_id'])
-            if group:
-                system_prompt += "\n\n### Контекст группы:\nНазвание: " + group['name']
-                if group.get('subject'):
-                    system_prompt += ", предмет: " + group['subject']
-                if group.get('notes'):
-                    system_prompt += ", описание: " + group['notes']
-
-                notes = get_all_group_notes(chat['group_id'])
-                if notes:
-                    system_prompt += "\nЗаметки о группе:"
-                    for note in notes[:15]:
-                        system_prompt += "\n- " + note['content']
-
-                progress_notes = get_group_progress_notes(chat['group_id'])
-                if progress_notes:
-                    system_prompt += "\nПрогресс группы:"
-                    for note in progress_notes[:15]:
-                        system_prompt += "\n- " + note['content']
-        except Exception as e:
-            print(f"[CHAT DEBUG] Group context error: {e}")
-
-    # Конфиг поиска
-    search_config = {'mode': 'vector', 'limit': 3, 'threshold': 0.5}
-    if p_data and p_data.get('search_config'):
-        try:
-            search_config = json.loads(p_data['search_config'])
-        except json.JSONDecodeError:
-            pass
-
-    if user_message.strip():
-        found_rules = search_knowledge_advanced(user_message, search_config, type_filter='rules')
-        if found_rules:
-            system_prompt += "\n\n### Правила и методические указания:"
-            for article in found_rules:
-                system_prompt += "\n--- " + article['title'] + " ---\n" + article['content'] + "\n"
-
-        found_examples = search_examples(user_message, search_config)
-        if found_examples:
-            system_prompt += "\n\n### Примеры заданий (референс УСЛОВИЙ, не оформления):"
-            for i, example in enumerate(found_examples, 1):
-                system_prompt += f"\n--- Пример {i}"
-                if example.get('title'):
-                    system_prompt += f" ({example['title']})"
-                system_prompt += " ---\n" + example['content'] + "\n"
-
-    # === АНАЛИЗ ПРИКРЕПЛЁННЫХ ИЗОБРАЖЕНИЙ ===
-    visual_analysis = """
-### ВАЖНО: Анализ прикреплённых изображений
-
-Пользователь может прикрепить изображение с заданиями, схемами, формулами или любыми другими материалами.
-
-ПРАВИЛА:
-1. **ВСЕГДА** анализируй все изображения, которые прикрепил пользователь в сообщении
-2. Если на картинке есть задания — используй ИХ как основу для создания аналогов. Если пользователь просит "не совсем похожие", "более разнообразные задачи" или что-то похожее - отталкивайся от примеров, но создавай не полностью аналогичные задания.
-3. Если пользователь просит "аналоги", "похожие задачи", "решить" — используй контент картинки
-4. Если пользователь прикрепил формулы/схемы — сохрани их стиль и формат в аналогах
-"""
-    system_prompt += visual_analysis
-
-    # === ГЛАВНАЯ ИНСТРУКЦИЯ ПО ВИЗУАЛЬНЫМ ЭЛЕМЕНТАМ ===
+    # === ГАЙД ПО ВИЗУАЛЬНЫМ ЭЛЕМЕНТАМ (P2) ===
     visual_guide = """
 ### Визуальные элементы — ВАЖНО!
 
@@ -339,9 +263,9 @@ def build_system_prompt(chat, user_message):
 - Пользователь просит "иллюстрацию" → generate_image (ОБЯЗАТЕЛЬНО!)
 - Таблица → обычный HTML <table>
 """
-    system_prompt += visual_guide
+    system_prompt += "\n\n" + visual_guide
 
-    # === ФОРМАТ ПОДБОРКИ ===
+    # === ФОРМАТ ПОДБОРКИ (P3) ===
     html_format = """
 ### Формат подборки (HTML с CSS-классами):
 
@@ -389,9 +313,9 @@ def build_system_prompt(chat, user_message):
 ВАЖНОЕ ПРАВИЛО: Примеры (Few Shot) даны как референс УСЛОВИЙ задач.
 Используй их для понимания возможного формата заданий, но НЕ ориентируйся на их оформление. По умолчанию, если пользователь не просил, не создавай полные аналоги, создавай как можно более разнообразные задачи на основе предоставленных примеров.
 """
-    system_prompt += html_format
+    system_prompt += "\n\n" + html_format
 
-    # Правила работы
+    # === ПРАВИЛА РАБОТЫ (P4) ===
     rules = """
 ### Правила работы:
 1. Когда пользователь просит создать или изменить подборку — вызывай функцию update_collection с ПОЛНЫМ HTML-содержимым.
@@ -402,9 +326,135 @@ def build_system_prompt(chat, user_message):
 6. Если нужна картинка — СНАЧАЛА вызови generate_image, получи URL, ЗАТЕМ вызови update_collection с URL.
 7. НИКОГДА не говори что "не удалось" создать изображение, если не вызвал generate_image.
 """
-    system_prompt += rules
+    system_prompt += "\n\n" + rules
+
+    # === КОНТЕКСТ АДРЕСАТА (P5) ===
+    if chat.get('student_profile_id'):
+        try:
+            student = get_student(chat['student_profile_id'], chat['user_id'])
+            if student:
+                student_context = "\n\n### Контекст ученика:\nИмя: " + student['name']
+                if student.get('grade'):
+                    student_context += ", класс: " + str(student['grade'])
+                if student.get('school'):
+                    student_context += ", школа: " + student['school']
+                if student.get('goals'):
+                    student_context += ", цели: " + student['goals']
+                if student.get('subject'):
+                    student_context += ", предмет: " + student['subject']
+                notes = get_all_student_notes(chat['student_profile_id'], chat['user_id'])
+                if notes:
+                    student_context += "\nЗаметки учителя об ученике:"
+                    for note in notes[:15]:
+                        student_context += "\n- " + note['content']
+                system_prompt += student_context
+        except Exception as e:
+            print(f"[CHAT DEBUG] Student context error: {e}")
+
+    if chat.get('group_id'):
+        try:
+            group = get_group(chat['group_id'], chat['user_id'])
+            if group:
+                group_context = "\n\n### Контекст группы:\nНазвание: " + group['name']
+                if group.get('subject'):
+                    group_context += ", предмет: " + group['subject']
+                if group.get('notes'):
+                    group_context += ", описание: " + group['notes']
+
+                notes = get_all_group_notes(chat['group_id'])
+                if notes:
+                    group_context += "\nЗаметки о группе:"
+                    for note in notes[:15]:
+                        group_context += "\n- " + note['content']
+
+                progress_notes = get_group_progress_notes(chat['group_id'])
+                if progress_notes:
+                    group_context += "\nПрогресс группы:"
+                    for note in progress_notes[:15]:
+                        group_context += "\n- " + note['content']
+                system_prompt += group_context
+        except Exception as e:
+            print(f"[CHAT DEBUG] Group context error: {e}")
+
+    # === ТЕКУЩАЯ ПОДБОРКА (P6) ===
+    collection = chat.get('collection_content') or ""
+    if collection.strip():
+        system_prompt += "\n\n### Текущее содержимое подборки:\n" + collection
+    else:
+        system_prompt += "\n\n### Текущее содержимое подборки:\n(пусто — подборка ещё не создана)"
 
     return system_prompt
+
+
+# === СБОРКА RAG-КОНТЕКСТА (ПЕРЕМЕННАЯ ЧАСТЬ) ===
+
+def build_rag_context(chat, user_message):
+    """
+    Собирает RAG-контекст (правила + примеры из БЗ) для отдельного user-сообщения.
+    
+    Эта часть НЕ кэшируется Venice API (т.к. меняется каждый запрос),
+    но она не ломает кэш system prompt.
+    
+    Возвращает строку с RAG-контекстом или None, если RAG пустой.
+    """
+    p_data = get_prompt_by_id(chat['prompt_id']) if chat['prompt_id'] else None
+    
+    # Конфиг поиска
+    search_config = {'mode': 'vector', 'limit': 3, 'threshold': 0.5}
+    if p_data and p_data.get('search_config'):
+        try:
+            search_config = json.loads(p_data['search_config'])
+        except json.JSONDecodeError:
+            pass
+
+    if not user_message.strip():
+        return None
+
+    # === ДЕТЕКЦИЯ ТИПОВ ЗАДАНИЙ ===
+    detected_types = detect_task_types(user_message)
+    
+    rag_parts = []
+
+    # === ПРАВИЛА (статьи) ===
+    found_rules = search_knowledge_advanced(user_message, search_config, type_filter='rules')
+    if found_rules:
+        rules_block = "### Правила и методические указания:"
+        for article in found_rules:
+            rules_block += "\n--- " + article['title'] + " ---\n" + article['content'] + "\n"
+        rag_parts.append(rules_block)
+
+    # === ПРИМЕРЫ (балансированные по типам) ===
+    found_examples = search_examples_balanced(user_message, search_config, detected_types)
+    if found_examples:
+        examples_block = "### Примеры заданий (референс УСЛОВИЙ, не оформления):"
+        for i, example in enumerate(found_examples, 1):
+            examples_block += f"\n--- Пример {i}"
+            if example.get('title'):
+                examples_block += f" ({example['title']})"
+            examples_block += " ---\n" + example['content'] + "\n"
+        rag_parts.append(examples_block)
+
+    if not rag_parts:
+        return None
+
+    return "\n\n".join(rag_parts)
+
+
+# === АНАЛИЗ ИЗОБРАЖЕНИЙ (в отдельном user-сообщении перед RAG) ===
+
+def build_image_analysis_instruction():
+    """Возвращает инструкцию по анализу изображений для user-сообщения."""
+    return """
+### ВАЖНО: Анализ прикреплённых изображений
+
+Пользователь может прикрепить изображение с заданиями, схемами, формулами или любыми другими материалами.
+
+ПРАВИЛА:
+1. **ВСЕГДА** анализируй все изображения, которые прикрепил пользователь в сообщении
+2. Если на картинке есть задания — используй ИХ как основу для создания аналогов. Если пользователь просит "не совсем похожие", "более разнообразные задачи" или что-то похожее - отталкивайся от примеров, но создавай не полностью аналогичные задания.
+3. Если пользователь просит "аналоги", "похожие задачи", "решить" — используй контент картинки
+4. Если пользователь прикрепил формулы/схемы — сохрани их стиль и формат в аналогах
+"""
 
 
 def process_chat_with_tools(chat_id, messages, max_iterations=7,
@@ -466,9 +516,7 @@ def process_chat_with_tools(chat_id, messages, max_iterations=7,
                 if tc['name'] == 'update_collection':
                     content = tc['args'].get('content', '')
                     if content:
-                      # Удаляем NUL-байты
                       content = content.replace('\x00', '')
-                      # Постпроцессинг JSXGraph
                       content = fix_jsxgraph_in_html(content)
                       update_chat_collection(chat_id, content)
                       collection_updated = True
@@ -511,7 +559,6 @@ def process_chat_with_tools(chat_id, messages, max_iterations=7,
                     'content': json.dumps(tool_result, ensure_ascii=False)
                 })
 
-        # Финальный запрос без инструментов если последняя итерация вернула tool_calls
         if result and result['tool_calls']:
             print(f"[CHAT DEBUG] Final text request (no tools)")
             result = chat_with_ai(messages, tools=None, **ai_params)
@@ -620,13 +667,39 @@ def chat_send(chat_id):
         if not user_text and not image_url:
             return jsonify({"error": "Пустое сообщение"}), 400
 
+        # Сохраняем сообщение пользователя
         add_message(chat_id, 'user', user_text, image_url)
         touch_chat(chat_id)
 
+        # === СБОРКА СООБЩЕНИЙ ДЛЯ API ===
+        # Структура:
+        #   1. system: стабильный промпт (кэшируется Venice)
+        #   2. ...history... (без последнего user-сообщения)
+        #   3. user: RAG-контекст (правила + примеры) — НЕ кэшируется, но не ломает кэш system
+        #   4. user: текущий запрос пользователя (с картинкой если есть)
+        
         system_prompt = build_system_prompt(chat, user_text)
-
         history = get_messages_for_ai(chat_id, limit=20)
-        messages = [{"role": "system", "content": system_prompt}] + history
+        
+        # Отделяем последнее user-сообщение от истории
+        last_user_msg = history.pop() if history else None
+        
+        messages = [{"role": "system", "content": system_prompt}]
+        messages.extend(history)
+        
+        # RAG-контекст отдельным user-сообщением (перед текущим запросом)
+        rag_context = build_rag_context(chat, user_text)
+        if rag_context:
+            messages.append({"role": "user", "content": rag_context})
+        
+        # Текущий запрос пользователя (с картинкой если есть)
+        if last_user_msg:
+            # Если есть картинка — добавляем инструкцию по анализу изображений
+            if isinstance(last_user_msg.get('content'), list):
+                # Мультимодальное сообщение: добавляем инструкцию перед контентом
+                img_instruction = build_image_analysis_instruction()
+                last_user_msg['content'].insert(0, {"type": "text", "text": img_instruction})
+            messages.append(last_user_msg)
 
         # === ПАРАМЕТРЫ ИЗ НАСТРОЕК ЧАТА ===
         ai_params = {
@@ -651,7 +724,6 @@ def chat_send(chat_id):
         if assistant_text:
             assistant_text = assistant_text.replace('\x00', '')
             
-        # Если была обновлена подборка, очищаем и её
         if tool_result['collection_content']:
             tool_result['collection_content'] = tool_result['collection_content'].replace('\x00', '')
 
@@ -773,11 +845,9 @@ def chat_update_settings_route(chat_id):
     if not data:
         return jsonify({"error": "Нет данных"}), 400
 
-    # Модель: только админ
     if 'model' in data and current_user.role != 'admin':
         del data['model']
 
-    # Преобразуем типы
     if 'temperature' in data and data['temperature'] is not None:
         data['temperature'] = float(data['temperature'])
     if 'top_p' in data and data['top_p'] is not None:
