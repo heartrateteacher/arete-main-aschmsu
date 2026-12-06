@@ -13,7 +13,7 @@ from app.models.trainings import (
     get_user_subscriptions
 )
 from app.models.storage import upload_image_to_storage, allowed_file
-from app.ai import ask_ai_chat, chat_with_ai, filter_reasoning_from_content
+from app.ai import ask_ai_chat, chat_with_ai
 from app.db import get_db
 from datetime import datetime
 
