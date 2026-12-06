@@ -7,7 +7,7 @@
 </div>
 <a href="/admin/knowledge" class="back-link">← Назад</a>
 
-<form method="post" id="knowledgeForm" style="max-width: 900px; margin-top: 20px;">
+<form method="post" id="knowledgeForm" style="max-width: 1400px; margin-top: 20px;">
 
     <div class="form-group" style="margin-bottom: 20px;">
         <label><b>Тип:</b></label>
@@ -24,25 +24,45 @@
                placeholder="Например: ЕГЭ-Часть1-№1 Планиметрия">
     </div>
 
+    <!-- === SPLIT-VIEW РЕДАКТОР === -->
     <div class="form-group" style="margin-bottom: 20px;">
         <label><b>Содержание (Markdown + LaTeX + JSXGraph):</b></label>
-        <div class="editor-wrapper" id="container-content">
-            <div class="editor-tabs">
-                <button type="button" class="tab-btn active" onclick="openEditorTab(event, 'content', 'editor')">Редактор</button>
-                <button type="button" class="tab-btn" onclick="openEditorTab(event, 'content', 'preview')">Просмотр</button>
-            </div>
-            <div class="editor-content-area">
-                <div id="pane-content-editor" class="tab-pane active">
-                    <textarea name="content" id="input-content" rows="20" required
+        
+        <div class="editor-split" id="container-content">
+            <!-- Левая панель: редактор -->
+            <div class="editor-pane editor-pane-left">
+                <div class="editor-pane-header">
+                    <span>📝 Редактор</span>
+                    <button type="button" class="btn-image-inline" onclick="openImageModal('content')" title="Вставить изображение">
+                        🖼
+                    </button>
+                </div>
+                <div class="editor-pane-body">
+                    <textarea name="content" id="input-content" required
                               oninput="renderEditorPreview('content')"
                               placeholder="Для статьи: правила создания задач&#10;&#10;Для примера: условие + решение + ответ&#10;&#10;Формулы: $x^2 + y^2 = r^2$">{{ article.content if article else '' }}</textarea>
                 </div>
-                <div id="pane-content-preview" class="tab-pane"></div>
+            </div>
+            
+            <!-- Правая панель: предпросмотр -->
+            <div class="editor-pane editor-pane-right">
+                <div class="editor-pane-header">
+                    <span>👁 Просмотр</span>
+                    <button type="button" class="btn-refresh-preview" onclick="renderEditorPreview('content')" title="Обновить предпросмотр">
+                        ↻
+                    </button>
+                </div>
+                <div class="editor-pane-body">
+                    <div id="pane-content-preview" class="preview-pane"></div>
+                </div>
             </div>
         </div>
-        <button type="button" class="btn-image" onclick="openImageModal('content')">
-            Вставить изображение
-        </button>
+        
+        <!-- Мобильный переключатель (для узких экранов) -->
+        <div class="editor-mobile-tabs">
+            <button type="button" class="mobile-tab-btn active" data-tab="editor" onclick="switchMobileTab('editor')">Редактор</button>
+            <button type="button" class="mobile-tab-btn" data-tab="preview" onclick="switchMobileTab('preview')">Просмотр</button>
+        </div>
     </div>
 
     <!-- Теги-плашки -->
@@ -87,46 +107,34 @@
 
 <script>
 var selectedTags = [];
-var currentImageEditor = 'content'; // Для knowledge
+var currentImageEditor = 'content';
 
 document.addEventListener('DOMContentLoaded', function() {
-    // Загружаем существующие теги
     var existingKeywords = '{{ article.keywords if article else '' }}';
     if (existingKeywords) {
         selectedTags = existingKeywords.split(',').map(function(t) { return t.trim(); }).filter(function(t) { return t; });
     }
     renderSelectedTags();
 
-    // Сабмит формы
     document.getElementById('knowledgeForm').addEventListener('submit', function() {
         document.getElementById('keywordsHidden').value = selectedTags.join(', ');
     });
 
-    // Рендер содержимого
     var ta = document.getElementById('input-content');
     if (ta && ta.value.trim()) renderEditorPreview('content');
 
-    // === Логика тегов ===
     var tagInput = document.getElementById('tagInput');
     var suggestionsDiv = document.getElementById('tagSuggestions');
 
-    // Обработка ввода: запятая + автокомплит
     tagInput.addEventListener('input', function(e) {
         var val = e.target.value;
-
-        // Если введена запятая — разбиваем и добавляем теги
         if (val.indexOf(',') !== -1) {
             var parts = val.split(',');
             for (var i = 0; i < parts.length - 1; i++) {
-                if (parts[i].trim()) {
-                    addTag(parts[i].trim());
-                }
+                if (parts[i].trim()) addTag(parts[i].trim());
             }
-            // Оставляем в поле то, что после последней запятой
             e.target.value = parts[parts.length - 1];
         }
-
-        // Автокомплит
         var query = e.target.value.trim().toLowerCase();
         if (query.length >= 1) {
             fetchSuggestions(query);
@@ -135,7 +143,6 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 
-    // Enter или запятая (через keydown для запятой)
     tagInput.addEventListener('keydown', function(e) {
         if (e.key === 'Enter') {
             e.preventDefault();
@@ -149,13 +156,11 @@ document.addEventListener('DOMContentLoaded', function() {
                 suggestionsDiv.style.display = 'none';
             }
         } else if (e.key === 'Backspace' && tagInput.value === '' && selectedTags.length > 0) {
-            // Удалить последний тег при Backspace
             selectedTags.pop();
             renderSelectedTags();
         }
     });
 
-    // Закрытие подсказок при клике вне
     document.addEventListener('click', function(e) {
         if (!e.target.closest('#tagInput') && !e.target.closest('#tagSuggestions')) {
             suggestionsDiv.style.display = 'none';
@@ -163,29 +168,39 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 });
 
+// === Мобильный переключатель ===
+function switchMobileTab(tab) {
+    var split = document.querySelector('.editor-split');
+    var btns = document.querySelectorAll('.mobile-tab-btn');
+    btns.forEach(function(b) { b.classList.remove('active'); });
+    document.querySelector('.mobile-tab-btn[data-tab="' + tab + '"]').classList.add('active');
+    
+    if (tab === 'editor') {
+        split.classList.remove('show-preview');
+    } else {
+        split.classList.add('show-preview');
+        renderEditorPreview('content');
+    }
+}
+
 function renderSelectedTags() {
     var container = document.getElementById('tagsContainer');
     container.innerHTML = '';
-    
     if (selectedTags.length === 0) {
         container.style.display = 'none';
         return;
     }
-    
     container.style.display = 'flex';
     selectedTags.forEach(function(tag, idx) {
         var pill = document.createElement('span');
         pill.className = 'tag-pill-selected';
-        
         var text = document.createTextNode(tag);
         pill.appendChild(text);
-        
         var removeBtn = document.createElement('span');
         removeBtn.className = 'tag-remove';
         removeBtn.innerHTML = '&times;';
         removeBtn.onclick = function() { removeTag(idx); };
         pill.appendChild(removeBtn);
-        
         container.appendChild(pill);
     });
 }
@@ -220,29 +235,17 @@ function addCustomTag() {
 
 async function fetchSuggestions(query) {
     var suggestionsDiv = document.getElementById('tagSuggestions');
-    
     try {
         var response = await fetch('/admin/api/knowledge_keywords?q=' + encodeURIComponent(query));
-        
         if (!response.ok) {
-            console.error('API error:', response.status, response.statusText);
-            if (response.status === 404) {
-                suggestionsDiv.innerHTML = '<div class="suggestion-hint">API не найден. Проверьте, что роут /admin/api/knowledge_keywords существует в admin.py</div>';
-                suggestionsDiv.style.display = 'block';
-            }
             suggestionsDiv.style.display = 'none';
             return;
         }
-        
         var data = await response.json();
-        
-        // Фильтруем уже выбранные
         var filtered = (data.keywords || []).filter(function(k) {
             return selectedTags.indexOf(k) === -1;
         });
-        
         suggestionsDiv.innerHTML = '';
-        
         if (filtered.length > 0) {
             suggestionsDiv.style.display = 'block';
             filtered.forEach(function(kw) {
@@ -265,13 +268,10 @@ async function fetchSuggestions(query) {
             suggestionsDiv.appendChild(hint);
         }
     } catch(err) {
-        console.error('Autocomplete error:', err);
-        suggestionsDiv.innerHTML = '<div class="suggestion-hint">Ошибка загрузки: ' + err.message + '</div>';
-        suggestionsDiv.style.display = 'block';
+        suggestionsDiv.style.display = 'none';
     }
 }
 
-// === ИЗОБРАЖЕНИЯ ===
 function openImageModal(editorName) {
     currentImageEditor = editorName || 'content';
     document.getElementById('imageModal').style.display = 'flex';
@@ -289,17 +289,14 @@ function closeImageModal(e) {
 function loadImageGallery() {
     var gallery = document.getElementById('imageGallery');
     gallery.innerHTML = '<p style="text-align:center; color:#888; grid-column:1/-1;">Загрузка...</p>';
-
     fetch('/admin/images')
         .then(function(r) { return r.json(); })
         .then(function(data) {
             gallery.innerHTML = '';
-
             if (!data.images || data.images.length === 0) {
                 gallery.innerHTML = '<p style="text-align:center; color:#888; grid-column:1/-1;">Нет загруженных изображений</p>';
                 return;
             }
-
             data.images.forEach(function(img) {
                 var div = document.createElement('div');
                 div.className = 'image-gallery-item';
@@ -319,41 +316,29 @@ function uploadImage() {
         alert('Выберите файл');
         return;
     }
-
     var file = fileInput.files[0];
-    var maxSize = 5 * 1024 * 1024; // 5 MB
-
-    if (file.size > maxSize) {
+    if (file.size > 5 * 1024 * 1024) {
         alert('Файл слишком большой. Максимум 5 MB');
         return;
     }
-
     var formData = new FormData();
     formData.append('file', file);
-
     var uploadBtn = document.querySelector('label[for="imageFileInput"]');
     if (uploadBtn) {
         uploadBtn.disabled = true;
         uploadBtn.textContent = 'Загрузка...';
     }
-
-    fetch('/admin/upload-image', {
-        method: 'POST',
-        body: formData
-    })
+    fetch('/admin/upload-image', { method: 'POST', body: formData })
     .then(function(r) { return r.json(); })
     .then(function(data) {
         if (uploadBtn) {
             uploadBtn.disabled = false;
             uploadBtn.textContent = '📁 Загрузить файл';
         }
-
         if (data.error) {
             alert('Ошибка: ' + data.error);
             return;
         }
-
-        // Вставляем ссылку в редактор
         insertImageUrl(data.url);
     })
     .catch(function(err) {
@@ -367,28 +352,180 @@ function uploadImage() {
 
 function insertImageUrl(url) {
     var textarea = document.getElementById('input-content');
-    if (!textarea) {
-        alert('Ошибка: редактор не найден');
-        return;
-    }
-
+    if (!textarea) return;
     var start = textarea.selectionStart;
     var end = textarea.selectionEnd;
     var text = textarea.value;
-
-    // Вставляем как Markdown-ссылку
     var imgHtml = '\n\n![Изображение](' + url + ')\n\n';
-
     textarea.value = text.substring(0, start) + imgHtml + text.substring(end);
     textarea.selectionStart = textarea.selectionEnd = start + imgHtml.length;
     textarea.focus();
-
     closeImageModal();
     renderEditorPreview('content');
 }
 </script>
 
 <style>
+/* === SPLIT-VIEW РЕДАКТОР === */
+.editor-split {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0;
+    border: 1px solid var(--border-color, #dee2e6);
+    border-radius: 8px;
+    overflow: hidden;
+    min-height: 500px;
+    background: white;
+}
+
+.editor-pane {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.editor-pane-left {
+    border-right: 1px solid var(--border-color, #dee2e6);
+}
+
+.editor-pane-header {
+    background: var(--bg-light, #f8f9fa);
+    padding: 8px 12px;
+    font-weight: 500;
+    border-bottom: 1px solid var(--border-color, #dee2e6);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.9em;
+    color: var(--text-muted, #495057);
+}
+
+.editor-pane-body {
+    flex: 1;
+    overflow: hidden;
+    display: flex;
+    position: relative;
+}
+
+.editor-pane-left .editor-pane-body textarea {
+    width: 100%;
+    height: 100%;
+    border: none;
+    padding: 15px;
+    font-family: 'Courier New', monospace;
+    font-size: 14px;
+    line-height: 1.5;
+    resize: none;
+    outline: none;
+    background: #fff;
+}
+
+.editor-pane-right .editor-pane-body {
+    overflow: hidden;
+}
+
+.preview-pane {
+    width: 100%;
+    height: 100%;
+    padding: 15px;
+    overflow-y: auto;
+    background: #fff;
+    line-height: 1.6;
+}
+
+.btn-image-inline {
+    background: none;
+    border: 1px solid var(--border-color, #dee2e6);
+    border-radius: 4px;
+    padding: 2px 8px;
+    cursor: pointer;
+    font-size: 1.1em;
+    line-height: 1;
+    transition: all 0.2s;
+}
+
+.btn-image-inline:hover {
+    background: var(--primary-green, #2c5f2d);
+    color: white;
+    border-color: var(--primary-green, #2c5f2d);
+}
+
+.btn-refresh-preview {
+    background: none;
+    border: 1px solid var(--border-color, #dee2e6);
+    border-radius: 4px;
+    padding: 2px 10px;
+    cursor: pointer;
+    font-size: 1.2em;
+    line-height: 1;
+    transition: all 0.2s;
+}
+
+.btn-refresh-preview:hover {
+    background: var(--primary-green, #2c5f2d);
+    color: white;
+    border-color: var(--primary-green, #2c5f2d);
+    transform: rotate(180deg);
+}
+
+/* Мобильные вкладки (скрыты по умолчанию) */
+.editor-mobile-tabs {
+    display: none;
+    margin-top: 10px;
+    gap: 8px;
+}
+
+.mobile-tab-btn {
+    flex: 1;
+    padding: 8px 12px;
+    background: var(--bg-light, #f8f9fa);
+    border: 1px solid var(--border-color, #dee2e6);
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.9em;
+    transition: all 0.2s;
+}
+
+.mobile-tab-btn.active {
+    background: var(--primary-green, #2c5f2d);
+    color: white;
+    border-color: var(--primary-green, #2c5f2d);
+}
+
+/* === Мобильная адаптация === */
+@media (max-width: 900px) {
+    .editor-split {
+        grid-template-columns: 1fr;
+    }
+    
+    .editor-mobile-tabs {
+        display: flex;
+    }
+    
+    .editor-pane-left {
+        border-right: none;
+        border-bottom: 1px solid var(--border-color, #dee2e6);
+    }
+    
+    /* По умолчанию на мобильных показываем редактор */
+    .editor-split .editor-pane-right {
+        display: none;
+    }
+    
+    .editor-split.show-preview .editor-pane-left {
+        display: none;
+    }
+    
+    .editor-split.show-preview .editor-pane-right {
+        display: flex;
+    }
+    
+    .editor-pane-body {
+        min-height: 400px;
+    }
+}
+
+/* Теги */
 .tags-selected-container {
     display: flex;
     flex-wrap: wrap;
@@ -398,7 +535,7 @@ function insertImageUrl(url) {
 }
 
 .tag-pill-selected {
-    background: var(--primary-green);
+    background: var(--primary-green, #2c5f2d);
     color: white;
     padding: 5px 12px;
     border-radius: 16px;
@@ -422,7 +559,7 @@ function insertImageUrl(url) {
     position: absolute;
     z-index: 1000;
     background: white;
-    border: 1px solid var(--border-color);
+    border: 1px solid var(--border-color, #dee2e6);
     border-radius: 8px;
     box-shadow: 0 4px 20px rgba(0,0,0,0.15);
     max-height: 250px;
@@ -439,8 +576,8 @@ function insertImageUrl(url) {
     transition: background 0.15s;
 }
 .suggestion-item:hover {
-    background: var(--bg-light);
-    color: var(--primary-green);
+    background: var(--bg-light, #f8f9fa);
+    color: var(--primary-green, #2c5f2d);
 }
 .suggestion-item:last-child {
     border-bottom: none;
@@ -448,7 +585,7 @@ function insertImageUrl(url) {
 
 .suggestion-hint {
     padding: 10px 15px;
-    color: var(--text-muted);
+    color: var(--text-muted, #888);
     font-size: 0.85em;
     font-style: italic;
 }
@@ -461,7 +598,7 @@ function insertImageUrl(url) {
     transition: all 0.2s;
 }
 .image-gallery-item:hover {
-    border-color: var(--primary-green);
+    border-color: var(--primary-green, #2c5f2d);
     transform: scale(1.05);
 }
 .image-gallery-item img {
@@ -473,7 +610,7 @@ function insertImageUrl(url) {
 .image-filename {
     display: block;
     font-size: 0.8em;
-    color: var(--text-muted);
+    color: var(--text-muted, #888);
     padding: 8px;
     text-align: center;
     background: #f8f9fa;
