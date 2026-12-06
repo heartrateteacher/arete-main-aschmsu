@@ -9,7 +9,7 @@
   - В шапке слева: «Генератор» (только для режима учителя), «Каталог» (для admin/tester), «Каталог тренировок» (для ученика)
   - Меню различается для режимов `teacher` и `student`
   - В меню ученика: секция «Тренировки» (Каталог тренировок, Мои тренировки, Мои проверки) и секция «Учебный процесс» (Мои учителя, Мои группы, Присланное, Найти учителя)
-  - В админ-панели: кнопка «Тренировки» (управление сериями, тренировками и проверками)
+  - В админ-панели: кнопка «Тренировки» (управление сериями, тренировками и проверками), кнопка «Логи ИИ»
   - Контекстный процессор `pending_requests_count` — счётчик заявок
   - На мобильных: переключатель режимов остаётся видимым (уменьшенный размер)
 
@@ -72,6 +72,7 @@
     - Выбор модели ИИ — **только для роли `admin`** (выпадающий список моделей Venice.ai)
     - Бейдж адресата отображается в шапке чата
   - Сохранение настроек через `POST /chat/<id>/settings`
+  - Архитектура Agentic RAG: ИИ сам вызывает инструменты `search_examples`, `generate_image` и `update_collection`
 
 ### CRM: ученики и группы
 - `my_students.html` — список учеников + блок заявок + кнопка «Удалить связь»
@@ -113,7 +114,7 @@
 - `assigned_quiz_results.html`, `assigned_quiz_result_detail.html`
 
 ### Админка (доступ: admin)
-- `admin_dashboard.html` — главная страница админки (кнопка «Тренировки»)
+- `admin_dashboard.html` — главная страница админки (кнопки «Тренировки», «Логи ИИ»)
 - `admin_users.html`
 - `admin_prompts.html`, `edit_prompt.html`
 - `admin_knowledge.html`, `edit_knowledge.html`
@@ -121,6 +122,8 @@
 - `admin_tasks.html`, `edit_task.html`, `admin_parse.html`, `parse_preview.html`
 - `admin_trainings.html`, `admin_training_series_edit.html`, `admin_training_series_view.html`
 - `admin_training_edit.html`, `admin_training_checks.html`
+- `admin_ai_logs.html` — список логов ИИ-запросов с фильтрами (endpoint, статус, модель) и пагинацией
+- `admin_ai_log_detail.html` — детальный просмотр лога: метаданные, параметры, system prompt, массив messages (с подсветкой ролей), tools, ответ ИИ, сырой JSON
 
 ### Печать и экспорт
 - `print_collection.html` — шаблон страницы печати (PDF)
