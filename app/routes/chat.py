@@ -463,19 +463,18 @@ def build_image_analysis_instruction():
 """
 
 
-def process_chat_with_tools(chat_id, messages, max_iterations=7,
+def process_chat_with_tools(chat, chat_id, messages, max_iterations=7,
                             temperature=0.7, max_tokens=16000,
                             model=None, top_p=None, top_k=None,
                             enable_reasoning=False,
                             frequency_penalty=None, presence_penalty=None):
     """
     Мульти-тур чат с обработкой tool calls.
-    Поддерживает: search_examples, generate_image, update_collection.
+    chat — объект чата (чтобы не делать лишних запросов к БД)
     """
     collection_updated = False
     collection_content = None
     generated_images = []
-
     result = None
 
     ai_params = {
@@ -522,15 +521,15 @@ def process_chat_with_tools(chat_id, messages, max_iterations=7,
                 if tc['name'] == 'update_collection':
                     content = tc['args'].get('content', '')
                     if content:
-                      content = content.replace('\x00', '')
-                      content = fix_jsxgraph_in_html(content)
-                      update_chat_collection(chat_id, content)
-                      collection_updated = True
-                      collection_content = content
-                      tool_result = {'success': True, 'message': 'Подборка обновлена'}
-                      print(f"[CHAT DEBUG] update_collection: saved {len(content)} chars")
+                        content = content.replace('\x00', '')
+                        content = fix_jsxgraph_in_html(content)
+                        update_chat_collection(chat_id, content)
+                        collection_updated = True
+                        collection_content = content
+                        tool_result = {'success': True, 'message': 'Подборка обновлена'}
+                        print(f"[CHAT DEBUG] update_collection: saved {len(content)} chars")
                     else:
-                      tool_result = {'error': 'Пустое содержимое подборки'}
+                        tool_result = {'error': 'Пустое содержимое подборки'}
 
                 elif tc['name'] == 'generate_image':
                     prompt = tc['args'].get('prompt', '')
@@ -550,21 +549,18 @@ def process_chat_with_tools(chat_id, messages, max_iterations=7,
                                 print(f"[CHAT DEBUG] Image generated: {image_url}")
                             else:
                                 tool_result = {'error': 'Не удалось сгенерировать изображение. API вернул ошибку. Создай подборку без картинки или попробуй другой промпт.'}
-                                print(f"[CHAT DEBUG] Image generation FAILED")
                         except Exception as e:
                             print(f"[CHAT DEBUG] Image generation exception: {e}")
                             tool_result = {'error': f'Ошибка генерации: {str(e)}'}
 
                 elif tc['name'] == 'search_examples':
                     query = tc['args'].get('query', '')
-                    count = tc['args'].get('count', 3)
+                    count = tc['args'].get('count', 3) or 3
                     if not query:
                         tool_result = {'error': 'Пустой поисковый запрос'}
                     else:
                         print(f"[CHAT DEBUG] Searching examples: {query}")
                         try:
-                            # Получаем конфиг поиска из чата
-                            chat = get_chat(chat_id)
                             p_data = get_prompt_by_id(chat['prompt_id']) if chat.get('prompt_id') else None
                             search_config = {'mode': 'vector', 'limit': 3, 'threshold': 0.5, 'example_count': count}
                             if p_data and p_data.get('search_config'):
@@ -575,7 +571,6 @@ def process_chat_with_tools(chat_id, messages, max_iterations=7,
                                     pass
                             search_config['example_count'] = count
                             
-                            # Ищем примеры
                             found = search_examples(query, search_config)
                             
                             if found:
@@ -586,7 +581,6 @@ def process_chat_with_tools(chat_id, messages, max_iterations=7,
                                 print(f"[CHAT DEBUG] Found {len(found)} examples")
                             else:
                                 tool_result = {'success': True, 'examples': 'Примеры не найдены. Создай задачи на основе своих знаний.'}
-                                print(f"[CHAT DEBUG] No examples found")
                         except Exception as e:
                             print(f"[CHAT DEBUG] Search examples error: {e}")
                             tool_result = {'error': f'Ошибка поиска: {str(e)}'}
@@ -709,33 +703,60 @@ def chat_send(chat_id):
         if not user_text and not image_url:
             return jsonify({"error": "Пустое сообщение"}), 400
 
-        # Сохраняем сообщение пользователя
         add_message(chat_id, 'user', user_text, image_url)
         touch_chat(chat_id)
 
-        # === СБОРКА СООБЩЕНИЙ ДЛЯ API ===
         system_prompt = build_system_prompt(chat, user_text)
         history = get_messages_for_ai(chat_id, limit=20)
         
-        # Отделяем последнее user-сообщение от истории
         last_user_msg = history.pop() if history else None
         
         messages = [{"role": "system", "content": system_prompt}]
         messages.extend(history)
         
-        # RAG-контекст (правила) отдельным user-сообщением
+        # === ОБЪЕДИНЯЕМ RAG + ИНСТРУКЦИЮ + ПОСЛЕДНЕЕ СООБЩЕНИЕ ===
         rag_context = build_rag_context(chat, user_text)
-        if rag_context:
-            messages.append({"role": "user", "content": rag_context})
+        img_instruction = build_image_analysis_instruction() if image_url else ""
         
-        # Текущий запрос пользователя (с картинкой если есть)
         if last_user_msg:
             if isinstance(last_user_msg.get('content'), list):
-                img_instruction = build_image_analysis_instruction()
-                last_user_msg['content'].insert(0, {"type": "text", "text": img_instruction})
+                # Мультимодальное сообщение (с картинкой)
+                text_parts = [c for c in last_user_msg['content'] if c.get('type') == 'text']
+                img_parts = [c for c in last_user_msg['content'] if c.get('type') == 'image_url']
+                text_content = "\n\n".join([p.get('text', '') for p in text_parts])
+                
+                # Добавляем RAG и инструкцию в начало
+                prefix_parts = []
+                if rag_context:
+                    prefix_parts.append(rag_context)
+                if img_instruction:
+                    prefix_parts.append(img_instruction)
+                if prefix_parts:
+                    text_content = "\n\n".join(prefix_parts) + "\n\n" + text_content
+                
+                last_user_msg['content'] = [{"type": "text", "text": text_content}] + img_parts
+            else:
+                # Текстовое сообщение
+                text_content = last_user_msg['content'] or ''
+                prefix_parts = []
+                if rag_context:
+                    prefix_parts.append(rag_context)
+                if img_instruction:
+                    prefix_parts.append(img_instruction)
+                if prefix_parts:
+                    text_content = "\n\n".join(prefix_parts) + "\n\n" + text_content
+                last_user_msg['content'] = text_content
+            
             messages.append(last_user_msg)
+        else:
+            # Если истории нет, создаём user-сообщение
+            content_parts = []
+            if rag_context:
+                content_parts.append(rag_context)
+            if user_text:
+                content_parts.append(user_text)
+            messages.append({"role": "user", "content": "\n\n".join(content_parts) if content_parts else "..."})
 
-        # === ПАРАМЕТРЫ ИЗ НАСТРОЕК ЧАТА ===
         ai_params = {
             'temperature': float(chat.get('temperature') or 0.7),
             'max_tokens': int(chat.get('max_tokens') or 16000),
@@ -749,12 +770,11 @@ def chat_send(chat_id):
         if current_user.role == 'admin' and chat.get('model'):
             ai_params['model'] = chat.get('model')
 
-        tool_result = process_chat_with_tools(chat_id, messages, **ai_params)
+        tool_result = process_chat_with_tools(chat, chat_id, messages, **ai_params)
 
         assistant_text = tool_result['text']
         collection_updated = tool_result['collection_updated']
 
-        # Удаляем NUL-байты
         if assistant_text:
             assistant_text = assistant_text.replace('\x00', '')
             
@@ -796,7 +816,6 @@ def chat_send(chat_id):
         return jsonify({
             "error": f"Ошибка сервера: {str(e)}"
         }), 500
-
 
 def looks_like_collection(text):
     """Проверяет, похож ли текст на подборку задач (HTML или Markdown)."""
