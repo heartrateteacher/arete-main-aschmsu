@@ -542,9 +542,12 @@ def admin_parse_process():
     if p_data and p_data['text']:
         system_prompt = p_data['text']
 
-    messages = [{"role": "system", "content": system_prompt}, {"role": "user", "content": f"Разбери текст на задачи:\n\n{raw_text}"}]
-    response = ask_ai_chat(f"Разбери текст на задачи:\n\n{raw_text}", system_prompt)
-    #response = ask_ai_chat(messages[1]['content'], messages[0]['content']) # Исправлено для корректной передачи
+    log_context = {
+        'user_id': current_user.id,
+        'endpoint': 'parse'
+    }
+
+    response = ask_ai_chat(f"Разбери текст на задачи:\n\n{raw_text}", system_prompt, log_context=log_context)
 
     if response.startswith("Ошибка"):
         prompts = get_parse_prompts()
