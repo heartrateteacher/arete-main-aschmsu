@@ -710,7 +710,28 @@ def init_db():
     except:
         pass
 
-
+    # === ЛОГИ ИИ ===
+    cursor.execute('''CREATE TABLE IF NOT EXISTS ai_logs (
+        id SERIAL PRIMARY KEY,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        user_id INTEGER,
+        endpoint TEXT,
+        model TEXT,
+        system_prompt TEXT,
+        messages TEXT,
+        tools TEXT,
+        parameters TEXT,
+        response_raw TEXT,
+        response_content TEXT,
+        tool_calls TEXT,
+        finish_reason TEXT,
+        duration_ms INTEGER,
+        prompt_tokens INTEGER,
+        completion_tokens INTEGER,
+        total_tokens INTEGER,
+        status TEXT DEFAULT 'success',
+        error_message TEXT
+    )''')
     
     # === ИНДЕКСЫ ===
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_favorite_questions_user ON favorite_questions(user_id)')
@@ -813,6 +834,11 @@ def init_db():
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_whiteboard_group_perms_group ON whiteboard_group_permissions(group_id)')
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_whiteboard_strokes_board ON whiteboard_strokes(whiteboard_id)')
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_whiteboard_strokes_created ON whiteboard_strokes(created_at)')
+
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_ai_logs_user ON ai_logs(user_id)')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_ai_logs_endpoint ON ai_logs(endpoint)')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_ai_logs_created ON ai_logs(created_at DESC)')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_ai_logs_status ON ai_logs(status)')
 
     conn.commit()
     conn.close()
