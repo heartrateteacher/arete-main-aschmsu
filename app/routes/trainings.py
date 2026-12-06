@@ -1,16 +1,25 @@
 import json
 import re
-import random
 from flask import Blueprint, render_template, redirect, request, jsonify
 from flask_login import login_required, current_user
 from app.auth import admin_required
-from app.models.trainings import *
-from app.ai import ask_ai_chat, chat_with_ai
+from app.models.trainings import (
+    get_all_series, get_series, create_series, update_series, delete_series,
+    get_trainings_by_series, get_training, create_training, update_training, delete_training,
+    get_published_trainings_for_user, get_training_response, save_training_response,
+    update_response_ai_check, request_admin_review, get_responses_for_admin,
+    update_response_admin_check, get_user_responses, get_response_by_id,
+    subscribe_to_series, unsubscribe_from_series, get_series_with_subscription_status,
+    get_user_subscriptions
+)
+from app.models.storage import upload_image_to_storage, allowed_file
+from app.ai import ask_ai_chat, chat_with_ai, filter_reasoning_from_content
+from app.db import get_db
+from datetime import datetime
 
 trainings_bp = Blueprint('trainings', __name__)
 
-# === КАТАЛОГ СЕРИЙ (для всех авторизованных) ===
-
+# === КАТАЛОГ ===
 @trainings_bp.route('/trainings/catalog')
 @login_required
 def trainings_catalog():
@@ -21,55 +30,15 @@ def trainings_catalog():
 @login_required
 def subscribe(series_id):
     subscribe_to_series(current_user.id, series_id)
-    return redirect('/trainings/catalog')
+    return jsonify({'success': True})
 
 @trainings_bp.route('/trainings/unsubscribe/<int:series_id>', methods=['POST'])
 @login_required
 def unsubscribe(series_id):
     unsubscribe_from_series(current_user.id, series_id)
-    return redirect('/trainings/catalog')
-
-@trainings_bp.route('/api/trainings/series/<int:series_id>/recent')
-@login_required
-def get_recent_trainings(series_id):
-    """Возвращает последние 3 опубликованные тренировки серии (ТОЛЬКО УСЛОВИЯ)."""
-    import re as re_module
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute('''SELECT id, content, publish_date 
-                      FROM trainings 
-                      WHERE series_id = %s AND publish_date IS NOT NULL 
-                      AND publish_date <= CURRENT_TIMESTAMP
-                      ORDER BY publish_date DESC 
-                      LIMIT 3''', (series_id,))
-    rows = cursor.fetchall()
-    conn.close()
-    
-    result = []
-    for r in rows:
-        # Извлекаем только условие (без task-answer-editor)
-        content = r['content'] or ''
-        
-        # Удаляем task-answer-editor и связанные элементы
-        content = re_module.sub(r'<textarea[^>]*>.*?</textarea>', '', content, flags=re.DOTALL)
-        content = re_module.sub(r'<div[^>]*class="task-answer-wrapper"[^>]*>.*?</div>', '', content, flags=re.DOTALL)
-        content = re_module.sub(r'<button[^>]*class="task-.*?btn".*?</button>', '', content, flags=re.DOTALL)
-        
-        # Извлекаем текст для превью
-        text = re_module.sub(r'<[^>]+>', ' ', content)
-        text = re_module.sub(r'\s+', ' ', text).strip()
-        preview = text[:250] + '…' if len(text) > 250 else text
-        
-        result.append({
-            'id': r['id'],
-            'preview': preview,
-            'publish_date': r['publish_date'].strftime('%d.%m.%Y') if r['publish_date'] else '',
-            'content': content  # Очищенный контент без полей ответа
-        })
-    return jsonify(result)
+    return jsonify({'success': True})
 
 # === МОИ ТРЕНИРОВКИ ===
-
 @trainings_bp.route('/my/trainings')
 @login_required
 def my_trainings():
@@ -78,138 +47,108 @@ def my_trainings():
 
 @trainings_bp.route('/my/trainings/<int:training_id>')
 @login_required
-def view_training(training_id):
+def training_view(training_id):
     training = get_training(training_id)
     if not training:
-        return "Тренировка не найдена", 404
-
-    subs = get_user_subscriptions(current_user.id)
-    if training['series_id'] not in subs:
-        return "Вы не подписаны на эту серию", 403
-
+        return "Не найдено", 404
     response = get_training_response(training_id, current_user.id)
     return render_template('training_view.html', training=training, response=response)
 
+@trainings_bp.route('/my/trainings/<int:training_id>/upload-image', methods=['POST'])
+@login_required
+def upload_training_image(training_id):
+    if 'file' not in request.files:
+        return jsonify({'error': 'Нет файла'}), 400
+    file = request.files['file']
+    if not file.filename:
+        return jsonify({'error': 'Файл не выбран'}), 400
+    if not allowed_file(file.filename):
+        return jsonify({'error': 'Недопустимый формат'}), 400
+    content_type = file.content_type or 'image/png'
+    file_data = file.read()
+    public_url = upload_image_to_storage(file_data, file.filename, content_type)
+    if public_url:
+        return jsonify({'url': public_url})
+    return jsonify({'error': 'Ошибка загрузки'}), 500
 
 @trainings_bp.route('/my/trainings/<int:training_id>/submit', methods=['POST'])
 @login_required
 def submit_training(training_id):
     training = get_training(training_id)
     if not training:
-        return "Тренировка не найдена", 404
+        return jsonify({'error': 'Тренировка не найдена'}), 404
 
-    subs = get_user_subscriptions(current_user.id)
-    if training['series_id'] not in subs:
-        return "Вы не подписаны на эту серию", 403
+    data = request.get_json()
+    task_answers = data.get('task-answers', [])
+    task_images = data.get('task-images', [])
+    interactive_answers = data.get('interactive_answers', {})
+    notes = data.get('notes', '')
 
-    # Собираем все ответы из task-answers
-    task_answers_str = request.form.get('task-answers', '[]')
-    try:
-        task_answers = json.loads(task_answers_str)
-    except:
-        task_answers = []
+    # Формируем единый текстовый ответ
+    full_answer = ""
+    for i, ans in enumerate(task_answers):
+        full_answer += f"--- Задание {i+1} ---\n{ans}\n\n"
+    if notes:
+        full_answer += f"--- Дополнительные заметки ---\n{notes}\n\n"
+
+    # Формируем JSON-строку со списком URL изображений
+    image_urls_json = json.dumps(task_images)
+
+    # Сохраняем ответ
+    save_training_response(training_id, current_user.id, full_answer, image_urls_json, interactive_answers)
+
+    # ИИ-проверка
+    html_text = training['content']
+    text_content = re.sub(r'<[^>]+>', ' ', html_text)
+    text_content = re.sub(r'\s+', ' ', text_content).strip()[:3000]
+
+    system_prompt = "Ты опытный педагог. Проверь ответ ученика на тренировку. Оцени ответ от 0 до 10. Верни результат в формате JSON: {\"score\": \"оценка\", \"comment\": \"комментарий\"}."
+    user_text = f"### Текст тренировки:\n{text_content}\n\n### Ответ ученика:\n{full_answer}"
+
+    log_context = {
+        'user_id': current_user.id,
+        'endpoint': 'training_check'
+    }
+
+    messages = [{"role": "system", "content": system_prompt}]
     
-    # Формируем общий ответ
-    answer_parts = []
-    for ans in task_answers:
-        if ans.get('answer'):
-            answer_parts.append(f"Задание {ans.get('task', '?')}: {ans['answer']}")
+    # Формируем мультимодальный запрос если есть картинки
+    user_content = [{"type": "text", "text": user_text}]
+    for img_url in task_images:
+        user_content.append({"type": "image_url", "image_url": {"url": img_url}})
     
-    answer = '\n\n'.join(answer_parts) if answer_parts else ''
-    
-    # Собираем ВСЕ URL изображений
-    image_urls = []
-    images_str = request.form.get('task-images', '[]')
-    try:
-        images_data = json.loads(images_str)
-        for img in images_data:
-            if img.get('url'):
-                image_urls.append(img['url'])
-    except:
-        pass
-    
-    if answer:
-        answer = answer.replace('\x00', '')
-
-    # Сохраняем изображения как JSON-строку
-    image_url_str = json.dumps(image_urls) if image_urls else None
-
-    response_id = save_training_response(training_id, current_user.id, answer, image_url_str)
-
-    # === ИИ-ПРОВЕРКА ===
-    training_text = re.sub('<[^>]+>', ' ', training['content'])
-    training_text = training_text[:3000]
-
-    system_prompt = f"""Ты строгий, но доброжелательный учитель. Проверь решения и ответы ученика на тренировку.
-Тренировка:
-{training_text}
-
-Ответ ученика:
-{answer if answer else 'Текст отсутствует'}
-
-Оцени решения и ответы по 10-балльной шкале и дай развернутый комментарий с разбором ошибок.
-ВАЖНО! Формулы обязательно пиши в LaTEX и оборачивай строчные в $...$, а блочные в $$...$$.
-Разбор решения каждого задания начинай с новой строки.
-Верни результат строго в формате:
-ОЦЕНКА: X/10
-КОММЕНТАРИЙ: Твой комментарий..."""
-
-    if image_urls:
-        # Формируем контент со ВСЕМИ изображениями
-        user_content = [
-            {"type": "text", "text": f"Проверь ответ ученика на тренировку.\n\nОтвет: {answer if answer else 'Текст отсутствует, решение на изображениях.'}"}
-        ]
-        for url in image_urls:
-            user_content.append({"type": "image_url", "image_url": {"url": url}})
-        
-        messages = [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_content}
-        ]
-        result = chat_with_ai(messages, temperature=0.3, max_tokens=4000)
-        ai_response = result.get('text', 'Ошибка: нет ответа от ИИ.')
+    if len(user_content) > 1:
+        messages.append({"role": "user", "content": user_content})
     else:
-        ai_response = ask_ai_chat("Проверь ответ", system_prompt)
+        messages.append({"role": "user", "content": user_text})
 
-    ai_score = "Ошибка"
-    ai_comment = ai_response
-    if "ОЦЕНКА:" in ai_response and "КОММЕНТАРИЙ:" in ai_response:
-        try:
-            parts = ai_response.split("КОММЕНТАРИЙ:")
-            ai_score = parts[0].replace("ОЦЕНКА:", "").strip()
-            ai_comment = parts[1].strip() if len(parts) > 1 else ""
-        except:
-            pass
+    result = chat_with_ai(messages, log_context=log_context)
+    ai_text = result['text']
+    
+    ai_score = None
+    ai_comment = ai_text
+    
+    try:
+        json_str = ai_text
+        if "```json" in json_str:
+            json_str = json_str.split("```json")[1].split("```")[0]
+        parsed = json.loads(json_str.strip())
+        ai_score = str(parsed.get('score', ''))
+        ai_comment = parsed.get('comment', '')
+    except Exception as e:
+        print(f"[AI CHECK ERROR] {e}")
 
-    update_response_ai_check(response_id, ai_score, ai_comment)
-    return redirect(f'/my/trainings/{training_id}')
+    response = get_training_response(training_id, current_user.id)
+    if response and ai_score is not None:
+        update_response_ai_check(response['id'], ai_score, ai_comment)
 
-# === ЗАГРУЗКА НЕСКОЛЬКИХ ИЗОБРАЖЕНИЙ ===
-@trainings_bp.route('/my/trainings/<int:training_id>/upload-images', methods=['POST'])
-@login_required
-def upload_training_images(training_id):
-    import uuid
-    from app.models.storage import allowed_file, upload_image_to_storage
-    
-    urls = []
-    
-    for key in request.files:
-        if key.startswith('task_') and key.endswith('_image'):
-            file = request.files[key]
-            if file and file.filename != '':
-                if not allowed_file(file.filename):
-                    continue
-                
-                ext = file.filename.rsplit('.', 1)[1] if '.' in file.filename else 'png'
-                filename = f"training-{uuid.uuid4().hex[:8]}.{ext}"
-                url = upload_image_to_storage(file.read(), filename, file.content_type or 'image/png')
-                if url:
-                    urls.append({'url': url})
-    
-    return jsonify({'urls': urls})
-    
+    return jsonify({
+        'success': True,
+        'ai_score': ai_score,
+        'ai_comment': ai_comment
+    })
+
 # === МОИ ПРОВЕРКИ ===
-
 @trainings_bp.route('/my/checks')
 @login_required
 def my_checks():
@@ -218,15 +157,11 @@ def my_checks():
 
 @trainings_bp.route('/my/checks/<int:response_id>/request-admin', methods=['POST'])
 @login_required
-def request_admin_check(response_id):
-    response = get_response_by_id(response_id)
-    if not response or response['user_id'] != current_user.id:
-        return "Ответ не найден", 404
+def request_admin(response_id):
     request_admin_review(response_id)
-    return redirect('/my/checks')
+    return jsonify({'success': True})
 
 # === АДМИНКА: СЕРИИ ===
-
 @trainings_bp.route('/admin/trainings')
 @login_required
 @admin_required
@@ -237,96 +172,124 @@ def admin_trainings():
 @trainings_bp.route('/admin/trainings/series/add', methods=['GET', 'POST'])
 @login_required
 @admin_required
-def admin_add_series():
+def admin_series_add():
     if request.method == 'POST':
         name = request.form.get('name')
         short_name = request.form.get('short_name')
         description = request.form.get('description')
-        context = request.form.get('context', '').replace('\x00', '')
-        if name:
-            create_series(name, short_name, description, context)
+        create_series(name, short_name, description)
         return redirect('/admin/trainings')
     return render_template('admin_training_series_edit.html', series=None)
 
 @trainings_bp.route('/admin/trainings/series/<int:series_id>/edit', methods=['GET', 'POST'])
 @login_required
 @admin_required
-def admin_edit_series(series_id):
+def admin_series_edit(series_id):
     series = get_series(series_id)
     if not series:
-        return "Серия не найдена", 404
+        return "Не найдено", 404
     if request.method == 'POST':
         name = request.form.get('name')
         short_name = request.form.get('short_name')
         description = request.form.get('description')
-        context = request.form.get('context', '').replace('\x00', '')
-        update_series(series_id, name, short_name, description, context)
+        update_series(series_id, name, short_name, description)
         return redirect('/admin/trainings')
     return render_template('admin_training_series_edit.html', series=series)
 
 @trainings_bp.route('/admin/trainings/series/<int:series_id>/delete', methods=['POST'])
 @login_required
 @admin_required
-def admin_delete_series(series_id):
+def admin_series_delete(series_id):
     delete_series(series_id)
     return redirect('/admin/trainings')
 
 @trainings_bp.route('/admin/trainings/series/<int:series_id>')
 @login_required
 @admin_required
-def admin_view_series(series_id):
+def admin_series_view(series_id):
     series = get_series(series_id)
-    if not series:
-        return "Серия не найдена", 404
     trainings = get_trainings_by_series(series_id)
     return render_template('admin_training_series_view.html', series=series, trainings=trainings)
 
 # === АДМИНКА: ТРЕНИРОВКИ ===
-
 @trainings_bp.route('/admin/trainings/series/<int:series_id>/training/add', methods=['GET', 'POST'])
 @login_required
 @admin_required
-def admin_add_training(series_id):
-    series = get_series(series_id)
-    if not series:
-        return "Серия не найдена", 404
+def admin_training_add(series_id):
     if request.method == 'POST':
-        content = request.form.get('content', '').replace('\x00', '')
-        publish_date = request.form.get('publish_date') or None
+        content = request.form.get('content')
+        publish_date_str = request.form.get('publish_date')
+        publish_date = None
+        if publish_date_str:
+            try:
+                publish_date = datetime.strptime(publish_date_str, '%Y-%m-%dT%H:%M')
+            except ValueError:
+                pass
         create_training(series_id, content, publish_date)
         return redirect(f'/admin/trainings/series/{series_id}')
-    return render_template('admin_training_edit.html', series=series, training=None)
+    return render_template('admin_training_edit.html', training=None, series_id=series_id)
 
 @trainings_bp.route('/admin/trainings/series/<int:series_id>/training/<int:training_id>/edit', methods=['GET', 'POST'])
 @login_required
 @admin_required
-def admin_edit_training(series_id, training_id):
-    series = get_series(series_id)
-    if not series:
-        return "Серия не найдена", 404
+def admin_training_edit(series_id, training_id):
     training = get_training(training_id)
-    if not training or training['series_id'] != series_id:
-        return "Тренировка не найдена", 404
+    if not training:
+        return "Не найдено", 404
     if request.method == 'POST':
-        content = request.form.get('content', '').replace('\x00', '')
-        publish_date = request.form.get('publish_date') or None
+        content = request.form.get('content')
+        publish_date_str = request.form.get('publish_date')
+        publish_date = None
+        if publish_date_str:
+            try:
+                publish_date = datetime.strptime(publish_date_str, '%Y-%m-%dT%H:%M')
+            except ValueError:
+                pass
         update_training(training_id, content, publish_date)
         return redirect(f'/admin/trainings/series/{series_id}')
-    return render_template('admin_training_edit.html', series=series, training=training)
+    return render_template('admin_training_edit.html', training=training, series_id=series_id)
 
 @trainings_bp.route('/admin/trainings/series/<int:series_id>/training/<int:training_id>/delete', methods=['POST'])
 @login_required
 @admin_required
-def admin_delete_training(series_id, training_id):
+def admin_training_delete(series_id, training_id):
     delete_training(training_id)
     return redirect(f'/admin/trainings/series/{series_id}')
 
-# === АДМИНКА: ПРОВЕРКИ ===
+# === АДМИНКА: ИИ-ГЕНЕРАЦИЯ ===
+@trainings_bp.route('/admin/trainings/generate', methods=['POST'])
+@login_required
+@admin_required
+def admin_training_generate():
+    data = request.get_json()
+    query = data.get('query', '')
+    
+    system_prompt = """Ты генератор тренировок. Создай HTML-код тренировки по запросу. 
+Используй классы: task-card, task-number, task-condition. 
+Поддерживай LaTeX ($...$ и $$...$$) и JSXGraph (через data-jsxgraph).
+Сгенерируй только условия задач (карточки .task-card), без полей ответа.
+Верни чистый HTML-код."""
+    
+    log_context = {
+        'user_id': current_user.id,
+        'endpoint': 'training_generation'
+    }
+    
+    result = ask_ai_chat(query, system_prompt, log_context=log_context)
+    
+    # Очистка от markdown-обёрток
+    if "```html" in result:
+        result = result.split("```html")[1].split("```")[0]
+    elif "```" in result:
+        result = result.split("```")[1].split("```")[0]
+        
+    return jsonify({'html': result.strip()})
 
+# === АДМИНКА: ПРОВЕРКИ ===
 @trainings_bp.route('/admin/trainings/checks')
 @login_required
 @admin_required
-def admin_checks():
+def admin_trainings_checks():
     status = request.args.get('status', 'admin_requested')
     responses = get_responses_for_admin(status)
     return render_template('admin_training_checks.html', responses=responses, current_status=status)
@@ -334,113 +297,9 @@ def admin_checks():
 @trainings_bp.route('/admin/trainings/checks/<int:response_id>/submit', methods=['POST'])
 @login_required
 @admin_required
-def admin_submit_check(response_id):
-    admin_score = request.form.get('admin_score', '').replace('\x00', '')
-    admin_comment = request.form.get('admin_comment', '').replace('\x00', '')
-    update_response_admin_check(response_id, admin_score, admin_comment)
-    return redirect('/admin/trainings/checks')
-
-# === ИИ-ГЕНЕРАЦИЯ ===
-
-@trainings_bp.route('/admin/trainings/generate', methods=['POST'])
-@login_required
-@admin_required
-def admin_generate_training():
-    prompt = request.json.get('prompt')
-    series_id = request.json.get('series_id')
-    
-    if not prompt:
-        return jsonify({'error': 'Пустой запрос'}), 400
-    
-    # Получаем контекст серии
-    series_context = ""
-    if series_id:
-        series = get_series(series_id)
-        if series and series.get('context'):
-            series_context = f"\n\nКОНТЕКСТ СЕРИИ (учитывай эти особенности при генерации):\n{series['context']}\n"
-    
-    system_prompt = f"""Ты помощник для создания учебных тренировок по математике. Создай HTML-код тренировки на основе запроса.
-
-{series_context}
-
-ВАЖНЫЕ ПРАВИЛА:
-1. НЕ пиши теги <html>, <head>, <body>, <style>. Генерируй ТОЛЬКО контент для body.
-2. НЕ пиши никаких CSS-стилей. Используй только существующие классы проекта.
-3. Отвечай ТОЛЬКО HTML-кодом, без markdown и пояснений.
-
-СТРУКТУРА ТРЕНИРОВКИ:
-Каждое задание оформляй как отдельный блок с номером.
-НЕ добавляй поля для ответа, textarea, кнопки — только условие задачи.
-
-<div class="task-card">
-  <div class="task-number">1.</div>
-  <div class="task-condition">
-    Текст задачи с формулами $x^2 + y^2 = R^2$.
-  </div>
-</div>
-
-ЧЕРТЕЖИ И ГРАФИКИ:
-
-3.1. Для геометрических чертежей используй SVG:
-<svg viewBox="0 0 300 200" style="max-width: 350px; margin: 15px auto; display: block;">
-  <polygon points="150,20 280,170 20,170" fill="none" stroke="#333" stroke-width="2"/>
-  <text x="146" y="15" font-size="16" font-family="serif" font-style="italic">A</text>
-</svg>
-
-3.2. Для графиков функций используй JSXGraph:
-<div class="jsxgraph-container" data-jsxgraph='{{"format":"jsxgraph","board":{{"xmin":-5,"xmax":5,"ymin":-3,"ymax":10,"axis":true,"grid":true}},"elements":[{{"type":"functiongraph","expr":"x*x","style":{{"strokeColor":"#1565c0","strokeWidth":2}}}}]}}'></div>
-
-ВАЖНО:
-- Напиши 3-5 задач по запросу
-- Каждая задача должна иметь только условие (task-card)
-- НЕ пиши поля для ответа, textarea, кнопки
-- НЕ пиши решения задач
-- НЕ используй атрибуты onclick
-- Формулы в LaTeX: $...$ для inline, $$...$$ для display"""
-
-    html_content = ask_ai_chat(prompt, system_prompt)
-
-    if html_content.startswith("Ошибка"):
-        return jsonify({'error': html_content}), 500
-
-    # Очистка от markdown
-    if html_content.strip().startswith('```html'):
-        html_content = html_content.strip()[7:]
-    if html_content.strip().startswith('```'):
-        html_content = html_content.strip()[3:]
-    if html_content.strip().endswith('```'):
-        html_content = html_content.strip()[:-3]
-    html_content = html_content.strip()
-
-    return jsonify({'html': html_content})
-
-
-# === ЗАГРУЗКА ИЗОБРАЖЕНИЙ ===
-
-@trainings_bp.route('/my/trainings/<int:training_id>/upload-image', methods=['POST'])
-@login_required
-def upload_training_image(training_id):
-    import uuid
-    from app.models.storage import allowed_file, upload_image_to_storage
-    
-    if 'file' not in request.files:
-        return jsonify({'error': 'Нет файла'}), 400
-    
-    file = request.files['file']
-    if file.filename == '':
-        return jsonify({'error': 'Файл не выбран'}), 400
-    
-    if not allowed_file(file.filename):
-        return jsonify({'error': 'Недопустимый формат'}), 400
-    
-    # Генерируем уникальное имя файла
-    ext = file.filename.rsplit('.', 1)[1] if '.' in file.filename else 'png'
-    filename = f"training-{uuid.uuid4().hex[:8]}.{ext}"
-    
-    # upload_image_to_storage ожидает (bytes, filename, content_type)
-    url = upload_image_to_storage(file.read(), filename, file.content_type or 'image/png')
-    
-    if url:
-        return jsonify({'url': url})
-    else:
-        return jsonify({'error': 'Не удалось загрузить файл'}), 500
+def admin_trainings_checks_submit(response_id):
+    data = request.get_json()
+    score = data.get('score')
+    comment = data.get('comment')
+    update_response_admin_check(response_id, score, comment)
+    return jsonify({'success': True})
