@@ -28,12 +28,11 @@ def build_search_config_from_form(form):
         'threshold': float(form.get('sc_threshold', 0.5)),
         'example_count': int(form.get('sc_example_count', 5)),
         'example_pool': int(form.get('sc_example_pool', 15)),
+        'tag_mode': form.get('sc_tag_mode', 'include'),  # 'include' или 'exclude'
     }
-    # Отдельный threshold для примеров (опционально)
     sc_example_threshold = form.get('sc_example_threshold', '').strip()
     if sc_example_threshold:
         config['example_threshold'] = float(sc_example_threshold)
-    # Теги (опционально)
     tags = form.get('sc_tags', '').strip()
     if tags:
         config['tags'] = [t.strip() for t in tags.split(',') if t.strip()]
