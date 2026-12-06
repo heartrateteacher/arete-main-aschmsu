@@ -17,7 +17,7 @@
   - Приём JSON-массивов `task-answers` (текстовые ответы по заданиям) и `task-images` (URL изображений по заданиям) из динамических полей
   - Формирование единого текстового ответа из всех ответов по заданиям
   - Сохранение текстового ответа и JSON-строки со списком URL изображений в БД
-  - Автоматическая ИИ-проверка (оценка X/10, комментарий)
+  - Автоматическая ИИ-проверка (оценка X/10, комментарий) с передачей `log_context`
   - Извлечение текста из HTML тренировки для контекста ИИ
   - Формирование мультимодального запроса (текст + все прикреплённые изображения) при наличии изображений
 - `/my/trainings/<training_id>/upload-image` (POST) — загрузка изображения в ответ (Supabase Storage)
@@ -46,6 +46,7 @@
 - `/admin/trainings/generate` (POST, JSON) — генерация HTML-кода тренировки через Venice.ai
   - Системный промпт с требованиями к LaTeX, 6 типам интерактивных заданий (mcq, fill, numeric, match, order, categorize), JSXGraph
   - ИИ генерирует только условия задач (`.task-card`), без полей ответа
+  - Передаётся `log_context` для логирования запроса
   - Возвращает JSON `{html: "..."}`
 
 ### `auth.py` (blueprint: auth)
@@ -58,12 +59,16 @@
 - `/my/requests/<id>/reject` (POST) — отклонение заявки
 
 ### `chat.py` (blueprint: chat)
-Чат-генератор подборок — агентский чат с памятью, vision, function calling.
+Чат-генератор подборок — агентский чат с памятью, vision, function calling и Agentic RAG.
 - `/chat`, `/chat/new`, `/chat/<id>`
-- `/chat/<id>/send` — AJAX: вызов ИИ, `build_system_prompt`
+- `/chat/<id>/send` — AJAX: вызов ИИ, `build_system_prompt`, `build_rag_context` (только правила), `process_chat_with_tools` (обработка tool calls)
 - `/chat/<id>/upload` — загрузка изображения в Supabase Storage
 - `/chat/<id>/collection`, `/title`, `/save-collection`, `/delete`, `/prompt`, `/print`
 - `/chat/<id>/settings` (POST) — сохранение настроек чата (JSON)
+- **Инструменты ИИ (Tools):**
+  - `update_collection` — сохранение HTML-кода подборки
+  - `generate_image` — генерация изображения через Venice API
+  - `search_examples` — динамический поиск примеров в базе знаний (Agentic RAG)
 
 ### `students.py` (blueprint: students)
 CRM учеников (только для подтверждённых связей).
@@ -115,6 +120,12 @@ CRM учеников (только для подтверждённых связ�
 
 ### `admin.py`, `constructor.py`, `quiz.py`, `catalog.py`, `collections.py`, `main.py`
 Стандартные маршруты. `main.py` содержит редирект `/generate` → `/chat/new`.
+**`admin.py` включает:**
+- Управление промптами, базой знаний, банком задач, каталогом
+- `/admin/ai-logs` — список логов ИИ-запросов (с фильтрами по endpoint, модели, статусу)
+- `/admin/ai-logs/<id>` — детальный просмотр лога
+- `/admin/ai-logs/clear` (POST) — очистка всех логов
+- `/admin/parse` (POST) — разбор текста на задачи через ИИ (с передачей `log_context`)
 
 ## Общие паттерны
 1. `@login_required` на всех маршрутах кроме auth
@@ -126,3 +137,4 @@ CRM учеников (только для подтверждённых связ�
 7. Время публикации тренировок хранится в UTC, конвертируется при отображении
 8. Изображения в ответах на тренировки сохраняются как JSON-строка с массивом URL
 9. В шаблонах для парсинга JSON используется кастомный Jinja2-фильтр `fromjson`
+10. Все вызовы Venice API логируются через параметр `log_context` (endpoint, user_id)
