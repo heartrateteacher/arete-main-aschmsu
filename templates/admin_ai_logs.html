@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block title %}Логи ИИ{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h2>Логи ИИ</h2>
+    <p class="text-muted">История всех запросов к Venice API</p>
+</div>
+
+<a href="/admin" class="back-link">← Назад в админку</a>
+
+<div class="page-actions">
+    <form method="get" style="display: flex; gap: 10px; align-items: end; flex-wrap: wrap;">
+        <div>
+            <label><small>Endpoint:</small></label>
+            <select name="endpoint" class="form-control" style="width: auto;">
+                <option value="">Все</option>
+                {% for ep in endpoints %}
+                <option value="{{ ep }}" {% if current_endpoint == ep %}selected{% endif %}>{{ ep }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label><small>Статус:</small></label>
+            <select name="status" class="form-control" style="width: auto;">
+                <option value="">Все</option>
+                <option value="success" {% if current_status == 'success' %}selected{% endif %}>Успех</option>
+                <option value="error" {% if current_status == 'error' %}selected{% endif %}>Ошибка</option>
+            </select>
+        </div>
+        <div>
+            <label><small>Модель:</small></label>
+            <select name="model" class="form-control" style="width: auto;">
+                <option value="">Все</option>
+                {% for m in models %}
+                <option value="{{ m }}" {% if current_model == m %}selected{% endif %}>{{ m }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <button type="submit" class="btn btn-secondary btn-sm">Применить</button>
+        <a href="/admin/ai-logs" class="btn btn-link btn-sm">Сбросить</a>
+    </form>
+    <form method="post" action="/admin/ai-logs/clear" style="margin-left: auto;" onsubmit="return confirm('Очистить все логи?')">
+        <button type="submit" class="btn btn-danger btn-sm">Очистить логи</button>
+    </form>
+</div>
+
+<div class="table-wrapper">
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Время</th>
+                <th>Endpoint</th>
+                <th>Модель</th>
+                <th>Статус</th>
+                <th>Токены (вх/вых)</th>
+                <th>Длит. (мс)</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for log in logs %}
+            <tr>
+                <td>{{ log.id }}</td>
+                <td><small>{{ log.created_at.strftime('%Y-%m-%d %H:%M:%S') }}</small></td>
+                <td><span class="badge badge-info">{{ log.endpoint }}</span></td>
+                <td><small>{{ log.model }}</small></td>
+                <td>
+                    {% if log.status == 'success' %}
+                    <span class="type-badge type-rules">OK</span>
+                    {% else %}
+                    <span class="type-badge type-example">ERR</span>
+                    {% endif %}
+                </td>
+                <td><small>{{ log.prompt_tokens or '?' }} / {{ log.completion_tokens or '?' }}</small></td>
+                <td>{{ log.duration_ms or '?' }}</td>
+                <td><a href="/admin/ai-logs/{{ log.id }}" class="btn btn-sm btn-outline">Детали</a></td>
+            </tr>
+            {% endfor %}
+            {% if not logs %}
+            <tr><td colspan="8" class="empty-row">Логов нет</td></tr>
+            {% endif %}
+        </tbody>
+    </table>
+</div>
+
+{% if total_pages > 1 %}
+<div class="pagination">
+    {% if page > 1 %}
+    <a href="/admin/ai-logs?page={{ page - 1 }}{% if current_endpoint %}&endpoint={{ current_endpoint }}{% endif %}{% if current_status %}&status={{ current_status }}{% endif %}{% if current_model %}&model={{ current_model }}{% endif %}" class="btn btn-sm">← Назад</a>
+    {% endif %}
+    <span>Стр. {{ page }} из {{ total_pages }}</span>
+    {% if page < total_pages %}
+    <a href="/admin/ai-logs?page={{ page + 1 }}{% if current_endpoint %}&endpoint={{ current_endpoint }}{% endif %}{% if current_status %}&status={{ current_status }}{% endif %}{% if current_model %}&model={{ current_model }}{% endif %}" class="btn btn-sm">Вперед →</a>
+    {% endif %}
+</div>
+{% endif %}
+
+<style>
+.page-actions {
+    display: flex;
+    gap: 15px;
+    margin: 20px 0;
+    align-items: end;
+}
+.badge-info {
+    background: #e9ecef;
+    padding: 3px 8px;
+    border-radius: 4px;
+    font-size: 0.85em;
+}
+.pagination {
+    display: flex;
+    gap: 15px;
+    justify-content: center;
+    align-items: center;
+    margin: 20px 0;
+}
+</style>
+{% endblock %}
