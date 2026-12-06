@@ -7,10 +7,14 @@ import time
 from app.config import Config
 
 
+import time
+
 def query_ai_raw(messages, tools=None, temperature=0.7, max_tokens=8192,
                  model=None, top_p=None, top_k=None, enable_reasoning=False,
-                 frequency_penalty=None, presence_penalty=None):
+                 frequency_penalty=None, presence_penalty=None,
+                 log_context=None):
     """Низкоуровневый вызов API. Возвращает полный JSON-ответ."""
+    start_time = time.time()
     headers = {"Content-Type": "application/json", "Authorization": f"Bearer {Config.API_KEY}"}
 
     multimodal_count = 0
@@ -18,10 +22,6 @@ def query_ai_raw(messages, tools=None, temperature=0.7, max_tokens=8192,
         content = msg.get('content')
         if isinstance(content, list):
             multimodal_count += 1
-            types = [item.get('type', 'unknown') for item in content]
-            print(f"[AI DEBUG] Message {i} (role={msg['role']}): multimodal types={types}")
-
-    print(f"[AI DEBUG] Multimodal messages: {multimodal_count} из {len(messages)}")
 
     data = {
         "model": model or Config.MODEL_NAME,
@@ -46,34 +46,164 @@ def query_ai_raw(messages, tools=None, temperature=0.7, max_tokens=8192,
         data["tools"] = tools
         data["tool_choice"] = "auto"
 
-    print(f"[AI DEBUG] Отправка запроса. Сообщений: {len(messages)}")
-    print(f"[AI DEBUG] Model: {data['model']}, temperature: {temperature}, max_tokens: {max_tokens}, top_p: {top_p}, top_k: {top_k}, reasoning: {enable_reasoning}")
-    print(f"[AI DEBUG] Tools: {'да' if tools else 'нет'}")
+    print(f"[AI DEBUG] Отправка запроса. Сообщений: {len(messages)}, модель: {data['model']}")
+
+    system_prompt = ""
+    for msg in messages:
+        if msg.get('role') == 'system':
+            system_prompt = msg.get('content', '')
+            break
+
+    log_parameters = {
+        'temperature': temperature,
+        'max_tokens': max_tokens,
+        'top_p': top_p,
+        'top_k': top_k,
+        'enable_reasoning': enable_reasoning,
+        'frequency_penalty': frequency_penalty,
+        'presence_penalty': presence_penalty
+    }
 
     try:
         response = requests.post(Config.API_URL, headers=headers, json=data, timeout=300)
-        print(f"[AI DEBUG] Статус: {response.status_code}")
+        duration_ms = int((time.time() - start_time) * 1000)
 
         if response.status_code == 200:
             result = response.json()
-            print(f"[AI DEBUG] Ключи ответа: {list(result.keys())}")
-            if 'choices' in result:
+            
+            usage = result.get('usage', {})
+            prompt_tokens = usage.get('prompt_tokens', 0)
+            completion_tokens = usage.get('completion_tokens', 0)
+            total_tokens = usage.get('total_tokens', 0)
+
+            if not prompt_tokens:
+                prompt_tokens = sum(len(str(m.get('content', ''))) for m in messages) // 3
+            if not completion_tokens:
                 msg = result['choices'][0].get('message', {})
-                print(f"[AI DEBUG] Ключи message: {list(msg.keys())}")
-                print(f"[AI DEBUG] content: {(msg.get('content') or '')[:200]}")
-                print(f"[AI DEBUG] reasoning_content: {(msg.get('reasoning_content') or '')[:200]}")
-                print(f"[AI DEBUG] tool_calls: {msg.get('tool_calls')}")
-                print(f"[AI DEBUG] finish_reason: {result['choices'][0].get('finish_reason')}")
+                content = msg.get('content') or ''
+                completion_tokens = len(content) // 3
+
+            if log_context:
+                try:
+                    from app.models.ai_logs import add_ai_log
+                    msg = result['choices'][0].get('message', {})
+                    add_ai_log(
+                        user_id=log_context.get('user_id'),
+                        endpoint=log_context.get('endpoint', 'unknown'),
+                        model=data['model'],
+                        system_prompt=system_prompt,
+                        messages=messages,
+                        tools=tools,
+                        parameters=log_parameters,
+                        response_raw=json.dumps(result, ensure_ascii=False),
+                        response_content=msg.get('content', ''),
+                        tool_calls=msg.get('tool_calls', []),
+                        finish_reason=result['choices'][0].get('finish_reason'),
+                        duration_ms=duration_ms,
+                        prompt_tokens=prompt_tokens,
+                        completion_tokens=completion_tokens,
+                        total_tokens=total_tokens or (prompt_tokens + completion_tokens),
+                        status='success',
+                        error_message=None
+                    )
+                except Exception as e:
+                    print(f"[AI LOG ERROR] {e}")
+
             return result
         else:
             print(f"[AI ERROR] API {response.status_code}: {response.text[:500]}")
+            if log_context:
+                try:
+                    from app.models.ai_logs import add_ai_log
+                    add_ai_log(
+                        user_id=log_context.get('user_id'),
+                        endpoint=log_context.get('endpoint', 'unknown'),
+                        model=data['model'],
+                        system_prompt=system_prompt,
+                        messages=messages,
+                        tools=tools,
+                        parameters=log_parameters,
+                        response_raw=response.text[:5000],
+                        response_content=None,
+                        tool_calls=None,
+                        finish_reason=None,
+                        duration_ms=duration_ms,
+                        prompt_tokens=0,
+                        completion_tokens=0,
+                        total_tokens=0,
+                        status='error',
+                        error_message=f"HTTP {response.status_code}: {response.text[:500]}"
+                    )
+                except Exception as e:
+                    print(f"[AI LOG ERROR] {e}")
             return None
     except requests.Timeout:
+        duration_ms = int((time.time() - start_time) * 1000)
         print(f"[AI ERROR] Таймаут")
+        if log_context:
+            try:
+                from app.models.ai_logs import add_ai_log
+                add_ai_log(
+                    user_id=log_context.get('user_id'),
+                    endpoint=log_context.get('endpoint', 'unknown'),
+                    model=data['model'],
+                    system_prompt=system_prompt,
+                    messages=messages,
+                    tools=tools,
+                    parameters=log_parameters,
+                    response_raw=None,
+                    response_content=None,
+                    tool_calls=None,
+                    finish_reason=None,
+                    duration_ms=duration_ms,
+                    prompt_tokens=0,
+                    completion_tokens=0,
+                    total_tokens=0,
+                    status='error',
+                    error_message='Таймаут запроса'
+                )
+            except Exception as e:
+                print(f"[AI LOG ERROR] {e}")
         return None
     except Exception as e:
+        duration_ms = int((time.time() - start_time) * 1000)
         print(f"[AI ERROR] Исключение: {e}")
+        if log_context:
+            try:
+                from app.models.ai_logs import add_ai_log
+                add_ai_log(
+                    user_id=log_context.get('user_id'),
+                    endpoint=log_context.get('endpoint', 'unknown'),
+                    model=data['model'],
+                    system_prompt=system_prompt,
+                    messages=messages,
+                    tools=tools,
+                    parameters=log_parameters,
+                    response_raw=None,
+                    response_content=None,
+                    tool_calls=None,
+                    finish_reason=None,
+                    duration_ms=duration_ms,
+                    prompt_tokens=0,
+                    completion_tokens=0,
+                    total_tokens=0,
+                    status='error',
+                    error_message=str(e)
+                )
+            except Exception as log_e:
+                print(f"[AI LOG ERROR] {log_e}")
         return None
+
+
+def ask_ai_chat(user_message, system_prompt=None, log_context=None):
+    if system_prompt is None:
+        system_prompt = "Ты опытный педагог. Отвечай на русском. Формулы в LaTeX ($...$)."
+    messages = [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_message}]
+    result = query_ai_raw(messages, log_context=log_context)
+    if result:
+        msg = result['choices'][0]['message']
+        return msg.get('content') or msg.get('reasoning_content') or msg.get('reasoning') or ""
+    return "Ошибка: нет ответа от ИИ."
 
 
 def query_ai(messages):
@@ -84,20 +214,10 @@ def query_ai(messages):
     return "Ошибка: нет ответа от ИИ."
 
 
-def ask_ai_chat(user_message, system_prompt=None):
-    if system_prompt is None:
-        system_prompt = "Ты опытный педагог. Отвечай на русском. Формулы в LaTeX ($...$)."
-    messages = [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_message}]
-    result = query_ai_raw(messages)
-    if result:
-        msg = result['choices'][0]['message']
-        return msg.get('content') or msg.get('reasoning_content') or msg.get('reasoning') or ""
-    return "Ошибка: нет ответа от ИИ."
-
-
 def chat_with_ai(messages, tools=None, temperature=0.7, max_tokens=16000,
                  model=None, top_p=None, top_k=None, enable_reasoning=False,
-                 frequency_penalty=None, presence_penalty=None):
+                 frequency_penalty=None, presence_penalty=None,
+                 log_context=None):
     """
     Мульти-тур чат с поддержкой vision и function calling.
     Возвращает dict: {text, tool_calls, raw}
@@ -184,11 +304,9 @@ def chat_with_ai(messages, tools=None, temperature=0.7, max_tokens=16000,
       content = '\n'.join(filtered_lines)
   
       # 3. Удаляем блоки рассуждений Venice.ai (начинаются с заголовка в жирном шрифте)
-      # Пример: **Adjusting coefficients for a rational result**
       content = re.sub(r'\*\*[^*]+\*\*\n\nI want to.*?(?=\n\n|\n[A-Z][a-z])', '', content, flags=re.DOTALL)
       
-      # 4. Удаляем блоки, начинающиеся с "I want to", "I'm considering", "I need", "I find", "I try"
-      # Это типичные фразы reasoning Venice.ai
+      # 4. Удаляем блоки, начинающиеся с типичных фраз reasoning Venice.ai
       content = re.sub(r'\n\nI want to.*?(?=\n\n|\n[A-Z][a-z])', '', content, flags=re.DOTALL)
       content = re.sub(r'\n\nI\'m considering.*?(?=\n\n|\n[A-Z][a-z])', '', content, flags=re.DOTALL)
       content = re.sub(r'\n\nI need.*?(?=\n\n|\n[A-Z][a-z])', '', content, flags=re.DOTALL)
@@ -201,7 +319,6 @@ def chat_with_ai(messages, tools=None, temperature=0.7, max_tokens=16000,
       content = re.sub(r'\n\nBut I.*?(?=\n\n|\n[A-Z][a-z])', '', content, flags=re.DOTALL)
       
       # 5. Удаляем блоки с кодом/вычислениями, если они выглядят как reasoning
-      # Пример: "so I'm considering coefficients like a=√7/7 and b=√5/5"
       content = re.sub(r'\n\n.*?considering.*?coefficients.*?(?=\n\n|\n[A-Z][a-z])', '', content, flags=re.DOTALL)
       content = re.sub(r'\n\n.*?leads to.*?(?=\n\n|\n[A-Z][a-z])', '', content, flags=re.DOTALL)
       content = re.sub(r'\n\n.*?results in.*?(?=\n\n|\n[A-Z][a-z])', '', content, flags=re.DOTALL)
@@ -228,7 +345,7 @@ def chat_with_ai(messages, tools=None, temperature=0.7, max_tokens=16000,
 
     # === ПОПЫТКА 1 ===
     print("[AI DEBUG] Отправка запроса (попытка 1)...")
-    raw_result = query_ai_raw(messages, tools=tools, **ai_params)
+    raw_result = query_ai_raw(messages, tools=tools, log_context=log_context, **ai_params)
     processed, error = process_result(raw_result)
 
     if error:
@@ -242,7 +359,7 @@ def chat_with_ai(messages, tools=None, temperature=0.7, max_tokens=16000,
         time.sleep(1)
 
         print("[AI DEBUG] Отправка запроса (попытка 2)...")
-        raw_result = query_ai_raw(messages, tools=tools, **ai_params)
+        raw_result = query_ai_raw(messages, tools=tools, log_context=log_context, **ai_params)
         processed, error = process_result(raw_result)
 
         if error:
