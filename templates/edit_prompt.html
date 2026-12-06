@@ -64,13 +64,27 @@
                 <label>Теги (через запятую, опц.):</label>
                 <input type="text" name="sc_tags" class="form-control"
                        value="{{ sc.tags | join(', ') if sc.tags else '' }}"
-                       placeholder="планиметрия, егэ">
+                       placeholder="ЕГЭ, ЕГЭ математика профиль">
+            </div>
+
+            <div class="form-group">
+                <label>Режим тэгов:</label>
+                <select name="sc_tag_mode" class="form-control">
+                    <option value="include" {% if sc.tag_mode == 'include' or not sc.tag_mode %}selected{% endif %}>
+                        include — только с этими тэгами (OR)
+                    </option>
+                    <option value="exclude" {% if sc.tag_mode == 'exclude' %}selected{% endif %}>
+                        exclude — без этих тэгов
+                    </option>
+                </select>
+                <small class="form-hint">include: статьи с ХОТЯ БЫ ОДНИМ тэгом. exclude: статьи БЕЗ этих тэгов.</small>
             </div>
         </div>
 
         <hr style="margin: 20px 0;">
         <h4>📝 Настройки примеров (few-shot)</h4>
         <p><small>Примеры берутся из базы знаний (type='example'). Система находит <b>pool</b> релевантных примеров и случайно выбирает <b>count</b> из них.</small></p>
+        <p><small><b>Автобалансировка:</b> если в запросе пользователя есть номера заданий (например "10 задач типа 2 и 10 задач типа 5"), система автоматически найдёт примеры для каждого типа отдельно.</small></p>
 
         <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 15px; margin-bottom: 15px;">
 
