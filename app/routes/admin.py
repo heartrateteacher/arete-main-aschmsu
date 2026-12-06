@@ -3,6 +3,7 @@ from app.models.catalog import get_generation_prompts, get_all_prompts, get_pars
 from flask import Blueprint, render_template, redirect, request
 from flask_login import login_required, current_user
 from app.auth import admin_required
+from flask import jsonify
 from app.models.users import get_all_users, delete_user, update_user_role
 from app.models.catalog import (get_all_prompts, get_prompt_by_id, add_prompt, update_prompt, delete_prompt,
                                 get_public_prompts, get_public_prompt_by_id, add_public_prompt, update_public_prompt, delete_public_prompt,
@@ -309,11 +310,16 @@ def api_knowledge_content(k_id):
     article = get_knowledge_by_id(k_id)
     if not article:
         return jsonify({"error": "Не найдено"}), 404
+    
+    # Убираем NUL-байты из контента
+    content = article.get('content', '') or ''
+    content = content.replace('\x00', '')
+    
     return jsonify({
         "id": article['id'],
         "title": article['title'],
-        "content": article['content'],
-        "keywords": article['keywords'],
+        "content": content,
+        "keywords": article.get('keywords') or '',
         "type": article.get('type', 'rules')
     })
 
