@@ -57,8 +57,8 @@ TOOLS = [
     {
         "type": "function",
         "function": {
-            "name": "search_examples",
-            "description": "Искать примеры заданий в базе знаний. Используй, если пользователь просит создать задачи или варианты, чтобы получить референсы формата, стиля и сложности. Формируй точный запрос (query) с указанием экзамена, предмета и номера/типа задания. Если нужны разные типы заданий, делай отдельный вызов для каждого типа.",
+            "name": "search_knowledge_base",
+            "description": "Искать статьи (правила/методички) или примеры заданий в базе знаний. Используй ПЕРЕД генерацией задач, чтобы получить правила и референсы формата. Формируй точный запрос (query) с указанием экзамена, предмета и темы/номера задания. Если нужны разные типы заданий, делай отдельный вызов для каждого.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -66,9 +66,14 @@ TOOLS = [
                         "type": "string",
                         "description": "Точный поисковый запрос, как будто ищешь в базе. Указывай экзамен, предмет, номер задания и тему. Например: 'ЕГЭ математика профиль задание 4 вероятность'"
                     },
+                    "type": {
+                        "type": "string",
+                        "enum": ["rules", "example", "all"],
+                        "description": "rules — искать статьи и правила; example — искать примеры задач; all — искать всё. По умолчанию all."
+                    },
                     "count": {
                         "type": "integer",
-                        "description": "Сколько примеров вернуть. По умолчанию 3."
+                        "description": "Сколько результатов вернуть. По умолчанию 3."
                     }
                 },
                 "required": ["query"]
@@ -135,14 +140,15 @@ def build_system_prompt(chat, user_message):
 
     # === ИНСТРУКЦИЯ ПО AGENTIC RAG ===
     rag_instruction = """
-### Инструкция по поиску примеров (Agentic RAG)
+### Инструкция по работе с базой знаний (Agentic RAG)
 
-Если пользователь просит сгенерировать задания, варианты или задачи:
-1. СНАЧАЛА вызови инструмент `search_examples` с точным запросом.
+Если пользователь просит сгенерировать задания, варианты или объяснить тему:
+1. СНАЧАЛА вызови инструмент `search_knowledge_base`, чтобы получить актуальные правила (статьи) и примеры заданий.
 2. Формируй поисковый запрос (query) так, как будто ищешь в поисковой системе: указывай экзамен, предмет, номер задания и тему. Например: "ЕГЭ математика профиль задание 4 вероятность".
 3. Если пользователь просит разные типы заданий (например, "задание 2 и задание 5"), сделай ОТДЕЛЬНЫЙ вызов инструмента для каждого типа.
-4. Получив примеры, проанализируй их формат, стиль и сложность, и создай на их основе НОВЫЕ задачи (не копируй примеры напрямую).
-5. После создания задач вызови `update_collection`.
+4. Параметр `type` используй: `rules` для поиска методичек и правил, `example` для примеров задач, `all` для всего вместе.
+5. Получив правила и примеры, проанализируй их и создай на их основе НОВЫЕ задачи (не копируй примеры напрямую).
+6. После создания задач вызови `update_collection`.
 """
     system_prompt += "\n\n" + rag_instruction
 
@@ -410,42 +416,6 @@ def build_system_prompt(chat, user_message):
     return system_prompt
 
 
-# === СБОРКА RAG-КОНТЕКСТА (ТОЛЬКО ПРАВИЛА) ===
-
-def build_rag_context(chat, user_message):
-    """
-    Собирает RAG-контекст (только правила/статьи из БЗ) для отдельного user-сообщения.
-    Примеры ИИ ищет сам через инструмент search_examples.
-    """
-    p_data = get_prompt_by_id(chat['prompt_id']) if chat['prompt_id'] else None
-    
-    # Конфиг поиска
-    search_config = {'mode': 'vector', 'limit': 3, 'threshold': 0.5}
-    if p_data and p_data.get('search_config'):
-        try:
-            search_config = json.loads(p_data['search_config'])
-        except json.JSONDecodeError:
-            pass
-
-    if not user_message.strip():
-        return None
-
-    rag_parts = []
-
-    # === ПРАВИЛА (статьи) ===
-    found_rules = search_knowledge_advanced(user_message, search_config, type_filter='rules')
-    if found_rules:
-        rules_block = "### Правила и методические указания:"
-        for article in found_rules:
-            rules_block += "\n--- " + article['title'] + " ---\n" + article['content'] + "\n"
-        rag_parts.append(rules_block)
-
-    if not rag_parts:
-        return None
-
-    return "\n\n".join(rag_parts)
-
-
 # === АНАЛИЗ ИЗОБРАЖЕНИЙ ===
 
 def build_image_analysis_instruction():
@@ -558,36 +528,49 @@ def process_chat_with_tools(chat, chat_id, messages, max_iterations=7,
                             print(f"[CHAT DEBUG] Image generation exception: {e}")
                             tool_result = {'error': f'Ошибка генерации: {str(e)}'}
 
-                elif tc['name'] == 'search_examples':
+                elif tc['name'] == 'search_knowledge_base':
                     query = tc['args'].get('query', '')
                     count = tc['args'].get('count', 3) or 3
+                    search_type = tc['args'].get('type', 'all') or 'all'
+                    
                     if not query:
                         tool_result = {'error': 'Пустой поисковый запрос'}
                     else:
-                        print(f"[CHAT DEBUG] Searching examples: {query}")
+                        print(f"[CHAT DEBUG] Searching KB: type={search_type}, query={query}")
                         try:
                             p_data = get_prompt_by_id(chat['prompt_id']) if chat.get('prompt_id') else None
-                            search_config = {'mode': 'vector', 'limit': 3, 'threshold': 0.5, 'example_count': count}
+                            search_config = {'mode': 'vector', 'limit': count, 'threshold': 0.4, 'example_count': count}
                             if p_data and p_data.get('search_config'):
                                 try:
                                     sc = json.loads(p_data['search_config'])
                                     search_config.update(sc)
                                 except:
                                     pass
+                            search_config['limit'] = count
                             search_config['example_count'] = count
                             
-                            found = search_examples(query, search_config)
+                            found_items = []
                             
-                            if found:
-                                examples_str = "Найденные примеры:\n"
-                                for ex in found:
-                                    examples_str += f"--- {ex.get('title', 'Пример')} ---\n{ex['content']}\n\n"
-                                tool_result = {'success': True, 'examples': examples_str}
-                                print(f"[CHAT DEBUG] Found {len(found)} examples")
+                            if search_type in ['rules', 'all']:
+                                rules = search_knowledge_advanced(query, search_config, type_filter='rules')
+                                if rules:
+                                    found_items.extend([{"type": "rule", "title": r['title'], "content": r['content']} for r in rules])
+                            
+                            if search_type in ['example', 'all']:
+                                examples = search_examples(query, search_config)
+                                if examples:
+                                    found_items.extend([{"type": "example", "title": e.get('title', 'Пример'), "content": e['content']} for e in examples])
+                            
+                            if found_items:
+                                result_str = "Найденные материалы:\n"
+                                for item in found_items:
+                                    result_str += f"--- {item['type'].upper()}: {item['title']} ---\n{item['content']}\n\n"
+                                tool_result = {'success': True, 'results': result_str}
+                                print(f"[CHAT DEBUG] Found {len(found_items)} items")
                             else:
-                                tool_result = {'success': True, 'examples': 'Примеры не найдены. Создай задачи на основе своих знаний.'}
+                                tool_result = {'success': True, 'results': 'Ничего не найдено. Создай задачи на основе своих знаний.'}
                         except Exception as e:
-                            print(f"[CHAT DEBUG] Search examples error: {e}")
+                            print(f"[CHAT DEBUG] Search KB error: {e}")
                             tool_result = {'error': f'Ошибка поиска: {str(e)}'}
 
                 else:
@@ -719,48 +702,28 @@ def chat_send(chat_id):
         messages = [{"role": "system", "content": system_prompt}]
         messages.extend(history)
         
-        # === ОБЪЕДИНЯЕМ RAG + ИНСТРУКЦИЮ + ПОСЛЕДНЕЕ СООБЩЕНИЕ ===
-        rag_context = build_rag_context(chat, user_text)
-        img_instruction = build_image_analysis_instruction() if image_url else ""
-        
         if last_user_msg:
+            # Если есть картинка, добавляем инструкцию по анализу прямо в текст
             if isinstance(last_user_msg.get('content'), list):
-                # Мультимодальное сообщение (с картинкой)
                 text_parts = [c for c in last_user_msg['content'] if c.get('type') == 'text']
                 img_parts = [c for c in last_user_msg['content'] if c.get('type') == 'image_url']
                 text_content = "\n\n".join([p.get('text', '') for p in text_parts])
                 
-                # Добавляем RAG и инструкцию в начало
-                prefix_parts = []
-                if rag_context:
-                    prefix_parts.append(rag_context)
-                if img_instruction:
-                    prefix_parts.append(img_instruction)
-                if prefix_parts:
-                    text_content = "\n\n".join(prefix_parts) + "\n\n" + text_content
+                if image_url:
+                    img_instruction = build_image_analysis_instruction()
+                    text_content = img_instruction + "\n\n" + text_content
                 
                 last_user_msg['content'] = [{"type": "text", "text": text_content}] + img_parts
             else:
-                # Текстовое сообщение
                 text_content = last_user_msg['content'] or ''
-                prefix_parts = []
-                if rag_context:
-                    prefix_parts.append(rag_context)
-                if img_instruction:
-                    prefix_parts.append(img_instruction)
-                if prefix_parts:
-                    text_content = "\n\n".join(prefix_parts) + "\n\n" + text_content
+                if image_url:
+                    img_instruction = build_image_analysis_instruction()
+                    text_content = img_instruction + "\n\n" + text_content
                 last_user_msg['content'] = text_content
             
             messages.append(last_user_msg)
         else:
-            # Если истории нет, создаём user-сообщение
-            content_parts = []
-            if rag_context:
-                content_parts.append(rag_context)
-            if user_text:
-                content_parts.append(user_text)
-            messages.append({"role": "user", "content": "\n\n".join(content_parts) if content_parts else "..."})
+            messages.append({"role": "user", "content": user_text or "..."})
 
         ai_params = {
             'temperature': float(chat.get('temperature') or 0.7),
