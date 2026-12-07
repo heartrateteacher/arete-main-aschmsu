@@ -9,12 +9,13 @@ from app.models.chat import (create_chat, get_chat, get_user_chats, update_chat_
                              get_messages, get_messages_for_ai, touch_chat, update_chat_settings)
 from app.models.storage import upload_image_to_storage, allowed_file, delete_image_from_storage
 from app.models.catalog import get_generation_prompts, get_prompt_by_id
-from app.models.knowledge import search_knowledge_advanced, search_examples
+from app.models.knowledge import (search_knowledge_advanced, search_knowledge_by_keywords,
+                                  search_knowledge_hybrid, search_examples, search_examples_hybrid,
+                                  search_examples_keywords)
 from app.models.students import get_students_by_teacher, get_student, get_all_student_notes
 from app.models.groups import get_groups_by_teacher, get_group, get_all_group_notes, get_group_progress_notes
 from app.models.collections import save_collection
 from app.ai import chat_with_ai, generate_image_via_venice
-from app.utils import detect_task_types
 
 chat_bp = Blueprint('chat', __name__)
 
@@ -58,22 +59,47 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "search_knowledge_base",
-            "description": "Искать статьи (правила/методички) или примеры заданий в базе знаний. Используй ПЕРЕД генерацией задач, чтобы получить правила и референсы формата. Формируй точный запрос (query) с указанием экзамена, предмета и темы/номера задания. Если нужны разные типы заданий, делай отдельный вызов для каждого.",
+            "description": """Искать статьи/правила или примеры заданий в базе знаний. ВЫЗЫВАЙ ОБЯЗАТЕЛЬНО перед генерацией задач.
+
+Формируй ТОЧНЫЙ поисковый запрос (query), как если бы ты искал в поисковой системе:
+- Указывай экзамен, предмет, тему, при необходимости — номер задания
+- Примеры: 'ЕГЭ математика задание 4 вероятность', 'логарифмические уравнения решение', 'показательные уравнения сложные'
+
+ЕСЛИ ПОЛЬЗОВАТЕЛЬ ПРОСИТ РАЗНЫЕ ТИПЫ ИЛИ ТЕМЫ — сделай ОТДЕЛЬНЫЙ вызов для каждой темы/типа.
+Примеры:
+- '5 заданий типа 2 и 5 заданий типа 5' → 2 вызова: query='ЕГЭ математика задание 2' и query='ЕГЭ математика задание 5'
+- 'логарифмические и показательные уравнения' → 2 вызова: query='логарифмические уравнения' и query='показательные уравнения'
+
+Параметр count: сколько результатов вернуть. Ориентируйся на количество запрошенных задач:
+- Если просят 5 задач — возьми 5-7 примеров
+- Если просят 10 задач — возьми 8-12 примеров
+- Если просят более разнообразные задачи — увеличь count
+- Без необходимости не увеличивай count — это раздувает контекст
+
+Параметр search_method:
+- 'hybrid' (по умолчанию) — векторный поиск + fallback на keywords если ничего не найдено
+- 'vector' — только векторный поиск (точнее, но может ничего не найти)
+- 'keywords' — только поиск по ключевым словам (если векторный не работает)""",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "query": {
                         "type": "string",
-                        "description": "Точный поисковый запрос, как будто ищешь в базе. Указывай экзамен, предмет, номер задания и тему. Например: 'ЕГЭ математика профиль задание 4 вероятность'"
+                        "description": "Точный поисковый запрос. Указывай экзамен, предмет, тему, при необходимости — номер задания."
                     },
                     "type": {
                         "type": "string",
                         "enum": ["rules", "example", "all"],
-                        "description": "rules — искать статьи и правила; example — искать примеры задач; all — искать всё. По умолчанию all."
+                        "description": "rules — статьи и правила; example — примеры задач; all — всё. По умолчанию all."
                     },
                     "count": {
                         "type": "integer",
-                        "description": "Сколько результатов вернуть. По умолчанию 3."
+                        "description": "Сколько результатов вернуть. Для примеров 5-10, для правил 2-3. По умолчанию 5."
+                    },
+                    "search_method": {
+                        "type": "string",
+                        "enum": ["hybrid", "vector", "keywords"],
+                        "description": "Метод поиска: hybrid (по умолчанию), vector, keywords."
                     }
                 },
                 "required": ["query"]
@@ -81,6 +107,77 @@ TOOLS = [
         }
     }
 ]
+
+
+# === КЛАССИФИКАЦИЯ ЗАПРОСОВ ===
+
+def classify_request(text):
+    """
+    Грубая классификация запроса на сервере (regex).
+    Возвращает: 'edit', 'generate', 'explain', 'answer'
+    
+    edit — изменение подборки, не нужен search
+    generate — генерация задач, нужен agentic search
+    explain — объяснение темы, сервер делает pre-fetch правил
+    answer — простой ответ, не нужен search
+    """
+    text_lower = text.lower().strip()
+    
+    # === ИЗМЕНЕНИЕ ПОДБОРКИ ===
+    # Сначала проверяем edit — потому что "измени задачу 3" может попасть в generate
+    edit_patterns = [
+        r'\b(измени|изменить|поменяй|замени|убери|добавь|удали|перенумеруй)\b',
+        r'\b(задач[ау]\s*н?\d|задани[ея]\s*н?\d)\b.*\b(измени|поменяй|убери|добавь|замени)',
+    ]
+    for p in edit_patterns:
+        if re.search(p, text_lower):
+            return 'edit'
+    
+    # === ГЕНЕРАЦИЯ ЗАДАЧ ===
+    generate_patterns = [
+        r'\b(составь|сгенерируй|создай|придумай)\b.*\b(\d+|задач|задан|вариант|пример|уравнен|неравенств)',
+        r'\b(сделай|подготовь)\b.*\b(\d+|задач|задан|вариант|пример|уравнен|неравенств)',
+        r'\bзадач\w*\s+\d+',
+        r'\b(нужно|надо|хочу)\b.*\b(\d+|задач|задан|вариант|пример)',
+    ]
+    for p in generate_patterns:
+        if re.search(p, text_lower):
+            return 'generate'
+    
+    # === ОБЪЯСНЕНИЕ ТЕМЫ ===
+    explain_patterns = [
+        r'\b(объясни|расскажи|как решать|как решить|что такое|чем отличается|в чём разница)\b',
+        r'\b(помоги понять|не понимаю|разбери|покажи как)\b',
+    ]
+    for p in explain_patterns:
+        if re.search(p, text_lower):
+            return 'explain'
+    
+    return 'answer'
+
+
+def build_rag_context_for_explain(user_text, chat):
+    """
+    Pre-fetch правил для запросов типа 'explain'.
+    Возвращает строку для добавления в user-сообщение.
+    """
+    p_data = get_prompt_by_id(chat['prompt_id']) if chat.get('prompt_id') else None
+    search_config = {'mode': 'vector', 'limit': 3, 'threshold': 0.4}
+    if p_data and p_data.get('search_config'):
+        try:
+            sc = json.loads(p_data['search_config'])
+            search_config.update(sc)
+        except:
+            pass
+    search_config['limit'] = 3  # для explain достаточно 3 правил
+    
+    rules = search_knowledge_hybrid(user_text, search_config, type_filter='rules')
+    if rules:
+        context = "\n\n### Релевантные правила из базы знаний:\n"
+        for r in rules:
+            context += f"**{r['title']}**\n{r['content']}\n\n"
+        return context
+    return ""
 
 
 # === ПОСТ-ПРОЦЕССИНГ JSXGRAPH ===
@@ -130,7 +227,7 @@ def fix_jsxgraph_in_html(html_content):
 def build_system_prompt(chat, user_message):
     """
     Собирает СТАБИЛЬНУЮ часть system prompt — кэшируется Venice API.
-    RAG (правила + примеры) вынесен в отдельное user-сообщение или ищется ИИ через инструменты.
+    Collection_content вынесен в user-сообщение для улучшения кэширования.
     """
     p_data = get_prompt_by_id(chat['prompt_id']) if chat['prompt_id'] else None
     if p_data and p_data['text']:
@@ -140,15 +237,36 @@ def build_system_prompt(chat, user_message):
 
     # === ИНСТРУКЦИЯ ПО AGENTIC RAG ===
     rag_instruction = """
-### Инструкция по работе с базой знаний (Agentic RAG)
+### Инструкция по работе с базой знаний (Agentic RAG) — КРИТИЧЕСКИ ВАЖНО
 
-Если пользователь просит сгенерировать задания, варианты или объяснить тему:
-1. СНАЧАЛА вызови инструмент `search_knowledge_base`, чтобы получить актуальные правила (статьи) и примеры заданий.
-2. Формируй поисковый запрос (query) так, как будто ищешь в поисковой системе: указывай экзамен, предмет, номер задания и тему. Например: "ЕГЭ математика профиль задание 4 вероятность".
-3. Если пользователь просит разные типы заданий (например, "задание 2 и задание 5"), сделай ОТДЕЛЬНЫЙ вызов инструмента для каждого типа.
-4. Параметр `type` используй: `rules` для поиска методичек и правил, `example` для примеров задач, `all` для всего вместе.
-5. Получив правила и примеры, проанализируй их и создай на их основе НОВЫЕ задачи (не копируй примеры напрямую).
-6. После создания задач вызови `update_collection`.
+ПРАВИЛО 1: При генерации задач ВЫ ОБЯЗАНЫ сначала вызвать инструмент `search_knowledge_base`.
+СНАЧАЛА поиск, ПОТОМ генерация. Если не вызовете — задачи могут не соответствовать формату.
+
+ПРАВИЛО 2: Формируйте точный поисковый запрос (query):
+- Указывайте экзамен, предмет, тему: "ЕГЭ математика задание 4 вероятность"
+- Для тематических запросов без номера задания: "логарифмические уравнения решение"
+- Для разной сложности: "показательные уравнения сложные"
+
+ПРАВИЛО 3: Если пользователь просит РАЗНЫЕ ТИПЫ или ТЕМЫ — делайте ОТДЕЛЬНЫЙ вызов 
+для каждого типа/темы. Не пытайтесь усреднить в один запрос.
+Примеры:
+- "5 заданий типа 2 и 5 заданий типа 5" → 2 вызова: query="ЕГЭ математика задание 2" 
+  и query="ЕГЭ математика задание 5"
+- "логарифмические и показательные уравнения" → 2 вызова: 
+  query="логарифмические уравнения" и query="показательные уравнения"
+
+ПРАВИЛО 4: Параметр `count` — сколько результатов вернуть. Ориентируйтесь на количество 
+запрошенных задач:
+- 5 задач → 5-7 примеров
+- 10 задач → 8-12 примеров
+- Если просят "более разнообразные" → увеличьте count
+- Без необходимости не увеличивайте — это раздувает контекст
+
+ПРАВИЛО 5: Если векторный поиск ничего не нашёл — используйте search_method='keywords'.
+Если и keywords ничего не нашёл — генерируйте на основе своих знаний.
+
+ПРАВИЛО 6: Не копируйте примеры напрямую. Используйте их как РЕФЕРЕНС формата, 
+темы, сложности. Создавайте НОВЫЕ уникальные задачи.
 """
     system_prompt += "\n\n" + rag_instruction
 
@@ -406,12 +524,7 @@ def build_system_prompt(chat, user_message):
         except Exception as e:
             print(f"[CHAT DEBUG] Group context error: {e}")
 
-    # === ТЕКУЩАЯ ПОДБОРКА ===
-    collection = chat.get('collection_content') or ""
-    if collection.strip():
-        system_prompt += "\n\n### Текущее содержимое подборки:\n" + collection
-    else:
-        system_prompt += "\n\n### Текущее содержимое подборки:\n(пусто — подборка ещё не создана)"
+    # collection_content убран из system prompt — добавляется в user-сообщение
 
     return system_prompt
 
@@ -530,47 +643,75 @@ def process_chat_with_tools(chat, chat_id, messages, max_iterations=7,
 
                 elif tc['name'] == 'search_knowledge_base':
                     query = tc['args'].get('query', '')
-                    count = tc['args'].get('count', 3) or 3
+                    count = tc['args'].get('count', 5) or 5
                     search_type = tc['args'].get('type', 'all') or 'all'
+                    search_method = tc['args'].get('search_method', 'hybrid') or 'hybrid'
                     
                     if not query:
                         tool_result = {'error': 'Пустой поисковый запрос'}
                     else:
-                        print(f"[CHAT DEBUG] Searching KB: type={search_type}, query={query}")
+                        print(f"[CHAT DEBUG] Searching KB: method={search_method}, type={search_type}, query={query}, count={count}")
                         try:
+                            # Получаем search_config из пресета
                             p_data = get_prompt_by_id(chat['prompt_id']) if chat.get('prompt_id') else None
-                            search_config = {'mode': 'vector', 'limit': count, 'threshold': 0.4, 'example_count': count}
+                            search_config = {
+                                'mode': 'vector', 
+                                'limit': count, 
+                                'threshold': 0.4, 
+                                'example_count': count, 
+                                'example_pool': max(count * 2, 15)
+                            }
                             if p_data and p_data.get('search_config'):
                                 try:
                                     sc = json.loads(p_data['search_config'])
                                     search_config.update(sc)
                                 except:
                                     pass
+                            # Перезаписываем лимиты из args
                             search_config['limit'] = count
                             search_config['example_count'] = count
+                            # Убеждаемся, что pool не меньше count
+                            if search_config.get('example_pool', 15) < count:
+                                search_config['example_pool'] = count * 2
                             
                             found_items = []
                             
                             if search_type in ['rules', 'all']:
-                                rules = search_knowledge_advanced(query, search_config, type_filter='rules')
-                                if rules:
-                                    found_items.extend([{"type": "rule", "title": r['title'], "content": r['content']} for r in rules])
+                                if search_method == 'vector':
+                                    rules = search_knowledge_advanced(query, search_config, type_filter='rules')
+                                elif search_method == 'keywords':
+                                    rules = search_knowledge_by_keywords(query, search_config, type_filter='rules')
+                                else:  # hybrid
+                                    rules = search_knowledge_hybrid(query, search_config, type_filter='rules')
+                                found_items.extend([
+                                    {"type": "rule", "title": r['title'], "content": r['content']} 
+                                    for r in rules
+                                ])
                             
                             if search_type in ['example', 'all']:
-                                examples = search_examples(query, search_config)
-                                if examples:
-                                    found_items.extend([{"type": "example", "title": e.get('title', 'Пример'), "content": e['content']} for e in examples])
+                                if search_method == 'vector':
+                                    examples = search_examples(query, search_config)
+                                elif search_method == 'keywords':
+                                    examples = search_examples_keywords(query, search_config)
+                                else:  # hybrid
+                                    examples = search_examples_hybrid(query, search_config)
+                                found_items.extend([
+                                    {"type": "example", "title": e.get('title', 'Пример'), "content": e['content']} 
+                                    for e in examples
+                                ])
                             
                             if found_items:
                                 result_str = "Найденные материалы:\n"
                                 for item in found_items:
                                     result_str += f"--- {item['type'].upper()}: {item['title']} ---\n{item['content']}\n\n"
                                 tool_result = {'success': True, 'results': result_str}
-                                print(f"[CHAT DEBUG] Found {len(found_items)} items")
+                                print(f"[CHAT DEBUG] Found {len(found_items)} items for query: {query}")
                             else:
                                 tool_result = {'success': True, 'results': 'Ничего не найдено. Создай задачи на основе своих знаний.'}
                         except Exception as e:
                             print(f"[CHAT DEBUG] Search KB error: {e}")
+                            import traceback
+                            traceback.print_exc()
                             tool_result = {'error': f'Ошибка поиска: {str(e)}'}
 
                 else:
@@ -699,12 +840,32 @@ def chat_send(chat_id):
         
         last_user_msg = history.pop() if history else None
         
+        # === КЛАССИФИКАЦИЯ ЗАПРОСА ===
+        request_type = classify_request(user_text)
+        print(f"[CHAT DEBUG] Request classified as: {request_type}")
+        
+        # === PRE-FETCH ДЛЯ EXPLAIN ===
+        prefetch_context = ""
+        if request_type == 'explain' and user_text:
+            prefetch_context = build_rag_context_for_explain(user_text, chat)
+            if prefetch_context:
+                print(f"[CHAT DEBUG] Pre-fetched rules for explain: {len(prefetch_context)} chars")
+        
+        # === COLLECTION_CONTENT В USER-СООБЩЕНИЕ ===
+        collection = chat.get('collection_content') or ""
+        collection_prefix = ""
+        if collection.strip():
+            collection_prefix = f"### Текущее содержимое подборки:\n{collection}\n\n---\n\n"
+        
         messages = [{"role": "system", "content": system_prompt}]
         messages.extend(history)
         
         if last_user_msg:
-            # Если есть картинка, добавляем инструкцию по анализу прямо в текст
+            # Собираем префикс: collection + prefetch
+            context_prefix = collection_prefix + prefetch_context
+            
             if isinstance(last_user_msg.get('content'), list):
+                # Мультимодальное сообщение с картинкой
                 text_parts = [c for c in last_user_msg['content'] if c.get('type') == 'text']
                 img_parts = [c for c in last_user_msg['content'] if c.get('type') == 'image_url']
                 text_content = "\n\n".join([p.get('text', '') for p in text_parts])
@@ -713,13 +874,14 @@ def chat_send(chat_id):
                     img_instruction = build_image_analysis_instruction()
                     text_content = img_instruction + "\n\n" + text_content
                 
+                text_content = context_prefix + text_content
                 last_user_msg['content'] = [{"type": "text", "text": text_content}] + img_parts
             else:
                 text_content = last_user_msg['content'] or ''
                 if image_url:
                     img_instruction = build_image_analysis_instruction()
                     text_content = img_instruction + "\n\n" + text_content
-                last_user_msg['content'] = text_content
+                last_user_msg['content'] = context_prefix + text_content
             
             messages.append(last_user_msg)
         else:
