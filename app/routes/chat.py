@@ -555,9 +555,11 @@ def process_chat_with_tools(chat, chat_id, messages, max_iterations=7,
     Мульти-тур чат с обработкой tool calls.
     chat — объект чата (чтобы не делать лишних запросов к БД)
     """
+
     log_context = {
         'user_id': chat['user_id'],
-        'endpoint': 'chat'
+        'endpoint': 'chat',
+        'request_group_id': str(uuid.uuid4())  # СВЯЗЫВАЕТ ВСЕ ЛОГИ ОДНОЙ ЦЕПОЧКИ
     }
 
     collection_updated = False
