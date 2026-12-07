@@ -13,7 +13,7 @@ from app.models.knowledge import (get_all_knowledge, get_knowledge_by_id, add_kn
                                    update_knowledge, delete_knowledge, search_knowledge_advanced, vectorize_all_knowledge)
 from app.models.tasks import get_all_tasks, get_task_by_id, create_task, update_task, delete_task, search_tasks, get_task_keywords
 from app.models.knowledge import vectorize_all_knowledge
-from app.models.ai_logs import get_ai_logs, get_ai_log_by_id, get_ai_logs_count, clear_ai_logs, get_unique_endpoints, get_unique_models
+from app.models.ai_logs import get_ai_logs, get_ai_log_by_id, get_ai_logs_count, clear_ai_logs, get_unique_endpoints, get_unique_models, get_logs_by_group
 from app.ai import ask_ai_chat
 from app.db import get_db
 import os
@@ -769,7 +769,27 @@ def admin_ai_log_detail(log_id):
         except:
             log_data['tool_calls_parsed'] = []
     
-    return render_template('admin_ai_log_detail.html', log=log_data)
+    # Загружаем связанные логи из той же группы (цепочки tool calls)
+    related_logs = []
+    if log_data.get('request_group_id'):
+        all_group_logs = get_logs_by_group(log_data['request_group_id'])
+        for l in all_group_logs:
+            tool_calls_count = 0
+            if l.get('tool_calls'):
+                try:
+                    tool_calls_count = len(json.loads(l['tool_calls']))
+                except:
+                    pass
+            related_logs.append({
+                'id': l['id'], 
+                'created_at': l['created_at'], 
+                'finish_reason': l.get('finish_reason'),
+                'tool_calls_count': tool_calls_count,
+                'duration_ms': l.get('duration_ms'),
+                'is_current': l['id'] == log_id
+            })
+    
+    return render_template('admin_ai_log_detail.html', log=log_data, related_logs=related_logs)
 
 @admin_bp.route('/ai-logs/clear', methods=['POST'])
 @login_required
