@@ -14,14 +14,9 @@ def query_ai_raw(messages, tools=None, temperature=0.7, max_tokens=8192,
                  frequency_penalty=None, presence_penalty=None,
                  log_context=None):
     """Низкоуровневый вызов API. Возвращает полный JSON-ответ."""
+    import uuid
     start_time = time.time()
     headers = {"Content-Type": "application/json", "Authorization": f"Bearer {Config.API_KEY}"}
-
-    multimodal_count = 0
-    for i, msg in enumerate(messages):
-        content = msg.get('content')
-        if isinstance(content, list):
-            multimodal_count += 1
 
     data = {
         "model": model or Config.MODEL_NAME,
@@ -64,6 +59,11 @@ def query_ai_raw(messages, tools=None, temperature=0.7, max_tokens=8192,
         'presence_penalty': presence_penalty
     }
 
+    # Генерируем group_id если нет в log_context
+    request_group_id = None
+    if log_context:
+        request_group_id = log_context.get('request_group_id')
+
     try:
         response = requests.post(Config.API_URL, headers=headers, json=data, timeout=300)
         duration_ms = int((time.time() - start_time) * 1000)
@@ -87,6 +87,8 @@ def query_ai_raw(messages, tools=None, temperature=0.7, max_tokens=8192,
                 try:
                     from app.models.ai_logs import add_ai_log
                     msg = result['choices'][0].get('message', {})
+                    # === ИЗВЛЕКАЕМ REASONING ===
+                    reasoning_content = msg.get('reasoning_content') or msg.get('reasoning') or ''
                     add_ai_log(
                         user_id=log_context.get('user_id'),
                         endpoint=log_context.get('endpoint', 'unknown'),
@@ -104,7 +106,9 @@ def query_ai_raw(messages, tools=None, temperature=0.7, max_tokens=8192,
                         completion_tokens=completion_tokens,
                         total_tokens=total_tokens or (prompt_tokens + completion_tokens),
                         status='success',
-                        error_message=None
+                        error_message=None,
+                        reasoning_content=reasoning_content,
+                        request_group_id=request_group_id
                     )
                 except Exception as e:
                     print(f"[AI LOG ERROR] {e}")
@@ -132,7 +136,9 @@ def query_ai_raw(messages, tools=None, temperature=0.7, max_tokens=8192,
                         completion_tokens=0,
                         total_tokens=0,
                         status='error',
-                        error_message=f"HTTP {response.status_code}: {response.text[:500]}"
+                        error_message=f"HTTP {response.status_code}: {response.text[:500]}",
+                        reasoning_content=None,
+                        request_group_id=request_group_id
                     )
                 except Exception as e:
                     print(f"[AI LOG ERROR] {e}")
@@ -160,7 +166,9 @@ def query_ai_raw(messages, tools=None, temperature=0.7, max_tokens=8192,
                     completion_tokens=0,
                     total_tokens=0,
                     status='error',
-                    error_message='Таймаут запроса'
+                    error_message='Таймаут запроса',
+                    reasoning_content=None,
+                    request_group_id=request_group_id
                 )
             except Exception as e:
                 print(f"[AI LOG ERROR] {e}")
@@ -188,7 +196,9 @@ def query_ai_raw(messages, tools=None, temperature=0.7, max_tokens=8192,
                     completion_tokens=0,
                     total_tokens=0,
                     status='error',
-                    error_message=str(e)
+                    error_message=str(e),
+                    reasoning_content=None,
+                    request_group_id=request_group_id
                 )
             except Exception as log_e:
                 print(f"[AI LOG ERROR] {log_e}")
