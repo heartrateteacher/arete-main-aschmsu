@@ -10,6 +10,30 @@
 
 <div style="max-width: 1200px; margin-top: 20px;">
 
+    <!-- Связанные логи (цепочка tool calls) -->
+    {% if related_logs and related_logs|length > 1 %}
+    <div class="log-related-group">
+        <h3>📁 Цепочка запросов ({{ related_logs|length }} шагов)</h3>
+        <div class="log-chain">
+            {% for rl in related_logs %}
+            <a href="/admin/ai-logs/{{ rl.id }}" class="log-chain-item {% if rl.is_current %}current{% endif %}">
+                <span class="chain-step">Шаг {{ loop.index }}</span>
+                <span class="chain-meta">
+                    {{ rl.created_at.strftime('%H:%M:%S') }}
+                    · {{ rl.duration_ms or '?' }}мс
+                    {% if rl.tool_calls_count > 0 %}
+                    · 🔧 {{ rl.tool_calls_count }} tool calls
+                    {% endif %}
+                    {% if rl.is_current %}
+                    · (текущий)
+                    {% endif %}
+                </span>
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
     <!-- Метаданные -->
     <div class="log-meta">
         <div class="log-meta-item">
@@ -44,6 +68,12 @@
             <span class="log-meta-label">Токены:</span>
             {{ log.prompt_tokens or '?' }} вход / {{ log.completion_tokens or '?' }} выход / {{ log.total_tokens or '?' }} всего
         </div>
+        {% if log.request_group_id %}
+        <div class="log-meta-item">
+            <span class="log-meta-label">Group ID:</span>
+            <code style="font-size: 11px;">{{ log.request_group_id[:12] }}...</code>
+        </div>
+        {% endif %}
     </div>
 
     {% if log.error_message %}
@@ -54,13 +84,13 @@
     {% endif %}
 
     <!-- Параметры -->
-    <details class="log-section" open>
+    <details class="log-section">
         <summary>Параметры генерации</summary>
         <pre>{{ log.parameters_parsed | tojson(indent=2) }}</pre>
     </details>
 
     <!-- Системный промпт -->
-    <details class="log-section" open>
+    <details class="log-section">
         <summary>Системный промпт ({{ log.system_prompt | length }} симв.)</summary>
         <div class="log-content-block">{{ log.system_prompt }}</div>
     </details>
@@ -72,6 +102,9 @@
         <div class="log-message msg-{{ msg.role }}">
             <div class="log-message-header">
                 <strong>{{ msg.role }}</strong>
+                {% if msg.role == 'tool' and msg.name %}
+                <span class="msg-tool-name">🔧 {{ msg.name }}</span>
+                {% endif %}
             </div>
             <div class="log-message-content">
                 {% if msg.content is string %}
@@ -94,8 +127,15 @@
             </div>
             {% if msg.tool_calls %}
             <div class="log-tool-calls">
-                <small><strong>Tool calls:</strong></small>
-                <pre>{{ msg.tool_calls | tojson(indent=2) }}</pre>
+                <small><strong>🔧 Tool calls ({{ msg.tool_calls | length }}):</strong></small>
+                {% for tc in msg.tool_calls %}
+                <div class="tool-call-item">
+                    <div class="tool-call-name">
+                        {{ tc.function.name if tc.function else tc.get('name', '?') }}
+                    </div>
+                    <pre class="tool-call-args">{{ tc.function.arguments if tc.function else tc.get('args', {}) | tojson(indent=2) }}</pre>
+                </div>
+                {% endfor %}
             </div>
             {% endif %}
         </div>
@@ -110,17 +150,30 @@
     </details>
     {% endif %}
 
-    <!-- Ответ -->
+    <!-- Reasoning (рассуждения ИИ) -->
+    {% if log.reasoning_content %}
+    <details class="log-section log-reasoning" open>
+        <summary>🧠 Рассуждения ИИ (reasoning, {{ log.reasoning_content | length }} симв.)</summary>
+        <div class="log-content-block reasoning-content">{{ log.reasoning_content }}</div>
+    </details>
+    {% endif %}
+
+    <!-- Ответ ИИ (контент) -->
     <details class="log-section" open>
-        <summary>Ответ ИИ (контент)</summary>
+        <summary>Ответ ИИ (контент, {{ (log.response_content or '') | length }} симв.)</summary>
         <div class="log-content-block">{{ log.response_content or '(пусто)' }}</div>
     </details>
 
     <!-- Tool calls в ответе -->
-    {% if log.tool_calls_parsed %}
+    {% if log.tool_calls_parsed and log.tool_calls_parsed|length > 0 %}
     <details class="log-section" open>
-        <summary>Tool calls в ответе ({{ log.tool_calls_parsed | length }} шт.)</summary>
-        <pre>{{ log.tool_calls_parsed | tojson(indent=2) }}</pre>
+        <summary>🔧 Tool calls в ответе ({{ log.tool_calls_parsed | length }} шт.)</summary>
+        {% for tc in log.tool_calls_parsed %}
+        <div class="tool-call-item">
+            <div class="tool-call-name">📋 {{ tc.name }}</div>
+            <pre class="tool-call-args">{{ tc.args | tojson(indent=2) }}</pre>
+        </div>
+        {% endfor %}
     </details>
     {% endif %}
 
@@ -133,6 +186,52 @@
 </div>
 
 <style>
+.log-related-group {
+    background: #f0f4ff;
+    border: 1px solid #b0c4de;
+    border-radius: 8px;
+    padding: 15px;
+    margin-bottom: 20px;
+}
+.log-related-group h3 {
+    margin: 0 0 10px 0;
+    font-size: 1em;
+}
+.log-chain {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+.log-chain-item {
+    display: inline-block;
+    padding: 8px 14px;
+    background: white;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    text-decoration: none;
+    font-size: 13px;
+    color: #333;
+    transition: all 0.2s;
+}
+.log-chain-item:hover {
+    background: #e8f0ff;
+    border-color: #007bff;
+}
+.log-chain-item.current {
+    background: #007bff;
+    color: white;
+    border-color: #0056b3;
+}
+.chain-step {
+    font-weight: bold;
+    margin-right: 5px;
+}
+.chain-meta {
+    font-size: 11px;
+    opacity: 0.8;
+}
+
 .log-meta {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
@@ -205,11 +304,27 @@
     white-space: pre-wrap;
     word-wrap: break-word;
     line-height: 1.6;
+    max-height: 600px;
+    overflow-y: auto;
+}
+.log-reasoning {
+    border-color: #9b59b6;
+}
+.log-reasoning summary {
+    background: #f5eef8;
+    color: #6c3483;
+}
+.reasoning-content {
+    background: #faf5fc;
+    color: #4a235a;
+    font-style: italic;
+    font-size: 13px;
 }
 .log-message {
     margin: 10px 15px;
     border-left: 3px solid;
     padding-left: 12px;
+    border-radius: 0 4px 4px 0;
 }
 .msg-system {
     border-color: #6c757d;
@@ -230,18 +345,41 @@
 .log-message-header {
     margin-bottom: 5px;
 }
+.msg-tool-name {
+    color: #e6a817;
+    font-weight: bold;
+    margin-left: 10px;
+}
 .log-message-content {
     font-size: 13px;
     line-height: 1.5;
+    max-height: 400px;
+    overflow-y: auto;
 }
 .log-tool-calls {
     margin-top: 10px;
+    border-top: 1px dashed #ccc;
+    padding-top: 8px;
 }
-.log-tool-calls pre {
-    font-size: 12px;
+.tool-call-item {
     background: #f8f9fa;
-    padding: 8px;
     border-radius: 4px;
+    padding: 8px;
+    margin-bottom: 5px;
+    border-left: 3px solid #17a2b8;
+}
+.tool-call-name {
+    font-weight: bold;
+    color: #17a2b8;
+    margin-bottom: 4px;
+    font-size: 13px;
+}
+.tool-call-args {
+    font-size: 12px;
+    white-space: pre-wrap;
+    word-wrap: break-word;
+    margin: 0;
+    font-family: 'Courier New', monospace;
 }
 </style>
 {% endblock %}
