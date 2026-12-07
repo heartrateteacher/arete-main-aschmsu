@@ -732,6 +732,14 @@ def init_db():
         status TEXT DEFAULT 'success',
         error_message TEXT
     )''')
+
+    # === МИГРАЦИЯ: Логи ИИ — reasoning и group_id ===
+    try:
+        cursor.execute("ALTER TABLE ai_logs ADD COLUMN IF NOT EXISTS reasoning_content TEXT")
+        cursor.execute("ALTER TABLE ai_logs ADD COLUMN IF COLUMN NOT EXISTS request_group_id TEXT")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_ai_logs_group ON ai_logs(request_group_id)")
+    except:
+        pass
     
     # === ИНДЕКСЫ ===
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_favorite_questions_user ON favorite_questions(user_id)')
