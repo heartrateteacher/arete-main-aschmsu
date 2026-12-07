@@ -736,7 +736,7 @@ def init_db():
     # === МИГРАЦИЯ: Логи ИИ — reasoning и group_id ===
     try:
         cursor.execute("ALTER TABLE ai_logs ADD COLUMN IF NOT EXISTS reasoning_content TEXT")
-        cursor.execute("ALTER TABLE ai_logs ADD COLUMN IF COLUMN NOT EXISTS request_group_id TEXT")
+        cursor.execute("ALTER TABLE ai_logs ADD COLUMN IF NOT EXISTS request_group_id TEXT")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_ai_logs_group ON ai_logs(request_group_id)")
     except:
         pass
