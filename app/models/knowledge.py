@@ -118,20 +118,16 @@ def search_knowledge_advanced(query_text, config, type_filter=None, extra_tags=N
         sql += " AND type = %s"
         params.append(type_filter)
 
-    # OR-фильтр по доменным тэгам (include) или NOT-фильтр (exclude)
     if tags:
         if tag_mode == 'exclude':
-            # Исключаем статьи, содержащие ЛЮБОЙ из указанных тэгов
             tag_conditions = " OR ".join(["keywords ILIKE %s" for _ in tags])
             sql += f" AND NOT ({tag_conditions})"
             params.extend([f"%{tag}%" for tag in tags])
         else:
-            # Включаем статьи, содержащие ХОТЯ БЫ ОДИН из указанных тэгов
             tag_conditions = " OR ".join(["keywords ILIKE %s" for _ in tags])
             sql += f" AND ({tag_conditions})"
             params.extend([f"%{tag}%" for tag in tags])
 
-    # AND-фильтр по extra_tags (каждый тэг должен присутствовать)
     if extra_tags:
         for et in extra_tags:
             sql += " AND keywords ILIKE %s"
@@ -176,6 +172,113 @@ def search_knowledge_advanced(query_text, config, type_filter=None, extra_tags=N
     return []
 
 
+def search_knowledge_by_keywords(query_text, config, type_filter=None):
+    """
+    ILIKE-поиск по keywords, title, content. Fallback для векторного поиска.
+    Возвращает результаты в том же формате, что и search_knowledge_advanced.
+    """
+    conn = get_db()
+    cursor = conn.cursor()
+    
+    # Стоп-слова для русского языка
+    stop_words = {
+        'для', 'как', 'это', 'или', 'при', 'что', 'чем', 'над', 'под', 'все', 'всех',
+        'когда', 'тогда', 'чтобы', 'быть', 'также', 'так', 'но', 'и', 'в', 'на', 'с',
+        'по', 'к', 'у', 'о', 'а', 'же', 'ли', 'бы', 'то', 'не', 'ни', 'из', 'от', 'до',
+        'про', 'со', 'об', 'за', 'вы', 'мо', 'то', 'этом', 'этот', 'эта', 'эти', 'того'
+    }
+    keywords = [kw for kw in query_text.split() if len(kw) > 3 and kw.lower() not in stop_words]
+    if not keywords:
+        return []
+    
+    tags = config.get('tags', [])
+    tag_mode = config.get('tag_mode', 'include')
+    limit = config.get('limit', 5)
+    
+    sql = "SELECT id, title, content, keywords, type FROM knowledge_base WHERE 1=1"
+    params = []
+    
+    if type_filter:
+        sql += " AND type = %s"
+        params.append(type_filter)
+    
+    if tags:
+        if tag_mode == 'exclude':
+            tag_conditions = " OR ".join(["keywords ILIKE %s" for _ in tags])
+            sql += f" AND NOT ({tag_conditions})"
+            params.extend([f"%{t}%" for t in tags])
+        else:
+            tag_conditions = " OR ".join(["keywords ILIKE %s" for _ in tags])
+            sql += f" AND ({tag_conditions})"
+            params.extend([f"%{t}%" for t in tags])
+    
+    # ILIKE по запросу — каждое ключевое слово ищем в title, keywords или content
+    like_conditions = []
+    for kw in keywords:
+        like_conditions.append("(title ILIKE %s OR keywords ILIKE %s OR content ILIKE %s)")
+        params.extend([f"%{kw}%", f"%{kw}%", f"%{kw}%"])
+    
+    sql += " AND (" + " OR ".join(like_conditions) + ")"
+    sql += " LIMIT %s"
+    params.append(limit * 2)  # берём больше, потом отсортируем и обрежем
+    
+    cursor.execute(sql, params)
+    rows = cursor.fetchall()
+    conn.close()
+    
+    # Считаем простую релевантность: сколько ключевых слов найдено
+    results = []
+    for row in rows:
+        text_lower = (
+            (row.get('title', '') or '') + ' ' + 
+            (row.get('keywords', '') or '') + ' ' + 
+            (row.get('content', '') or '')
+        ).lower()
+        matches = sum(1 for kw in keywords if kw.lower() in text_lower)
+        score = matches / len(keywords) if keywords else 0
+        
+        results.append({
+            'id': row['id'],
+            'type': row['type'],
+            'title': row['title'],
+            'content': row['content'],
+            'score': score
+        })
+    
+    results.sort(key=lambda x: x['score'], reverse=True)
+    return results[:limit]
+
+
+def search_knowledge_hybrid(query_text, config, type_filter=None):
+    """
+    Гибридный поиск: сначала vector, если недостаточно — дополняем keywords.
+    Дедупликация по id.
+    """
+    limit = config.get('limit', 5)
+    
+    # Векторный поиск
+    vector_results = search_knowledge_advanced(query_text, config, type_filter=type_filter)
+    
+    # Если векторный поиск нашёл достаточно — возвращаем его
+    if len(vector_results) >= limit:
+        return vector_results
+    
+    # Дополняем keywords-поиском
+    keyword_config = dict(config)
+    keyword_config['limit'] = limit * 2
+    keyword_results = search_knowledge_by_keywords(query_text, keyword_config, type_filter=type_filter)
+    
+    # Дедупликация по id
+    seen_ids = {r['id'] for r in vector_results}
+    merged = list(vector_results)
+    for kr in keyword_results:
+        if kr['id'] not in seen_ids:
+            merged.append(kr)
+            seen_ids.add(kr['id'])
+    
+    return merged[:limit]
+
+
 def matches_task_type(keywords_str, type_num):
     """
     Проверяет, есть ли в keywords тэг, содержащий номер задания типа.
@@ -185,7 +288,6 @@ def matches_task_type(keywords_str, type_num):
     if not keywords_str:
         return False
     tags = [t.strip().lower() for t in keywords_str.split(',')]
-    # Паттерны для разных формулировок
     target_patterns = [
         f"задание {type_num}",
         f"задания {type_num}",
@@ -202,7 +304,6 @@ def matches_task_type(keywords_str, type_num):
     ]
     for tag in tags:
         for p in target_patterns:
-            # Точное совпадение тэга или совпадение конца тэга (с пробелом перед)
             if tag == p or tag.endswith(" " + p):
                 return True
     return False
@@ -234,18 +335,78 @@ def search_examples(query_text, config, extra_tags=None):
     return random.sample(found, count)
 
 
+def search_examples_keywords(query_text, config, extra_tags=None):
+    """
+    Keywords-поиск примеров (type='example').
+    1. Находит example_pool релевантных примеров через ILIKE
+    2. Возвращает example_count случайных
+    """
+    count = config.get('example_count', 5)
+    pool_size = config.get('example_pool', 15)
+    
+    keyword_config = dict(config)
+    keyword_config['limit'] = pool_size
+    found = search_knowledge_by_keywords(query_text, keyword_config, type_filter='example')
+    
+    if not found:
+        return []
+    if len(found) <= count:
+        return found
+    return random.sample(found, count)
+
+
+def search_examples_hybrid(query_text, config, extra_tags=None):
+    """
+    Гибридный поиск примеров: vector + keywords fallback.
+    1. Находим pool примеров через vector
+    2. Если недостаточно — дополняем через keywords
+    3. Дедупликация по id
+    4. Возвращаем example_count случайных
+    """
+    count = config.get('example_count', 5)
+    pool_size = config.get('example_pool', 15)
+
+    # Векторный поиск
+    example_config = dict(config)
+    example_config['limit'] = pool_size
+    if 'example_threshold' in config:
+        example_config['threshold'] = config['example_threshold']
+    
+    vector_found = search_knowledge_advanced(query_text, example_config, 
+                                              type_filter='example', 
+                                              extra_tags=extra_tags)
+    
+    # Если достаточно — возвращаем случайные
+    if len(vector_found) >= count:
+        if len(vector_found) <= count:
+            return vector_found
+        return random.sample(vector_found, count)
+    
+    # Дополняем keywords
+    keyword_config = dict(config)
+    keyword_config['limit'] = pool_size
+    keyword_found = search_knowledge_by_keywords(query_text, keyword_config, type_filter='example')
+    
+    # Дедупликация
+    seen_ids = {r['id'] for r in vector_found}
+    merged = list(vector_found)
+    for kr in keyword_found:
+        if kr['id'] not in seen_ids:
+            merged.append(kr)
+            seen_ids.add(kr['id'])
+    
+    if not merged:
+        return []
+    if len(merged) <= count:
+        return merged
+    return random.sample(merged, count)
+
+
 def search_examples_balanced(query_text, config, detected_types=None):
     """
     Балансированная выборка примеров по типам заданий.
-    
-    Если detected_types пуст — fallback на search_examples() с обычной логикой.
-    Если detected_types есть — для каждого типа:
-      1. Фильтруем примеры по тэгу типа (AND с доменными тэгами из config)
-      2. Сортируем по векторному сходству
-      3. Берём топ pool_size в пул
-      4. Выбираем count (или равную долю от example_count) случайных из пула
-    
-    Универсально: работает для любых нумерованных заданий, не только ЕГЭ.
+    Сохранена для совместимости, но в основной архитектуре не используется —
+    ИИ делает отдельные вызовы для разных типов.
     """
     if not detected_types:
         return search_examples(query_text, config)
@@ -256,12 +417,10 @@ def search_examples_balanced(query_text, config, detected_types=None):
     tag_mode = config.get('tag_mode', 'include')
     example_threshold = config.get('example_threshold', config.get('threshold', 0.5))
 
-    # Получаем эмбеддинг запроса один раз
     query_vector = get_embedding(query_text)
     if not query_vector:
         return []
 
-    # Загружаем ВСЕ примеры с доменными тэгами (без порога — порог применим позже)
     conn = get_db()
     cursor = conn.cursor()
     sql = ("SELECT id, title, content, keywords, embedding "
@@ -269,7 +428,6 @@ def search_examples_balanced(query_text, config, detected_types=None):
            "AND type = 'example'")
     params = []
     
-    # OR/NOT-фильтр по доменным тэгам
     if domain_tags:
         if tag_mode == 'exclude':
             tag_conditions = " OR ".join(["keywords ILIKE %s" for _ in domain_tags])
@@ -284,7 +442,6 @@ def search_examples_balanced(query_text, config, detected_types=None):
     rows = cursor.fetchall()
     conn.close()
 
-    # Считаем векторное сходство для всех
     scored = []
     for row in rows:
         try:
@@ -295,26 +452,22 @@ def search_examples_balanced(query_text, config, detected_types=None):
         except Exception:
             continue
 
-    # Раскладываем по типам заданий
     type_buckets = {}
     for row, score in scored:
         kws = row.get('keywords', '') or ''
         for _, type_num in detected_types:
             if matches_task_type(kws, type_num):
                 type_buckets.setdefault(type_num, []).append((row, score))
-                break  # пример относится к одному типу
+                break
 
-    # Сортируем каждый бакет по релевантности
     for tn in type_buckets:
         type_buckets[tn].sort(key=lambda x: x[1], reverse=True)
 
-    # Выбираем из каждого бакета
     results = []
     num_types = len(detected_types)
     
     for type_count, type_num in detected_types:
         bucket = type_buckets.get(type_num, [])
-        # Если для типа указано количество — берём его, иначе делим поровну
         target = type_count or max(1, count_total // num_types)
         if not bucket:
             continue
@@ -324,7 +477,6 @@ def search_examples_balanced(query_text, config, detected_types=None):
         else:
             results.extend(random.sample(pool, target))
 
-    # Если ничего не нашли по типам — fallback на обычный поиск
     if not results:
         return search_examples(query_text, config)
 
