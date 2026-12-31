@@ -16,6 +16,8 @@
 - Keep the [roadmap](specs/roadmap.md) aligned with milestones, scope, and
   sequencing. Update [README.md](README.md) commands when entry points, ports,
   package names, scripts, or tools change.
+- When a revision changes an earlier assumption, revisit decisions that
+  depended on it. Update affected work within scope and flag remaining conflicts.
 - Apply the configuration and failure rules in
   [DEV_PHILOSOPHY.md](DEV_PHILOSOPHY.md). Update and verify build context and
   install and build steps when shipped packages or workspace layout change.

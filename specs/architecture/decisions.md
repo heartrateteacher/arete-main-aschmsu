@@ -20,7 +20,7 @@ migration options. Confirm runtime compatibility through the first baseline.
 | Models | Keep Venice as the initial adapter. Add validated model catalogs and a provider interface. | Medium. Model capabilities, routing, privacy and request formats differ. Test tools and output before switching. |
 | Retrieval | Retain NumPy initially. Compare a database index only when relevance, size or latency requires it. | Medium. Preserve original vectors. Compare rankings and filter behavior before switching. |
 | Storage | Retain the Supabase integration. Replace public student links with controlled access. | Medium. Old HTML and submissions can contain long-lived URLs. Verify a copy of the mapping first. |
-| Hosting and jobs | Start locally. Measure requests before adding infrastructure. See [pilot choices](../roadmap.md#section-6-deployment-decision). | A new host or queue adds recurring costs, recovery logic and operational responsibilities. |
+| Hosting and jobs | Start locally. Measure requests before adding infrastructure. See [pilot choices](../roadmap.md#section-7-deployment-decision). | A new host or queue adds recurring costs, recovery logic and operational responsibilities. |
 
 ## 3. Compatibility evidence
 

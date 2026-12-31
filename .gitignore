@@ -53,6 +53,7 @@ log/
 *.7z
 .idea/
 .vscode/
+/.agents/plans/
 .cursor/plans/
 *.swp
 *.swo

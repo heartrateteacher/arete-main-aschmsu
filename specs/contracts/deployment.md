@@ -25,4 +25,4 @@ synchronous calls. The actual host and proxy limits remain unverified.
   Exercise slow model responses, cancellation and repeated submissions.
 - Check authenticated pages, student access, private images and the primary workflow in isolation.
   Test a return to the previous compatible release. Use the
-  [pilot decision](../roadmap.md#section-6-deployment-decision) to compare hosting options.
+  [pilot decision](../roadmap.md#section-7-deployment-decision) to compare hosting options.
