@@ -55,3 +55,15 @@ link as the only reference in a collection. Send an image to a model only for an
 
 Test old references, student and teacher visibility, denied access, expiry, print and export.
 Do not assume all historical SVGs are student images. Verify ownership before changing access.
+
+## 5. Local gallery and browser requests
+
+The [administrator gallery](../../app/routes/admin.py) uploads, lists and deletes files in
+`static/uploads/images/`. This path is independent of Supabase. Redirect all three operations
+to the same temporary directory before testing. Use only synthetic files. Verify isolation
+before the first write or deletion. Do not copy historical files into the fixture.
+
+The [TikZ preview](rendering.md#4-external-diagrams) places source in an external request URL.
+Treat URLs as disclosures. Block outbound browser requests by default before loading any page.
+Allow the isolated application and intercept external assets locally. Fail on unexpected requests.
+Apply the same controls to previews, student views and print. Keep full URLs out of logs.

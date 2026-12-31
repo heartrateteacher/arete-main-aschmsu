@@ -12,6 +12,18 @@ Local PostgreSQL can require explicit SSL settings. The current URL builder
 appends a question mark even if another query parameter exists. Check the final
 connection options without printing credentials. See [configuration](specs/contracts/configuration.md).
 
+## Browser assets
+
+Flask serves files in `static/` publicly. Instructions placed there were accessible
+through the web server. The shared [scripts](static/scripts.js) and
+[stylesheet](static/style.css) also have callers in [Jinja templates](templates/).
+Inline code depends on shared functions, events, selectors and data attributes.
+
+Changes to those interfaces can affect multiple pages. Check phone and desktop
+layouts, keyboard focus, disabled controls and delayed responses to repeated actions.
+See [rendering](specs/contracts/rendering.md) for expression handling and
+[data handling](specs/contracts/data-handling.md) for uploads and browser requests.
+
 ## Legacy material
 
 - The original Russian project descriptions and folder inventories are available

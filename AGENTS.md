@@ -9,8 +9,7 @@
   `DEV_NOTES.md`. Read any additional `AGENTS.md` files on the path from the
   repository root to the files you will edit.
 - Check the working tree and preserve unrelated edits. Keep the work within
-  scope. Ask about decisions that affect the outcome. Surface better options
-  and trade-offs, and explain when a proposed approach creates a problem.
+  scope. Ask about decisions that affect the outcome.
 - Follow the [knowledge map](specs/README.md). Update the owning file and the
   links or entry points made stale. Keep private agent notes limited to
   references to canonical sources.
@@ -28,6 +27,17 @@
 - Edit shared skills in `.agents/skills/`. Keep `.claude/skills` and
   `.cursor/skills` as links to that directory.
 
+## Assess proposals and review findings
+
+- Treat requests to consider, assess or review findings as requests for
+  analysis. Leave files unchanged unless the user also authorizes edits.
+  If the user requests both, separate the approved edits from the review.
+- Check each claim against the evidence and the intended behavior. Assess
+  the problem and the proposed fix separately. Explain disagreements,
+  uncertainty and trade-offs. Recommend action, deferral or no change.
+- A review comment alone does not expand the scope of an approved delivery.
+  Continue authorized work and flag decisions that need the user's input.
+
 ## Arete
 
 - Read the [data rules](specs/contracts/data-handling.md) before working with
@@ -42,8 +52,7 @@
   Use the [evaluation contract](specs/contracts/evaluation.md) for quality
   changes. Keep unapproved live calls out of checks.
 - Keep the Russian interface language. See the [product design](specs/design.md).
-  Use [template instructions](templates/AGENTS.md) for inline browser code
-  and [static instructions](static/AGENTS.md) for shared browser code.
+  Use [template instructions](templates/AGENTS.md) for inline browser code.
 
 ## Language
 

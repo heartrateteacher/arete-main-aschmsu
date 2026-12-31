@@ -18,7 +18,7 @@
 
 Read the [root instructions](../AGENTS.md) and [engineering principles](../DEV_PHILOSOPHY.md).
 Apply the directory rules in [app](../app/AGENTS.md), [templates](../templates/AGENTS.md),
-[static](../static/AGENTS.md), [tests](../tests/AGENTS.md) and [specs](AGENTS.md) as applicable.
+[tests](../tests/AGENTS.md) and [specs](AGENTS.md) as applicable.
 
 | Work | Shared skills |
 | --- | --- |

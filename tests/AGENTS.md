@@ -25,3 +25,8 @@
 - Match exact wording in prompts, tool or schema descriptions, and model
   instructions only when it is contractual. Measure coverage for the
   application package and exclude manual scripts.
+
+## Gallery and browser isolation
+
+Apply the [isolation rules](../specs/contracts/data-handling.md#5-local-gallery-and-browser-requests)
+before the first gallery operation or page load. A fake AI provider alone does not isolate a browser.

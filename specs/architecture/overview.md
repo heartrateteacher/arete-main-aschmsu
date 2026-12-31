@@ -3,7 +3,7 @@
 ## 1. Runtime
 
 This inventory describes source at the start of modernization. It does not certify a successful run.
-See the [README](../../README.md) for executable entry points and current verification limits.
+See the [startup notes](../../DEV_NOTES.md#startup) before running the application.
 
 1. [run.py](../../run.py) creates the Flask app at import time.
 2. [The application factory](../../app/__init__.py) configures Flask-Login, calls
@@ -51,7 +51,7 @@ for the browser interface and expected behavior.
 The [configuration contract](../contracts/configuration.md) separates current environment inputs
 from the desired model catalog. The [deployment contract](../contracts/deployment.md) describes the
 shipping boundary. No separate frontend package or compiled asset pipeline is present.
-Some page scripts load remote libraries. A browser check must account for these requests.
+Flask serves the static directory publicly. See [local gallery and external rendering](../contracts/data-handling.md#5-local-gallery-and-browser-requests) before browser checks.
 
 The [stack decisions](decisions.md) describe proposed replacements. The source still owns exact
 route registrations, SQL, response construction and function signatures.

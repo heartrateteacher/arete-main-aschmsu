@@ -29,3 +29,15 @@ Use shared examples in chat, preview, saved work, the student view and print.
 Test malformed attributes and disallowed executable content. Current graph code evaluates
 expressions dynamically. Replace it with a restricted math parser after recording supported
 expressions. Retain the original material if a diagram cannot be rendered safely.
+
+## 4. External diagrams
+
+[Shared JavaScript](../../static/scripts.js) builds an image request to
+`latex2image.swiftlatex.com` with the encoded TikZ document in the `content` query parameter.
+Loading the image can transmit the full source. Encoding does not conceal it.
+The same file contains a CodeCogs URL builder in `renderTikZBlocks`. Its use is unconfirmed.
+Trace callers and inventory the formats in use before choosing local rendering or an approved
+external service.
+Follow the [browser isolation rules](data-handling.md#5-local-gallery-and-browser-requests).
+Test with a synthetic diagram and an intercepted image response. Verify that no request leaves
+the browser test environment. Require approval before sending real material outside the app.

@@ -13,4 +13,4 @@ These rules also cover inline JavaScript.
   states in the browser. Confirm what the next page or user can see.
 - Escape plain text. Review each place that inserts formatted content.
   Check preview, student view and print with the same representative input.
-- For shared styles or scripts, follow the [static file rules](../static/AGENTS.md).
+- For shared styles or scripts, see the [browser notes](../DEV_NOTES.md#browser-assets).

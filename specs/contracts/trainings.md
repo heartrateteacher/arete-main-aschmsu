@@ -39,3 +39,22 @@ Authoring examples and review markup describe `mcq`, `fill`, `numeric`, `match`,
 and `categorize` tasks in `data-task` JSON. Keep stored answers and any existing examples.
 Do not claim six working interactive types until each has a browser acceptance case.
 Test free text, mathematics, diagrams and images independently of these optional formats.
+
+## 4. Editor, access and repeated submissions
+
+- Both [editor routes](../../app/routes/trainings.py) pass `series_id`. The
+  [template](../../templates/admin_training_edit.html) needs `series.id` and `series.name`.
+  Open the create and edit pages. Check the series name and return link before submitting.
+- The [published list](../../app/models/trainings.py) filters by subscription and publication time.
+  Direct view and submission use a lookup by ID. The [upload route](../../app/routes/trainings.py)
+  accepts a training ID without checking access to that training before sending the file to storage.
+  Test list, direct view, upload and submission
+  separately for drafts, scheduled work and published work. Include current, former and
+  never-subscribed accounts. Confirm the [access decision](../roadmap.md#section-3-business-behavior)
+  before changing permissions.
+- Saving an existing response replaces the answer, image references and interactive answers.
+  It resets the status to `submitted` and clears both AI and administrator scores and comments.
+  Simulate a lost response after grading. A retry of the original request must preserve the
+  assessment. Verify that a repeated request does not start a second grading operation.
+  Test a revised answer and a request for human review separately. Confirm the
+  [resubmission policy](../roadmap.md#section-3-business-behavior) before adding attempt history.

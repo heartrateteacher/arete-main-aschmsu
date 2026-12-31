@@ -26,7 +26,7 @@ The [guards](../../app/auth.py) check roles. A mode switch alone cannot prove ow
 - Keep the same policy for a page and its related actions. Reflect permissions in both menus.
   Reject an unavailable action without exposing another person's data.
 - Preserve access to previously assigned material while changes to feature eligibility are under review.
-  Resolve the [release policy](../roadmap.md#3-business-behavior) before changing role entitlements.
+  Resolve the [release policy](../roadmap.md#section-3-business-behavior) before changing role entitlements.
 
 ## 3. Known gaps
 

@@ -5,8 +5,7 @@
 [Render configuration](../../render.yaml) specifies a Python web service, installs the
 [direct pins](../../requirements.txt) and starts Gunicorn. It declares session, database
 and AI settings. It omits the storage credentials and a Python version selection.
-Use the [configuration contract](configuration.md) for runtime inputs and the
-[project README](../../README.md) for commands. No live deployment is assumed.
+Use the [configuration contract](configuration.md) for runtime inputs. The build and start commands are in the service definition. No live deployment is assumed.
 
 The [AI client](../../app/ai.py) can wait 300 seconds on a chat request. The tool loop can
 call it more than once. The service definition gives no worker timeout override.
@@ -26,4 +25,4 @@ synchronous calls. The actual host and proxy limits remain unverified.
   Exercise slow model responses, cancellation and repeated submissions.
 - Check authenticated pages, student access, private images and the primary workflow in isolation.
   Test a return to the previous compatible release. Use the
-  [pilot decision](../roadmap.md#6-deployment-decision) to compare hosting options.
+  [pilot decision](../roadmap.md#section-6-deployment-decision) to compare hosting options.
